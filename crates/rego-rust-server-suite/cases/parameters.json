@@ -1,0 +1,1965 @@
+[
+  {
+    "name": "pretty-true",
+    "about": "`pretty` indents the answer.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=true"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": [\n    1,\n    2,\n    [\n      3,\n      4\n    ]\n  ]\n}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?pretty=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": true\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pretty-values",
+    "about": "The values that turn `pretty` on and off.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": [\n    1,\n    2,\n    [\n      3,\n      4\n    ]\n  ]\n}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty="
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": [\n    1,\n    2,\n    [\n      3,\n      4\n    ]\n  ]\n}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=1"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,2,[3,4]]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=TRUE"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": [\n    1,\n    2,\n    [\n      3,\n      4\n    ]\n  ]\n}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=false"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,2,[3,4]]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=0"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,2,[3,4]]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=yes"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,2,[3,4]]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?PRETTY=true"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,2,[3,4]]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list?pretty=false&pretty=true"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": [\n    1,\n    2,\n    [\n      3,\n      4\n    ]\n  ]\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pretty-undefined",
+    "about": "`pretty` with an undefined result.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/maybe?pretty"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pretty-error-bytes",
+    "about": "An error is always laid out for reading.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/unknown/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"code\": \"undefined_document\",\n  \"message\": \"document missing: data.unknown.x\"\n}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/unknown/x?pretty",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"code\": \"undefined_document\",\n  \"message\": \"document missing: data.unknown.x\"\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pretty-error",
+    "about": "`pretty` with an error.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?pretty",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pretty-escapes",
+    "about": "`pretty` and the characters that HTML escapes.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/text?pretty"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\n  \"result\": \"a \\u003cb\\u003e \\u0026 \\\"c\\\"\"\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "metrics",
+    "about": "`metrics` adds timers and counters.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#performance-metrics",
+    "kind": "by-design",
+    "why": "What a server measures is its own.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics"
+    ],
+    "varying": {
+      "/metrics": [
+        "timer_server_handler_ns",
+        "counter_server_query_cache_hit",
+        "timer_rego_input_parse_ns"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?metrics=true"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "counter_server_query_cache_hit": {
+                    "$kind": "number"
+                  },
+                  "timer_rego_input_parse_ns": {
+                    "$kind": "number"
+                  },
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?metrics=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "counter_server_query_cache_hit": {
+                    "$kind": "number"
+                  },
+                  "timer_rego_input_parse_ns": {
+                    "$kind": "number"
+                  },
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "metrics-off",
+    "about": "`metrics=false` adds nothing.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#performance-metrics",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?metrics=false"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "metrics-undefined",
+    "about": "`metrics` with an undefined result.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "What a server measures is its own.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics"
+    ],
+    "varying": {
+      "/metrics": [
+        "timer_server_handler_ns"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/maybe?metrics"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "instrument",
+    "about": "`instrument` adds finer measurements, without `metrics`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#performance-metrics",
+    "kind": "by-design",
+    "why": "What a server measures is its own.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics"
+    ],
+    "varying": {
+      "/metrics": [
+        "timer_server_handler_ns"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?instrument=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "provenance",
+    "about": "`provenance` adds the version of the server.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#provenance",
+    "kind": "exact",
+    "varying": {
+      "/provenance": [
+        "version"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?provenance=true"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "provenance": {
+                "$has": {
+                  "version": {
+                    "$kind": "string"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?provenance=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "provenance": {
+                "$has": {
+                  "version": {
+                    "$kind": "string"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "provenance-off",
+    "about": "`provenance=false` adds nothing.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#provenance",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?provenance=false"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "provenance-undefined",
+    "about": "`provenance` with an undefined result.",
+    "source": "seen",
+    "kind": "exact",
+    "varying": {
+      "/provenance": [
+        "version"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/maybe?provenance"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "provenance": {
+                "$has": {
+                  "version": {
+                    "$kind": "string"
+                  }
+                },
+                "$kind": "object"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-notes",
+    "about": "`explain=notes` adds a trace.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#explanations",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?explain=notes",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-fails",
+    "about": "`explain=fails` adds a trace.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#explanations",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?explain=fails",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-full",
+    "about": "`explain=full` adds a trace.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#explanations",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?explain=full",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-debug",
+    "about": "`explain=debug` adds a trace.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#explanations",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?explain=debug",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-off",
+    "about": "`explain=off` adds nothing.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#explanations",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/no?explain=off"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-unknown",
+    "about": "A value of `explain` that OPA doesn't know.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/no?explain=unknown"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/no?explain"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-pretty",
+    "about": "A trace as text.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?explain=full&pretty",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "explain-undefined",
+    "about": "A trace of an undefined result.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/maybe?explain=full",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "bob"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-off",
+    "about": "A built-in function that fails makes the rule undefined.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/number",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "text": "x"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-on",
+    "about": "With `strict-builtin-errors` a failing built-in function is an error.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/number?strict-builtin-errors=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "text": "x"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 11,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 24
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "to_number: strconv.ParseFloat: parsing \"x\": invalid syntax"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 11,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 22
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "div: divide by zero"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-get",
+    "about": "`strict-builtin-errors` with GET.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/errors/number?strict-builtin-errors&input=%7B%22text%22%3A%22x%22%7D"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 11,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 24
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "to_number: strconv.ParseFloat: parsing \"x\": invalid syntax"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-values",
+    "about": "The values that turn `strict-builtin-errors` on and off.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 11,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 22
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "div: divide by zero"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 11,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 22
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "div: divide by zero"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=1",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=false",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=yes",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-no-error",
+    "about": "`strict-builtin-errors` without a failure.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict-builtin-errors=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 4
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 0.25
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-default",
+    "about": "A failing built-in function in a rule with a default value.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/with_default",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "default"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/with_default?strict-builtin-errors",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 17,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 20
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "div: divide by zero"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-negated",
+    "about": "A failing built-in function under `not`.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/negated",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "text": "x"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/negated?strict-builtin-errors",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "text": "x"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 12,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 30
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "to_number: strconv.ParseFloat: parsing \"x\": invalid syntax"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-several",
+    "about": "Several failures in one evaluation: how many the error lists.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/list?strict-builtin-errors",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "divisors": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_builtin_error",
+                  "location": {
+                    "col": 53,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 28
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "div: divide by zero"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/list",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "divisors": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                10
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "strict-other-name",
+    "about": "`strict_builtin_errors`, with underscores, isn't the parameter.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/divide?strict_builtin_errors=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "by": 0
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "rule-labels",
+    "about": "`rule_labels`, which this OPA documents.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/no?rule_labels=true"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "parameters-together",
+    "about": "Several parameters at once.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "What a server measures is its own. Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics",
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": [],
+      "/metrics": [
+        "timer_server_handler_ns"
+      ],
+      "/provenance": [
+        "version"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow?metrics&provenance&pretty&explain=notes",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "metrics": {
+                "$has": {
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              },
+              "provenance": {
+                "$has": {
+                  "version": {
+                    "$kind": "string"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

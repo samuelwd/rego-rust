@@ -1,0 +1,83 @@
+# An application that asks rego-rust-server for decisions, over TLS and with a token.
+#   docker compose -f deploy/compose/compose.yaml up --build --detach --wait
+#   curl 'http://127.0.0.1:8000/report?user=alice'    the report
+#   curl 'http://127.0.0.1:8000/report?user=bob'      forbidden
+# For a container of another size than 4 GiB: docker compose --env-file deploy/sizes/1g.env -f ... up
+name: rego-example
+
+x-restricted: &restricted
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  pdp:
+    <<: *restricted
+    image: rego-rust-server
+    build:
+      context: ../..
+      dockerfile: crates/rego-rust-server/Dockerfile
+    environment:
+      REGO_SERVER_TLS_CERT: /keys/tls.crt
+      REGO_SERVER_TLS_KEY: /keys/tls.key
+      REGO_SERVER_TOKENS: /keys/tokens
+      REGO_SERVER_WATCH_INTERVAL: 2
+      # Those of a file in deploy/sizes. Without a value here, they aren't set unless Compose has them.
+      REGO_SERVER_THREADS:
+      REGO_SERVER_CONNECTIONS:
+      REGO_SERVER_QUEUE:
+      REGO_SERVER_BUFFER_BYTES:
+      REGO_SERVER_LONG_CALL_BYTES:
+      REGO_SERVER_DATA_BYTES:
+    volumes:
+      - ./policies:/policies:ro
+      - pdp-keys:/keys:ro
+    networks: [decisions]
+    mem_limit: ${SERVER_MEMORY:-4g}
+    # 0 is no limit.
+    cpus: ${SERVER_CPUS:-0}
+    # Longer than --shutdown-timeout for requests and at least 5 seconds for an audit log.
+    stop_grace_period: 15s
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+
+  app:
+    <<: *restricted
+    image: &python python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+    command: [python, /app.py]
+    user: "1000:1000"
+    init: true
+    volumes:
+      - ./app.py:/app.py:ro
+      - app-keys:/keys:ro
+    networks: [decisions, published]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+    depends_on:
+      pdp:
+        condition: service_healthy
+
+  # Makes a certificate and a token at the first start. In production, mount your own.
+  keys:
+    <<: *restricted
+    image: *python
+    command: [sh, /keys.sh, /pdp, /app, pdp]
+    network_mode: none
+    tmpfs: [/tmp]
+    volumes:
+      - ./keys.sh:/keys.sh:ro
+      - pdp-keys:/pdp
+      - app-keys:/app
+
+# The PDP can't be reached from outside, and reaches nothing itself.
+networks:
+  decisions:
+    internal: true
+  published:
+
+volumes:
+  pdp-keys:
+  app-keys:

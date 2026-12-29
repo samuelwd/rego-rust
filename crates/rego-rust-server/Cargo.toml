@@ -1,0 +1,38 @@
+[package]
+name = "rego-rust-server"
+version = "0.1.0"
+edition.workspace = true
+license = "Apache-2.0"
+repository = "https://github.com/samuelwd/rego-rust"
+rust-version.workspace = true
+description = "HTTP server for Rego decisions, on the paths of the REST API of Open Policy Agent (OPA)"
+
+[lints]
+workspace = true
+
+[dependencies]
+audit-log = { workspace = true }
+authzen-rust = { workspace = true }
+aws-lc-rs = { workspace = true }
+base64 = { workspace = true }
+flate2 = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+rego-rust = { path = "../rego-rust", version = "0.1.0", features = ["network"] }
+rustls = { workspace = true }
+rustls-native-certs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tar = { workspace = true }
+tokio = { workspace = true }
+tokio-rustls = { workspace = true }
+tower-service = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+x509-cert = { workspace = true }
+
+[dev-dependencies]
+authzen-rust-conformance = { path = "../../vendor/authzen-rust/crates/authzen-rust-conformance" }
+rcgen = { workspace = true }
+rego-rust-server-suite = { path = "../rego-rust-server-suite" }

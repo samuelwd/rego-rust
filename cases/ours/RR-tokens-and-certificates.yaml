@@ -1,0 +1,169 @@
+# OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
+#
+# What a hostile token, key or certificate meets, where none of OPA's own cases
+# tests it.
+# Source: https://www.openpolicyagent.org/docs/policy-reference/builtins/tokens
+#         https://www.openpolicyagent.org/docs/policy-reference/builtins/crypto
+# Why: a wrong answer here lets a forged token or certificate in.
+#
+# Every key and certificate was made for these cases and is used nowhere else.
+# The private keys were not kept.
+---
+cases:
+  # A token with no signature is never verified.
+  - note: "RR-jwt-alg-none"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+          [x | x := io.jwt.decode_verify(input.token, {"secret": ""})],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "alg": "none"})],
+          [x | x := io.jwt.verify_rs256(input.token, input.key)],
+        ]
+    input: {"token": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJhbm4ifQ.", "key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApj+Ua/ih5SW7RAwiywUC\n5nvgMXEuw2TJStiwNpeucGpfnCHMskbFaaDV7YnUCQcBufEQe7bT8ZAhKxZzu0hr\nSaKs8l4m1NtfmkqgRGBXdqSao1adf2y2v0vkvzIAlkz3+IryjhYh52cdts9EymB5\n5zoYGwkEnQkiSbAGhQ30yH1vPww9FuCp1Dl40MFmE+aTB176/ybnWx9ms+9Bp1xm\nH2WitzneRp3ckaDiEy/0bCMdzJealqg8xJgJdBBtTvHVbm/ZE28+kZn4iUC23avJ\ngqL158j+RCQXfavDzINerJbmmqKHhOTa9YSdvlnFHXLln0g4OHVQ+iauysfqHmFL\nNQIDAQAB\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[[false, {}, {}]], [], [[false, {}, {}]], [false]]}]
+  # An HS256 token whose secret is the text of an RSA public key.
+  - note: "RR-jwt-public-key-as-a-secret"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+          [x | x := io.jwt.verify_rs256(input.token, input.key)],
+          [x | x := io.jwt.verify_hs256(input.token, input.key)],
+        ]
+    input: {"token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.hS9eGcYlVA4omBM0OPnUhG42tDoijlz_0qtUUx1HYbw", "key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApj+Ua/ih5SW7RAwiywUC\n5nvgMXEuw2TJStiwNpeucGpfnCHMskbFaaDV7YnUCQcBufEQe7bT8ZAhKxZzu0hr\nSaKs8l4m1NtfmkqgRGBXdqSao1adf2y2v0vkvzIAlkz3+IryjhYh52cdts9EymB5\n5zoYGwkEnQkiSbAGhQ30yH1vPww9FuCp1Dl40MFmE+aTB176/ybnWx9ms+9Bp1xm\nH2WitzneRp3ckaDiEy/0bCMdzJealqg8xJgJdBBtTvHVbm/ZE28+kZn4iUC23avJ\ngqL158j+RCQXfavDzINerJbmmqKHhOTa9YSdvlnFHXLln0g4OHVQ+iauysfqHmFL\nNQIDAQAB\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[[false, {}, {}]], [false], [true]]}]
+  # A key of another type or curve than the algorithm's.
+  - note: "RR-jwt-key-of-another-kind"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.rs, {"cert": input.ec})],
+          [x | x := io.jwt.verify_rs256(input.rs, input.ec)],
+          [x | x := io.jwt.decode_verify(input.es, {"cert": input.rsa})],
+          [x | x := io.jwt.verify_es384(input.es, input.ec)],
+          [x | x := io.jwt.verify_es256(input.es, input.p384)],
+          [x | x := io.jwt.verify_eddsa(input.es, input.ec)],
+          [x | x := io.jwt.verify_ps256(input.rs, input.rsa)],
+        ]
+    input: {"rs": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.CTxHLeB2s1KH3YqFssY7BM1qNmJ1usriasSL4xVkPcWwHDo0zN-QJN1T3EZnlh6zXQ5zXsjpudFsep4pXHIdxBm18pUpOFtbS0rT7k7xpJH0PnnQiS_7LURSqN7tze2cHewLJm9SiNZDTwTvn7WL6izZY-fejw8GogghI_ma23zFvSRjmnB1POEkY-nFcVn9k6C3_RlYOO8i5jRvKiQ4JTi6cBosWJHdjn3kXsipmLbhnQnoxnJO0P1kYUeaihAU29OKGyO_i515LKNBeZuYoWWJY-uUSvOWfr-Zv3meZDpfR0i1gRpkMk-jWCSIjzLFHyL1uiCQ5xfz8URydxwo5A", "es": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.ffxx37byXze_ZeLXO8OeUrCOMOxIHoEBGkP3pxKB20y0LM24wc5Nvdc2bihLg1CvxfeCzAQ2f5lGkgtXdC-ivA", "ec": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpxz7onbpJ1q04arGZHOYWCRTnrz/\nb5vf1oDH1kwA1/PFR4xufcMXmsWCQEK8xrp97s7NSyWvOJL+8TbSXpegzA==\n-----END PUBLIC KEY-----\n", "rsa": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApj+Ua/ih5SW7RAwiywUC\n5nvgMXEuw2TJStiwNpeucGpfnCHMskbFaaDV7YnUCQcBufEQe7bT8ZAhKxZzu0hr\nSaKs8l4m1NtfmkqgRGBXdqSao1adf2y2v0vkvzIAlkz3+IryjhYh52cdts9EymB5\n5zoYGwkEnQkiSbAGhQ30yH1vPww9FuCp1Dl40MFmE+aTB176/ybnWx9ms+9Bp1xm\nH2WitzneRp3ckaDiEy/0bCMdzJealqg8xJgJdBBtTvHVbm/ZE28+kZn4iUC23avJ\ngqL158j+RCQXfavDzINerJbmmqKHhOTa9YSdvlnFHXLln0g4OHVQ+iauysfqHmFL\nNQIDAQAB\n-----END PUBLIC KEY-----\n", "p384": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEtXz0TIr/ySC2QY13cR1a2wwIeFDFf9z8\nWlo/i5awlEJHcLpP7ChfCDxfXAav6XTdRDCkDBp0W45fxJ5NRTX9P2CGnrQFZwGm\nCT+k9Q73BDrwAHW8T2a/NUbQT6N454Eb\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[[false, {}, {}]], [false], [[false, {}, {}]], [false], [false], [false], [false]]}]
+  # `verify_rs256` does not look at the header's `alg`, unless the key names one.
+  - note: "RR-jwt-header-names-another-algorithm"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.verify_rs256(input.token, input.key)],
+          [x | x := io.jwt.verify_rs256(input.token, input.jwk)],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+        ]
+    input: {"token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.ixXeN3O_O6Kjcjo4WCCX2eEBRZLTcjbJnn9lq-4oMM9B_If3VvPsii3Xet_vzRp3ADcut9oqDgF_2v2yM30szgT0HJkxgeDzmVYV2QzHehojYoY-bAk0GT2zsAihiZ0863znS-o6amJ5EvG_2nb7l4tQp54R_p4uC52X6qOq0vHA3t6fcVZ8fvfFa6t3VzdUHQYCD0KZvRwZXwA_dtWs3HkW2C8pBozvVXsmaTWGn3A3bSaSJOmj3j70119p87MUcPXcJoip7xO5KEi6WS25mpToFY8pZgwnwe-Qg9DhCIlcX8Lce3Ob7XLM8wm-5dUIh6uN4TVQmUrddyKDuUAcMg", "key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApj+Ua/ih5SW7RAwiywUC\n5nvgMXEuw2TJStiwNpeucGpfnCHMskbFaaDV7YnUCQcBufEQe7bT8ZAhKxZzu0hr\nSaKs8l4m1NtfmkqgRGBXdqSao1adf2y2v0vkvzIAlkz3+IryjhYh52cdts9EymB5\n5zoYGwkEnQkiSbAGhQ30yH1vPww9FuCp1Dl40MFmE+aTB176/ybnWx9ms+9Bp1xm\nH2WitzneRp3ckaDiEy/0bCMdzJealqg8xJgJdBBtTvHVbm/ZE28+kZn4iUC23avJ\ngqL158j+RCQXfavDzINerJbmmqKHhOTa9YSdvlnFHXLln0g4OHVQ+iauysfqHmFL\nNQIDAQAB\n-----END PUBLIC KEY-----\n", "jwk": "{\"kty\":\"RSA\",\"n\":\"pj-Ua_ih5SW7RAwiywUC5nvgMXEuw2TJStiwNpeucGpfnCHMskbFaaDV7YnUCQcBufEQe7bT8ZAhKxZzu0hrSaKs8l4m1NtfmkqgRGBXdqSao1adf2y2v0vkvzIAlkz3-IryjhYh52cdts9EymB55zoYGwkEnQkiSbAGhQ30yH1vPww9FuCp1Dl40MFmE-aTB176_ybnWx9ms-9Bp1xmH2WitzneRp3ckaDiEy_0bCMdzJealqg8xJgJdBBtTvHVbm_ZE28-kZn4iUC23avJgqL158j-RCQXfavDzINerJbmmqKHhOTa9YSdvlnFHXLln0g4OHVQ-iauysfqHmFLNQ\",\"e\":\"AQAB\",\"alg\":\"RS256\"}"}
+    want_result: [{"x": [[true], [false], [[false, {}, {}]]]}]
+  # `decode_verify` refuses a `crit` it does not know. `verify_es256` does not look.
+  - note: "RR-jwt-unknown-crit"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+          [x | x := io.jwt.verify_es256(input.token, input.key)],
+        ]
+    input: {"token": "eyJhbGciOiJFUzI1NiIsImNyaXQiOlsiYjY0Il0sImI2NCI6ZmFsc2V9.eyJzdWIiOiJhbm4ifQ.aGWMOqo_GOlYPVMPrc_qGfSksF1p9Gq1SOVZwK0IHG2mLYQTJ-XQgULQWoVjF1POAFzeGDyqzsdY60BoM9t0mA", "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpxz7onbpJ1q04arGZHOYWCRTnrz/\nb5vf1oDH1kwA1/PFR4xufcMXmsWCQEK8xrp97s7NSyWvOJL+8TbSXpegzA==\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[[false, {}, {}]], [true]]}]
+  # A key that the token brings is not used.
+  - note: "RR-jwt-key-in-the-header"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+          [x | x := io.jwt.verify_es256(input.token, input.key)],
+        ]
+    input: {"token": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjlROXkybDVoTDI5OUVPY2pFSGlzXzNhajBxYWVuTVJGdVBncm5VVWpRRTAiLCJ5IjoiSk5RcXhHenFjanFnU1FUdEN2WmMtSkZYSDF2eG5NNE5aNHc5Ty16ZlA1SSJ9LCJqa3UiOiJodHRwczovL2V4YW1wbGUuY29tL2tleXMiLCJraWQiOiJvbmUifQ.eyJzdWIiOiJhbm4ifQ.c6QF4qcfSrdBd2JAxjcjMYgKH3xU5N8EtlQUPdNIt6Ve2q5HoVYwprvnCemECZRLoQcFrmmQPPpAP3mXymeNnQ", "key": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"pxz7onbpJ1q04arGZHOYWCRTnrz_b5vf1oDH1kwA1_M\",\"y\":\"xUeMbn3DF5rFgkBCvMa6fe7OzUslrziS_vE20l6XoMw\",\"kid\":\"one\"}]}"}
+    want_result: [{"x": [[[false, {}, {}]], [false]]}]
+  # The last `alg` of a header counts when a token is checked, and the first when it is signed.
+  - note: "RR-jwt-alg-given-twice"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key})],
+          [x | x := io.jwt.encode_sign_raw(`{"alg":"HS256","alg":"HS512"}`, `{}`, `{"kty":"oct","k":"c2VjcmV0"}`)],
+        ]
+    input: {"token": "eyJhbGciOiJub25lIiwiYWxnIjoiRVMyNTYifQ.eyJzdWIiOiJhbm4ifQ.g7we2gOOhhig_bYkF9yx8__WY_6dtC2xw0rYoRzq-dl_kzQkUxQbbmJYLOxSD_vJQykaQjuNcLD_rbfhcbuV5Q", "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpxz7onbpJ1q04arGZHOYWCRTnrz/\nb5vf1oDH1kwA1/PFR4xufcMXmsWCQEK8xrp97s7NSyWvOJL+8TbSXpegzA==\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[[true, {"alg": "ES256"}, {"sub": "ann"}]], ["eyJhbGciOiJIUzI1NiIsImFsZyI6IkhTNTEyIn0.e30.f7A7KxHj0JsheyMer0bLRQwhVL-2RVEkfdxLLMIvHsw"]]}]
+  # `exp` has passed at its own second, and `nbf` has not. An audience that nobody asked for refuses the token.
+  - note: "RR-jwt-claims-at-their-edges"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 50000000000, "aud": "a"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 49999999999, "aud": "a"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 99999999999, "aud": "b"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 100000000000, "aud": "a"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 60000000000})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 60000000000, "aud": "c"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 60000000000, "aud": "a", "iss": "me"})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.key, "time": 60000000000, "aud": "a", "iss": "Me"})[0]],
+          [x | x := io.jwt.decode_verify(input.bare, {"cert": input.key, "aud": "a"})[0]],
+          [x | x := io.jwt.decode_verify(input.bare, {"cert": input.key, "iss": "me"})[0]],
+          [x | x := io.jwt.decode_verify(input.bare, {"cert": input.key, "time": 0})[0]],
+        ]
+    input: {"token": "eyJhbGciOiJFUzI1NiJ9.eyJleHAiOjEwMCwibmJmIjo1MCwiaXNzIjoibWUiLCJhdWQiOlsiYSIsImIiXX0.cOW_GZlXFg_SQJQ4XwBRMrJ2NiwB_qcmUJXlsbvf3hkdb4xUrCu_14qJ_Aia_1iDFbCsq8bHAMMHR4PXl4CO8g", "bare": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.BpwCm06j-_GLe4raG48M-UPuv8NMjach-71_miHSLRCPCfa6jLe4jqjtXzLinre_u9SO5V50MiIgy-9TOCTHHg", "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpxz7onbpJ1q04arGZHOYWCRTnrz/\nb5vf1oDH1kwA1/PFR4xufcMXmsWCQEK8xrp97s7NSyWvOJL+8TbSXpegzA==\n-----END PUBLIC KEY-----\n"}
+    want_result: [{"x": [[true], [false], [true], [false], [false], [false], [true], [false], [false], [false], [true]]}]
+  # The key whose `kid` a token names is tried whatever algorithm the key is for. With no such key, each key of the set is tried.
+  - note: "RR-jwt-key-set"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.right})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.other_kid})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": input.other_alg})[0]],
+          [x | x := io.jwt.decode_verify(input.token, {"cert": `{"keys":[]}`})[0]],
+        ]
+    input: {"token": "eyJhbGciOiJFUzI1NiIsImtpZCI6Im9uZSJ9.eyJzdWIiOiJhbm4ifQ.21U3IrFOLn2FTd6i2oOyJWI4EYinTF-37g_937ccW3WJ67SgQSX5lH0Ob-_Sw1D9CK8Llu1At5jdlF7ZVU7sdA", "right": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"9Q9y2l5hL299EOcjEHis_3aj0qaenMRFuPgrnUUjQE0\",\"y\":\"JNQqxGzqcjqgSQTtCvZc-JFXH1vxnM4NZ4w9O-zfP5I\",\"kid\":\"one\"},{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"pxz7onbpJ1q04arGZHOYWCRTnrz_b5vf1oDH1kwA1_M\",\"y\":\"xUeMbn3DF5rFgkBCvMa6fe7OzUslrziS_vE20l6XoMw\",\"kid\":\"one\"}]}", "other_kid": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"pxz7onbpJ1q04arGZHOYWCRTnrz_b5vf1oDH1kwA1_M\",\"y\":\"xUeMbn3DF5rFgkBCvMa6fe7OzUslrziS_vE20l6XoMw\",\"kid\":\"two\"}]}", "other_alg": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"pxz7onbpJ1q04arGZHOYWCRTnrz_b5vf1oDH1kwA1_M\",\"y\":\"xUeMbn3DF5rFgkBCvMa6fe7OzUslrziS_vE20l6XoMw\",\"kid\":\"one\",\"alg\":\"ES384\"}]}"}
+    want_result: [{"x": [[false], [true], [true], [false]]}]
+  # The rules of a chain that no case of OPA's tests, among them the root's own.
+  - note: "RR-x509-chains"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := {name: crypto.x509.parse_and_verify_certificates(chain)[0] | some name, chain in input}
+    input: {"plain": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgfub5WsIKFYMNhi5ZwGBVw0T3\nQ507yZMEKrp87rfB1cMCIQClDIgwImLfB+XfdhjaUnOcif93wzEO7qgE7MAyWcjv\nbg==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBOTCB4aADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTB2MBAG\nByqGSM49AgEGBSuBBAAiA2IABLV89EyK/8kgtkGNd3EdWtsMCHhQxX/c/FpaP4uW\nsJRCR3C6T+woXwg8X1wGr+l03UQwpAwadFuOX8SeTUU1/T9ghp60BWcBpgk/pPUO\n9wQ68AB1vE9mvzVG0E+jeOeBG6MTMBEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjO\nPQQDAgNHADBEAiAbLyP2O0RrsYKWEoqeeXMgnlSb5UapXFIHcgIaMWgFYwIgfXdC\nyeSRRqkcFXS0st2cdWPYGh+06G6+PSxENkGtDPM=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBRzCBzaADAgECAgEDMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4xMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMjBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDaQAwZgIxALScOYYzgVvw\nQ/BMBZTqY12vh4ADvhEVy67FrLOlbGZLsNrH90s0RegTvr7xcJ53ZwIxAIkCA8Vi\nYfWibUQpfuvuyfKJAxeURKVaqVtY52AhbFJCTQfB6lLC+tixbzUx1fO74Q==\n-----END CERTIFICATE-----\n", "no_names": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgCIzU3MN192Ym3Bp8nEzY0k33\n2BOJ+aIs29Bstgue0NkCIQD/rlKqc0ToPLgMZN5JB7rzCZFIKu49Z7HJE66lBHSO\nIg==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBCDCBr6ADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5IwCgYIKoZIzj0E\nAwIDSAAwRQIgDeaIbaParvkGYQhzuT05KBGrA5oj0ji+K6kDfmR1r3ECIQC39wFY\n58RsqHYFuOTTG97wevCs8K9GxsDk99Obm35DmA==\n-----END CERTIFICATE-----\n", "weak_rsa": "-----BEGIN CERTIFICATE-----\nMIIBpTCCAQ6gAwIBAgIBATANBgkqhkiG9w0BAQsFADANMQswCQYDVQQDDAJuMDAg\nFw0yMDAxMDEwMDAwMDBaGA8yMDk5MDEwMTAwMDAwMFowDTELMAkGA1UEAwwCbjAw\ngZ8wDQYJKoZIhvcNAQEBBQADgY0AMIGJAoGBANiBcp/xLkMJpMDQQLKhPxt35/k9\nAulujMnzToWWtICsdzRUKSoo+GWYhSSYwjwt+0I8xaJt3QkNUYlWbtM/QGDpXKeD\nrWHvO7QLMWQPnGJZBTOene8+NpudF65NfcYVIdcn3u4AtNTBMSJmf/mVU7DPgDpn\nDxKMkor2WWdGM0HJAgMBAAGjEzARMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcN\nAQELBQADgYEAoIERrCl7N6x7APeC9FH7wvQWb23jx91v5eV9zP6j755lLVGeC9sI\nUvDzk7XslI/frH55ZsaLC2wYOaw3l/vO+Vbx9iN79kFn6ty1ZKDoyAbFecJKXRqt\nxqbAhGKnrT/AjS8s4SdxfzTIkggoy2yvyH0gnc96qJf4VEQhRrCFPxY=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBZjCB0KADAgECAgECMA0GCSqGSIb3DQEBCwUAMA0xCzAJBgNVBAMMAm4wMCAX\nDTIwMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZ\nMBMGByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzE\nRbj4K51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgG\nA1UdEQQRMA+CDWEuZXhhbXBsZS5jb20wDQYJKoZIhvcNAQELBQADgYEAM/76eJmx\n82vWRGcuCHJSrmskzi8X21YsCgDUINhFCtZCEIQwJUQ5iEDaG2UaTHUMRXwJXtU9\nPceObvbHmu1wyAqdG+4lRnmO0SbOKUbIrAnuxhwRkGG1Cv3Tz+AptnevnrRaGxg5\nPWzFyJv+QeWbhQMcavxIakTMeolP26GB7Sg=\n-----END CERTIFICATE-----\n", "old_root": "-----BEGIN CERTIFICATE-----\nMIIBGjCBwqADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMB4XDTIw\nMDEwMTAwMDAwMFoXDTIxMDEwMTAwMDAwMFowDTELMAkGA1UEAwwCbjAwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASnHPuiduknWrThqsZkc5hYJFOevP9vm9/WgMfW\nTADX88VHjG59wxeaxYJAQrzGun3uzs1LJa84kv7xNtJel6DMoxMwETAPBgNVHRMB\nAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIFNQ5hSc5k00E+U2e9EJECBAK5cM\nE3MFGDYWQaPdc5GfAiBxchgYSDkcnRlLutW8vvwJqvluG9quQFJDhVuFokq+Bw==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJTCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDRwAwRAIgaUxCWOEh/amE\nk/9UqhQ4Kj8LqXOPI9bUsT4tvJ8HFvYCIF9KDm52sydbElp0Ua3TeMj6NfujimAE\nwqilk9+owEZT\n-----END CERTIFICATE-----\n", "root_is_no_ca": "-----BEGIN CERTIFICATE-----\nMIIBCDCBr6ADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMwwCgYIKoZIzj0E\nAwIDSAAwRQIgbs3NnjWc56QDw8D00LdbazhKEZ6JKGilNqVmGC8yNRMCIQCKUVN2\nleR4zSkccJvBTfiXio9mzWH4O+nLF24rai8TTA==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJjCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIhAJiSG7qciMNS\n2lh6JJdJ9eNtgKhtKtcJs1352tD0kWYjAiAmFGf3QgBjGrWAM7nOqRWLOD2tm0Bo\n9WpBnDCyHrSPuQ==\n-----END CERTIFICATE-----\n", "too_long": "-----BEGIN CERTIFICATE-----\nMIIBITCBx6ADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjFjAUMBIGA1Ud\nEwEB/wQIMAYBAf8CAQAwCgYIKoZIzj0EAwIDSQAwRgIhAJU2I2LzeKyTjtLEpvPI\nbIEo+YRxSmctknK1o8smCjZyAiEAxk0CSjKxu1SyzNugRKwZHshSdT/pP8uj7Fct\nq3rBLBk=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBOjCB4aADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTB2MBAG\nByqGSM49AgEGBSuBBAAiA2IABLV89EyK/8kgtkGNd3EdWtsMCHhQxX/c/FpaP4uW\nsJRCR3C6T+woXwg8X1wGr+l03UQwpAwadFuOX8SeTUU1/T9ghp60BWcBpgk/pPUO\n9wQ68AB1vE9mvzVG0E+jeOeBG6MTMBEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjO\nPQQDAgNIADBFAiAHwd+ToWK4XjC/f25AETgN5+pMvFjoswIT4OS5APjAJAIhAKx7\nS+cvboJ2sGzeIZfonWt/e0if8OFZk6dk64H0k6z2\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBRjCBzaADAgECAgEDMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4xMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMjBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDaAAwZQIxAMh650CM8tfq\nOIX+ScoeuVgpVSykSvupNnJSLj5X0G4zJmkTsv1UlGWReO//Eu4yRgIwSPzBOhqc\ndmMuo3gudVLbkzwND/WNcUkzJKfUZySh+tO5g7jbkhz2/SeqV9NYnqcF\n-----END CERTIFICATE-----\n", "names_allowed": "-----BEGIN CERTIFICATE-----\nMIIBPDCB46ADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjMjAwMA8GA1Ud\nEwEB/wQFMAMBAf8wHQYDVR0eAQH/BBMwEaAPMA2CC2V4YW1wbGUuY29tMAoGCCqG\nSM49BAMCA0gAMEUCIHPMIx4e3/5e/MbWo8jUe6TXb6AH23vzVN2VQi8gsb2QAiEA\npSFj742t9ctLqfmX8oMRsjBtZSixLoNZgUCNXIt9qXk=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJjCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgU262fvOYv2gI\n4UqjU6rc8atRDCzVXMUy/bB9/5JuCCcCIQDeJNFPaadScDBInU/AfjBssIooepNG\nPbF6nOaCpqfKRg==\n-----END CERTIFICATE-----\n", "names_refused": "-----BEGIN CERTIFICATE-----\nMIIBPDCB46ADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjMjAwMA8GA1Ud\nEwEB/wQFMAMBAf8wHQYDVR0eAQH/BBMwEaAPMA2CC2V4YW1wbGUuY29tMAoGCCqG\nSM49BAMCA0gAMEUCIAK9TCTLbP/q0d2WP8ljVe0XU6jgn0k2ITy7TJsvVQRbAiEA\nyffpu1BfiuhHMIPg0RLrj0wHnSdW/vwE7dK0IRxHxxk=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJTCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5vcmcwCgYIKoZIzj0EAwIDRwAwRAIgKovP4RhgQ65X\nfIpidVy0geFoZ+MXKFaQBHgRtiVR4PICIA18UOG9KTf59PU5UbrcpfEGww+2/d5/\nWa+je0GSw4j6\n-----END CERTIFICATE-----\n", "client_only": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgDDQxSLpX7lGoM7OOaBQPxG8H\nGjDFQLiAWo/ZY7Ecye8CIQCCZ6YHlZH4nWKKNOzrbhv3dDvN1BvlXy/18JFKJicK\nGQ==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBOzCB4qADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjMTAvMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wEwYDVR0lBAwwCgYIKwYBBQUHAwIwCgYIKoZI\nzj0EAwIDSAAwRQIgQkf6FEg2fOndqDXz3VOFtSOMTSTI3vmwWpAsroLcK1MCIQCT\nRB9LEd44CWOLey5eucBdrVzrnd0/gtg3X7Ghc4KFrw==\n-----END CERTIFICATE-----\n", "root_for_mail": "-----BEGIN CERTIFICATE-----\nMIIBMjCB2aADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjKDAmMA8GA1Ud\nEwEB/wQFMAMBAf8wEwYDVR0lBAwwCgYIKwYBBQUHAwQwCgYIKoZIzj0EAwIDSAAw\nRQIhAITZO8h+E9Q6+gKENuSvYFj2CgycTIj8A3WL0GSyNdm2AiBeIutF48jvWdvl\nl49HA7laBGnaaHKu6Twua7Y7266jJQ==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJTCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDRwAwRAIgVeRJObdE01A6\nRG8cfE3GWna12knSfybXXO0dZEHQkdQCIAWTYfIO02Rbyeuxzl6S3dtrzuA1eKle\n1eixTl4cGGy0\n-----END CERTIFICATE-----\n", "policy_required": "-----BEGIN CERTIFICATE-----\nMIIBHjCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAIo+hS/qJaOfnokcmd+drLqS\nwPERO3GS+n0IpezRDhjhAiEA1oRnukbI9TyGD6HBMY+KIblI0ATSH76W3TWg20wX\nW0A=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBTDCB8qADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTB2MBAG\nByqGSM49AgEGBSuBBAAiA2IABLV89EyK/8kgtkGNd3EdWtsMCHhQxX/c/FpaP4uW\nsJRCR3C6T+woXwg8X1wGr+l03UQwpAwadFuOX8SeTUU1/T9ghp60BWcBpgk/pPUO\n9wQ68AB1vE9mvzVG0E+jeOeBG6MkMCIwDwYDVR0TAQH/BAUwAwEB/zAPBgNVHSQB\nAf8EBTADgAEAMAoGCCqGSM49BAMCA0kAMEYCIQCvxIgEOmOIS+BDUlIpld82CmXj\n1e3OTKjps93LgBWUngIhAIvyfFSXy5n+oM1bJ5VKy0AnS4PF2asqd/xV+Ug7dl72\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBRTCBzaADAgECAgEDMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4xMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMjBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDZwAwZAIwYhQx8WcNiY8M\nExJ/nOFzkm3Bayzh/nmh9FCw+qRLv4ISHLBJGKiYzSpA6bfTiSa6AjBFmGphQ54T\nfpbN9E9UkcLWmMZbKsLw2fcG68m3Vt0gZOtbNS5BGi1K1XqbcXfeanA=\n-----END CERTIFICATE-----\n", "policy_given": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgTpjP3aEgqBqNlwdMaZvgBWPe\n3nrVFN5WZIm+ysYn+K0CIQC5RiP3P6SEnT3x/2ys8OLifMR5IOYqtVmQ8yAwuT6D\nQw==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBYDCCAQagAwIBAgIBAjAKBggqhkjOPQQDAjANMQswCQYDVQQDDAJuMDAgFw0y\nMDAxMDEwMDAwMDBaGA8yMDk5MDEwMTAwMDAwMFowDTELMAkGA1UEAwwCbjEwdjAQ\nBgcqhkjOPQIBBgUrgQQAIgNiAAS1fPRMiv/JILZBjXdxHVrbDAh4UMV/3PxaWj+L\nlrCUQkdwuk/sKF8IPF9cBq/pdN1EMKQMGnRbjl/Enk1FNf0/YIaetAVnAaYJP6T1\nDvcEOvAAdbxPZr81RtBPo3jngRujODA2MA8GA1UdEwEB/wQFMAMBAf8wDwYDVR0k\nAQH/BAUwA4ABADASBgNVHSABAf8ECDAGMAQGAioDMAoGCCqGSM49BAMCA0gAMEUC\nICf2TCrPb8k3h+UouiCXdR0F2heWwJ1QjGr1FE08vcRQAiEArWHxt/R3iuOB5AuJ\n6SjNqCKdX0AhCFTTU00XLlsgv04=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBWjCB4aADAgECAgEDMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4xMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMjBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjMDAuMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wEgYDVR0gAQH/BAgwBjAEBgIqAzAKBggqhkjO\nPQQDAgNoADBlAjB4lVbkMqSh3ZefB4nhnknrmb1HY8QX8NqUJFkLyI1gpMFJZZl0\nmGKQJMdUzvP+qtYCMQDVREuFr0rljyWDx9XNAjgeJ01o2s1Qq9ygHB9QhRDsni2z\naSTc5jqmw93isYJFMPg=\n-----END CERTIFICATE-----\n", "unknown_critical": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhAPuIC32VJdmlgcBkksIsZkyx\nwMZL4fhiRBhpvrQbnjA7AiBcMloYrJkedEagbYenoQi23vvNMAXO/D2kzPIrwpqz\n3Q==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBNTCB26ADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjKjAoMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wDAYDKgMEAQH/BAIFADAKBggqhkjOPQQDAgNJ\nADBGAiEAyGOeN1cqPM4OTJO9QX7V/nBqMK1l4Uyj2gXVpmEfqLACIQDUzvGYyBYs\nSTWRLiIzmSMSSvyS+TnX3nt9yy5zDxrseA==\n-----END CERTIFICATE-----\n"}
+    want_result: [{"x": {"client_only": false, "names_allowed": true, "names_refused": false, "no_names": true, "old_root": false, "plain": true, "policy_given": true, "policy_required": false, "root_for_mail": false, "root_is_no_ca": false, "too_long": false, "unknown_critical": false, "weak_rsa": true}}]
+  # A name, a use and a moment asked of a chain.
+  - note: "RR-x509-options"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [crypto.x509.parse_and_verify_certificates_with_options(input[c], o)[0] | some [c, o] in [["plain", {"DNSName": "a.example.com"}], ["plain", {"DNSName": "b.example.com"}], ["no_names", {"DNSName": "n1"}], ["client_only", {"KeyUsages": ["KeyUsageClientAuth"]}], ["old_root", {"CurrentTime": 1590000000000000000}], ["plain", {"CurrentTime": 0}]]]
+    input: {"plain": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgfub5WsIKFYMNhi5ZwGBVw0T3\nQ507yZMEKrp87rfB1cMCIQClDIgwImLfB+XfdhjaUnOcif93wzEO7qgE7MAyWcjv\nbg==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBOTCB4aADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTB2MBAG\nByqGSM49AgEGBSuBBAAiA2IABLV89EyK/8kgtkGNd3EdWtsMCHhQxX/c/FpaP4uW\nsJRCR3C6T+woXwg8X1wGr+l03UQwpAwadFuOX8SeTUU1/T9ghp60BWcBpgk/pPUO\n9wQ68AB1vE9mvzVG0E+jeOeBG6MTMBEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjO\nPQQDAgNHADBEAiAbLyP2O0RrsYKWEoqeeXMgnlSb5UapXFIHcgIaMWgFYwIgfXdC\nyeSRRqkcFXS0st2cdWPYGh+06G6+PSxENkGtDPM=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBRzCBzaADAgECAgEDMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4xMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMjBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDaQAwZgIxALScOYYzgVvw\nQ/BMBZTqY12vh4ADvhEVy67FrLOlbGZLsNrH90s0RegTvr7xcJ53ZwIxAIkCA8Vi\nYfWibUQpfuvuyfKJAxeURKVaqVtY52AhbFJCTQfB6lLC+tixbzUx1fO74Q==\n-----END CERTIFICATE-----\n", "no_names": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgCIzU3MN192Ym3Bp8nEzY0k33\n2BOJ+aIs29Bstgue0NkCIQD/rlKqc0ToPLgMZN5JB7rzCZFIKu49Z7HJE66lBHSO\nIg==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBCDCBr6ADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5IwCgYIKoZIzj0E\nAwIDSAAwRQIgDeaIbaParvkGYQhzuT05KBGrA5oj0ji+K6kDfmR1r3ECIQC39wFY\n58RsqHYFuOTTG97wevCs8K9GxsDk99Obm35DmA==\n-----END CERTIFICATE-----\n", "client_only": "-----BEGIN CERTIFICATE-----\nMIIBHTCBxKADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMDBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABKcc+6J26SdatOGqxmRzmFgkU568/2+b39aA\nx9ZMANfzxUeMbn3DF5rFgkBCvMa6fe7OzUslrziS/vE20l6XoMyjEzARMA8GA1Ud\nEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIgDDQxSLpX7lGoM7OOaBQPxG8H\nGjDFQLiAWo/ZY7Ecye8CIQCCZ6YHlZH4nWKKNOzrbhv3dDvN1BvlXy/18JFKJicK\nGQ==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBOzCB4qADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjMTAvMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wEwYDVR0lBAwwCgYIKwYBBQUHAwIwCgYIKoZI\nzj0EAwIDSAAwRQIgQkf6FEg2fOndqDXz3VOFtSOMTSTI3vmwWpAsroLcK1MCIQCT\nRB9LEd44CWOLey5eucBdrVzrnd0/gtg3X7Ghc4KFrw==\n-----END CERTIFICATE-----\n", "old_root": "-----BEGIN CERTIFICATE-----\nMIIBGjCBwqADAgECAgEBMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMB4XDTIw\nMDEwMTAwMDAwMFoXDTIxMDEwMTAwMDAwMFowDTELMAkGA1UEAwwCbjAwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASnHPuiduknWrThqsZkc5hYJFOevP9vm9/WgMfW\nTADX88VHjG59wxeaxYJAQrzGun3uzs1LJa84kv7xNtJel6DMoxMwETAPBgNVHRMB\nAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIFNQ5hSc5k00E+U2e9EJECBAK5cM\nE3MFGDYWQaPdc5GfAiBxchgYSDkcnRlLutW8vvwJqvluG9quQFJDhVuFokq+Bw==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBJTCBzaADAgECAgECMAoGCCqGSM49BAMCMA0xCzAJBgNVBAMMAm4wMCAXDTIw\nMDEwMTAwMDAwMFoYDzIwOTkwMTAxMDAwMDAwWjANMQswCQYDVQQDDAJuMTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABPUPctpeYS9vfRDnIxB4rP92o9KmnpzERbj4\nK51FI0BNJNQqxGzqcjqgSQTtCvZc+JFXH1vxnM4NZ4w9O+zfP5KjHDAaMBgGA1Ud\nEQQRMA+CDWEuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDRwAwRAIgaUxCWOEh/amE\nk/9UqhQ4Kj8LqXOPI9bUsT4tvJ8HFvYCIF9KDm52sydbElp0Ua3TeMj6NfujimAE\nwqilk9+owEZT\n-----END CERTIFICATE-----\n"}
+    want_result: [{"x": [true, false, false, true, true, false]}]

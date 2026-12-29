@@ -1,0 +1,182 @@
+{"call": "graph.reachable_paths({\"a\": [\"a\"]}, [\"a\"])", "answer": [["a","a"]]}
+{"call": "graph.reachable({\"a\": [\"a\"]}, [\"a\"])", "answer": ["a"]}
+{"call": "graph.reachable_paths({\"a\": [\"b\"]}, [\"a\"])", "answer": [["a"]]}
+{"call": "graph.reachable({\"a\": [\"b\"]}, [\"a\"])", "answer": ["a"]}
+{"call": "graph.reachable_paths({\"a\": [\"b\"], \"b\": [\"a\"]}, {\"a\", \"b\"})", "answer": [["a","b"],["b","a"]]}
+{"call": "graph.reachable({\"a\": [\"b\"], \"b\": [\"a\"]}, {\"a\", \"b\"})", "answer": ["a","b"]}
+{"call": "graph.reachable_paths({\"a\": []}, [\"a\", \"z\"])", "answer": [["a"]]}
+{"call": "graph.reachable({\"a\": []}, [\"a\", \"z\"])", "answer": ["a"]}
+{"call": "graph.reachable_paths({\"a\": json.unmarshal(\"null\"), \"b\": json.unmarshal(\"\\\"a\\\"\"), \"c\": json.unmarshal(\"{}\")}, [\"a\", \"b\", \"c\"])", "answer": [["a"],["b"],["c"]]}
+{"call": "graph.reachable({\"a\": json.unmarshal(\"null\"), \"b\": json.unmarshal(\"\\\"a\\\"\"), \"c\": json.unmarshal(\"{}\")}, [\"a\", \"b\", \"c\"])", "answer": ["a","b","c"]}
+{"call": "graph.reachable_paths({\"a\": {\"b\", \"c\"}, \"b\": [\"c\"], \"c\": []}, [\"a\", \"a\"])", "answer": [["a","b","c"],["a","c"]]}
+{"call": "graph.reachable({\"a\": {\"b\", \"c\"}, \"b\": [\"c\"], \"c\": []}, [\"a\", \"a\"])", "answer": ["a","b","c"]}
+{"call": "graph.reachable_paths({1: [2, 3], 2: [1.0], 3: [[1]], [1]: [1]}, [1])", "answer": [[1,2],[1,3,[1]]]}
+{"call": "graph.reachable({1: [2, 3], 2: [1.0], 3: [[1]], [1]: [1]}, [1])", "answer": [1,2,3,[1]]}
+{"call": "graph.reachable_paths({}, [])", "answer": []}
+{"call": "graph.reachable({}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"b\"], \"b\": json.unmarshal(\"null\")}, [\"a\"])", "answer": [["a","b"]]}
+{"call": "graph.reachable({\"a\": [\"b\", \"b\"], \"b\": json.unmarshal(\"null\")}, [\"a\"])", "answer": ["a","b"]}
+{"call": "graph.reachable_paths({\"a\": [\"b\"], \"b\": [\"a\", \"z\", \"a\"]}, [\"z\", \"a\"])", "answer": [["a","b"]]}
+{"call": "graph.reachable_paths({\"b\": []}, [\"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"z\", \"a\"], \"b\": json.unmarshal(\"null\")}, [\"a\", \"b\"])", "answer": [["a"],["a","a"],["a","a","b"],["a","b"],["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"d\", \"d\"], \"b\": json.unmarshal(\"null\"), \"c\": [\"b\", \"c\"], \"d\": [\"c\", \"d\", \"z\"]}, [\"z\", \"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"c\"], \"b\": [\"c\"], \"d\": [\"b\", \"z\", \"c\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": json.unmarshal(\"null\")}, [\"a\", \"a\", \"z\"])", "answer": [["a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"a\"], \"b\": [\"d\"], \"c\": json.unmarshal(\"null\"), \"d\": [\"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"b\": json.unmarshal(\"null\")}, [\"b\", \"b\"])", "answer": [["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"b\"], \"b\": [\"z\", \"z\", \"a\"]}, [\"b\", \"z\"])", "answer": [["b"],["b","a"]]}
+{"call": "graph.reachable_paths({\"b\": [\"z\", \"b\"]}, [\"a\", \"b\"])", "answer": [["b"],["b","b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"e\", \"e\"], \"b\": [\"z\", \"c\", \"d\"], \"c\": [\"e\", \"z\"], \"d\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"c\", \"c\"], \"c\": [\"a\"]}, [\"c\"])", "answer": [["c","a"]]}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"z\", \"a\", \"a\"], \"c\": [\"z\", \"b\"], \"d\": [\"a\"], \"e\": [\"e\"]}, [\"b\", \"a\"])", "answer": [["a"],["b"],["b","a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\"]}, [\"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"c\", \"b\"], \"b\": [\"z\", \"c\"], \"c\": [\"z\", \"a\"]}, [\"b\"])", "answer": [["b"],["b","c"],["b","c","a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"a\", \"a\"]}, [\"z\", \"z\", \"a\"])", "answer": [["a"],["a","a"]]}
+{"call": "graph.reachable_paths({\"a\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"b\": json.unmarshal(\"null\"), \"c\": [\"b\"], \"d\": [\"a\", \"e\", \"e\"], \"e\": [\"a\", \"c\", \"b\"]}, [\"a\", \"c\", \"b\"])", "answer": [["b"],["c","b"]]}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"a\"]}, [\"a\", \"b\", \"a\"])", "answer": [["a"],["b","a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"a\", \"z\"], \"b\": [], \"c\": [\"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"c\", \"c\"], \"b\": [], \"c\": json.unmarshal(\"null\")}, [\"z\", \"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"z\"]}, [\"z\", \"z\", \"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"z\"], \"b\": [], \"c\": [\"c\"]}, [\"a\", \"d\"])", "answer": [["a"]]}
+{"call": "graph.reachable_paths({}, [\"a\", \"z\", \"a\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"b\"], \"b\": json.unmarshal(\"null\"), \"c\": [\"b\", \"a\"], \"d\": json.unmarshal(\"null\"), \"e\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"a\", \"e\"], \"b\": [\"a\", \"e\", \"c\"], \"c\": [], \"d\": [\"e\", \"z\"], \"e\": [\"d\", \"c\", \"e\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"d\"], \"b\": [\"z\", \"d\", \"b\"], \"c\": json.unmarshal(\"null\"), \"d\": [\"z\", \"d\"]}, [\"b\"])", "answer": [["b"],["b","b"],["b","b","d"],["b","d"]]}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [], \"c\": []}, [\"c\"])", "answer": [["c"]]}
+{"call": "graph.reachable_paths({\"a\": [\"b\"], \"b\": [\"a\", \"b\", \"z\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"b\": [], \"c\": [], \"d\": [\"b\", \"b\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"a\", \"a\", \"a\"], \"c\": [\"a\", \"c\"]}, [\"a\", \"a\"])", "answer": [["a"]]}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"z\", \"z\", \"b\"], \"c\": json.unmarshal(\"null\")}, [\"c\", \"a\", \"c\"])", "answer": [["a"],["c"]]}
+{"call": "graph.reachable_paths({\"a\": [\"c\", \"a\"], \"b\": json.unmarshal(\"null\"), \"c\": [\"b\", \"b\", \"b\"]}, [\"a\", \"a\", \"b\"])", "answer": [["a","a"],["a","a","c","b"],["a","c","b"],["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"c\", \"b\"], \"b\": json.unmarshal(\"null\"), \"c\": [\"z\", \"c\", \"a\"]}, [\"z\", \"a\"])", "answer": [["a"],["a","b"],["a","c"]]}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"a\", \"z\"], \"b\": [\"b\", \"b\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\"], \"b\": [\"a\", \"a\", \"b\"], \"c\": [\"z\", \"b\"]}, [\"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": json.unmarshal(\"null\")}, [\"b\", \"b\", \"b\"])", "answer": [["b"]]}
+{"call": "graph.reachable_paths({\"b\": [\"e\", \"z\"], \"c\": [], \"d\": [\"a\"], \"e\": [\"e\"]}, [\"b\", \"b\", \"e\"])", "answer": [["b"],["b","e"],["e","e"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"b\", \"a\"], \"b\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"a\"], \"b\": [\"a\"]}, [\"a\"])", "answer": [["a","a"],["a","a","b"],["a","b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"b\"], \"b\": json.unmarshal(\"null\")}, [\"z\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"a\"], \"b\": [\"z\"]}, [\"a\", \"b\"])", "answer": [["a"],["a","a"],["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"d\", \"b\"], \"b\": [\"c\", \"c\", \"c\"], \"c\": [], \"d\": [\"b\", \"d\"]}, [\"b\"])", "answer": [["b","c"]]}
+{"call": "graph.reachable_paths({\"a\": [\"b\", \"z\", \"a\"], \"b\": []}, [\"b\", \"a\", \"a\"])", "answer": [["a"],["a","a"],["a","a","b"],["a","b"],["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"z\", \"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": []}, [\"z\", \"a\"])", "answer": [["a"]]}
+{"call": "graph.reachable_paths({\"b\": [\"c\", \"c\", \"z\"], \"c\": [\"c\", \"a\", \"c\"]}, [\"c\", \"a\"])", "answer": [["c"],["c","c"]]}
+{"call": "graph.reachable_paths({\"a\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": []}, [\"a\", \"z\"])", "answer": [["a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"z\"], \"b\": [], \"c\": [\"z\"]}, [\"z\", \"b\"])", "answer": [["b"]]}
+{"call": "graph.reachable_paths({\"a\": [\"c\", \"b\", \"c\"], \"b\": [\"d\", \"c\"], \"c\": json.unmarshal(\"null\"), \"d\": [\"a\", \"d\", \"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"a\", \"z\"], \"b\": json.unmarshal(\"null\"), \"c\": [\"c\"]}, [\"a\", \"z\"])", "answer": [["a"],["a","a"]]}
+{"call": "graph.reachable_paths({\"a\": [\"a\"]}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"b\": []}, [\"a\", \"a\"])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"a\", \"a\", \"a\"], \"c\": [\"b\"], \"d\": [\"d\", \"b\"], \"e\": [\"d\", \"z\", \"z\"]}, [\"e\", \"z\", \"d\"])", "answer": [["d","b","a"],["d","d"],["d","d","b","a"],["e"],["e","d"],["e","d","b","a"]]}
+{"call": "graph.reachable_paths({\"a\": json.unmarshal(\"null\")}, [])", "answer": []}
+{"call": "graph.reachable_paths({\"a\": [], \"b\": [\"z\"], \"c\": [\"a\", \"z\"], \"d\": []}, [\"d\", \"a\", \"c\"])", "answer": [["a"],["c"],["c","a"],["d"]]}
+{"call": "graph.reachable_paths({\"a\": [\"a\", \"z\", \"a\"], \"b\": []}, [\"b\", \"b\", \"b\"])", "answer": [["b"]]}
+{"call": "uuid.parse(\"f47ac10b-58cc-1372-a567-0e02b2c3d479\")", "answer": {"clocksequence":9575,"macvariables":"local:unicast","nodeid":"0e-02-b2-c3-d4-79","time":-5830180198003873716,"variant":"RFC4122","version":1}}
+{"call": "uuid.parse(\"f47ac10b-58cc-2372-a567-0e02b2c3d479\")", "answer": {"clocksequence":9575,"domain":"Domain103","id":4101685515,"macvariables":"local:unicast","nodeid":"0e-02-b2-c3-d4-79","time":-5830180198003873716,"variant":"RFC4122","version":2}}
+{"call": "uuid.parse(\"00000000-0000-1000-8000-000000000000\")", "answer": {"clocksequence":0,"macvariables":"global:unicast","nodeid":"00-00-00-00-00-00","time":6227451273709551616,"variant":"RFC4122","version":1}}
+{"call": "uuid.parse(\"ffffffff-ffff-1fff-ffff-ffffffffffff\")", "answer": {"clocksequence":16383,"macvariables":"local:multicast","nodeid":"ff-ff-ff-ff-ff-ff","time":-7607606781572612196,"variant":"Future","version":1}}
+{"call": "uuid.parse(\"ffffffff-ffff-2fff-0fff-ffffffffffff\")", "answer": {"clocksequence":4095,"domain":"Domain255","id":4294967295,"macvariables":"local:multicast","nodeid":"ff-ff-ff-ff-ff-ff","time":-7607606781572612196,"variant":"Reserved","version":2}}
+{"call": "uuid.parse(\"f47ac10b-58cc-4372-c567-0e02b2c3d479\")", "answer": {"variant":"Microsoft","version":4}}
+{"call": "uuid.parse(\"f47ac10b-58cc-4372-e567-0e02b2c3d479\")", "answer": {"variant":"Future","version":4}}
+{"call": "uuid.parse(\"f47ac10b-58cc-4372-0567-0e02b2c3d479\")", "answer": {"variant":"Reserved","version":4}}
+{"call": "uuid.parse(\"f47ac10b-58cc-0372-7567-0e02b2c3d479\")", "answer": {"variant":"Reserved","version":0}}
+{"call": "uuid.parse(\"f47ac10b58cc4372a5670e02b2c3d479\")", "answer": {"variant":"RFC4122","version":4}}
+{"call": "uuid.parse(\"{f47ac10b-58cc-4372-a567-0e02b2c3d479}\")", "answer": {"variant":"RFC4122","version":4}}
+{"call": "uuid.parse(\"(f47ac10b-58cc-4372-a567-0e02b2c3d479)\")", "answer": {"variant":"RFC4122","version":4}}
+{"call": "uuid.parse(\"urn:uuid:f47ac10b-58cc-4372-a567-0e02b2c3d479\")", "answer": {"variant":"RFC4122","version":4}}
+{"call": "uuid.parse(\"URN:UUID:F47AC10B-58CC-6372-A567-0E02B2C3D479\")", "answer": {"variant":"RFC4122","version":6}}
+{"call": "uuid.parse(\"f47ac10b-58cc-7372-a567-0e02b2c3d479\")", "answer": {"variant":"RFC4122","version":7}}
+{"call": "uuid.parse(\"00000000-0000-2000-8001-010000000000\")", "answer": {"clocksequence":1,"domain":"Group","id":0,"macvariables":"global:multicast","nodeid":"01-00-00-00-00-00","time":6227451273709551616,"variant":"RFC4122","version":2}}
+{"call": "uuid.parse(\"00000000-0000-2000-8302-020000000000\")", "answer": {"clocksequence":770,"domain":"Org","id":0,"macvariables":"local:unicast","nodeid":"02-00-00-00-00-00","time":6227451273709551616,"variant":"RFC4122","version":2}}
+{"call": "uuid.parse(\"00000000-0000-2000-8002-030000000000\")", "answer": {"clocksequence":2,"domain":"Org","id":0,"macvariables":"local:multicast","nodeid":"03-00-00-00-00-00","time":6227451273709551616,"variant":"RFC4122","version":2}}
+{"call": "uuid.parse(\"f47ac10b-58cc-4372-a5670-e02b2c3d479\")"}
+{"call": "uuid.parse(\"\")"}
+{"call": "uuid.parse(\"00000000-0000-0000-0000-000000000000\")", "answer": {"variant":"Reserved","version":0}}
+{"call": "uuid.parse(\"ff4f2ce2-966b-14ac-f51d-04a3ef276da6\")", "answer": {"clocksequence":13597,"macvariables":"global:unicast","nodeid":"04-a3-ef-27-6d-a6","time":3014909399789504584,"variant":"Future","version":1}}
+{"call": "uuid.parse(\"2f40fd32-e476-1073-b8ec-4b5726935562\")", "answer": {"clocksequence":14572,"macvariables":"local:multicast","nodeid":"4b-57-26-93-55-62","time":-8957210942821243000,"variant":"RFC4122","version":1}}
+{"call": "uuid.parse(\"80e6ce97-84fb-1a3a-78db-31df0a62447d\")", "answer": {"clocksequence":14555,"macvariables":"global:multicast","nodeid":"31-df-0a-62-44-7d","time":6145245455147840252,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"bec47223-3514-17de-6eb1-584409a1c792\")", "answer": {"clocksequence":11953,"macvariables":"global:unicast","nodeid":"58-44-09-a1-c7-92","time":7582115683723351468,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"77db6f3f-bdf9-2bf2-c831-2498498cb243\")", "answer": {"clocksequence":2097,"domain":"Domain49","id":2010869567,"macvariables":"global:unicast","nodeid":"24-98-49-8c-b2-43","time":89666698817991836,"variant":"Microsoft","version":2}}
+{"call": "uuid.parse(\"1a75e8c3-71ae-1e89-693c-13da719ff5a8\")", "answer": {"clocksequence":10556,"macvariables":"local:multicast","nodeid":"13-da-71-9f-f5-a8","time":296324923705650220,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"34a2b35c-2738-2c34-cf5b-48cab34efc65\")", "answer": {"clocksequence":3931,"domain":"Domain91","id":883077980,"macvariables":"global:unicast","nodeid":"48-ca-b3-4e-fc-65","time":1930825865043709936,"variant":"Microsoft","version":2}}
+{"call": "uuid.parse(\"f9f590fc-6000-fe04-a25e-f15c5f6173e9\")", "answer": {"variant":"RFC4122","version":15}}
+{"call": "uuid.parse(\"294df38f-6e69-1f0a-7691-86a4795eb9ff\")", "answer": {"clocksequence":13969,"macvariables":"local:unicast","nodeid":"86-a4-79-5e-b9-ff","time":3926992659414393820,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"ffa2ba68-8ac5-25c1-f4df-49d4da4a26a3\")", "answer": {"clocksequence":13535,"domain":"Domain223","id":4288854632,"macvariables":"global:multicast","nodeid":"49-d4-da-4a-26-a3","time":-7636258577734971232,"variant":"Future","version":2}}
+{"call": "uuid.parse(\"490201be-0787-25f9-e306-cea05bfb097a\")", "answer": {"clocksequence":8966,"domain":"Domain6","id":1224868286,"macvariables":"local:unicast","nodeid":"ce-a0-5b-fb-09-7a","time":-6074429245675033032,"variant":"Future","version":2}}
+{"call": "uuid.parse(\"d4b42daa-4c22-83e1-ee1d-8502ce81efb8\")", "answer": {"variant":"Future","version":8}}
+{"call": "uuid.parse(\"02932a85-03a8-2a10-87e6-892c262c48d8\")", "answer": {"clocksequence":2022,"domain":"Domain230","id":43199109,"macvariables":"global:multicast","nodeid":"89-2c-26-2c-48-d8","time":4948830992795147252,"variant":"RFC4122","version":2}}
+{"call": "uuid.parse(\"0556e480-2a6d-1007-3435-c51efbd217c9\")", "answer": {"clocksequence":13365,"macvariables":"global:multicast","nodeid":"c5-1e-fb-d2-17-c9","time":6429148530345263616,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"cb0b59e4-773b-1fab-f733-5ce1c918def2\")", "answer": {"clocksequence":14131,"macvariables":"global:unicast","nodeid":"5c-e1-c9-18-de-f2","time":8459709859425819920,"variant":"Future","version":1}}
+{"call": "uuid.parse(\"faaf30f1-8d79-17d7-2f5e-03603d1e1b26\")", "answer": {"clocksequence":12126,"macvariables":"local:multicast","nodeid":"03-60-3d-1e-1b-26","time":7394802382044012068,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"46dd28f8-6eae-1d5e-0d1f-8bc79a7e1bed\")", "answer": {"clocksequence":3359,"macvariables":"local:multicast","nodeid":"8b-c7-9a-7e-1b-ed","time":-8120106658934882080,"variant":"Reserved","version":1}}
+{"call": "uuid.parse(\"cfac7ea7-1804-24fc-4300-ac063f4aa557\")", "answer": {"clocksequence":768,"domain":"Person","id":3484188327,"macvariables":"global:unicast","nodeid":"ac-06-3f-4a-a5-57","time":5252811048882567484,"variant":"Reserved","version":2}}
+{"call": "uuid.parse(\"cd583204-7fa4-2b90-42a6-0b4456eba717\")", "answer": {"clocksequence":678,"domain":"Domain166","id":3445109252,"macvariables":"local:multicast","nodeid":"0b-44-56-eb-a7-17","time":-2675641408836695664,"variant":"Reserved","version":2}}
+{"call": "uuid.parse(\"07831298-6df7-1a0a-fef7-2a64acdba3db\")", "answer": {"clocksequence":16119,"macvariables":"local:unicast","nodeid":"2a-64-ac-db-a3-db","time":4791634768547955552,"variant":"Future","version":1}}
+{"call": "upper(\"ŉǰΐßſﬁǅİıKÅςΣσ\")", "answer": "ŉǰΐßSﬁǄİIKÅΣΣΣ"}
+{"call": "lower(\"ŉǰΐßſﬁǅİıKÅςΣσ\")", "answer": "ŉǰΐßſﬁǆiıkåςσσ"}
+{"call": "upper(\"ɷɼ꟝꟢ꭋꭌ\")", "answer": "ɷɼ꟝꟢ꭋꭌ"}
+{"call": "lower(\"ɷɼ꟝꟢ꭋꭌ\")", "answer": "ɷɼ꟝꟢ꭋꭌ"}
+{"call": "upper(\"ᾀᾁᾂᾃᾄᾅᾆᾇᾈᾉᾊᾋᾌᾍᾎᾏᾐᾑᾒᾓᾔᾕᾖᾗᾘᾙᾚᾛᾜᾝᾞᾟᾠᾡᾢᾣᾤᾥᾦᾧᾨᾩᾪᾫᾬᾭᾮᾯᾰᾱᾲᾳᾴᾶᾷᾸᾹᾺΆᾼ᾽ι᾿῀῁ῂῃῄ῅ῆῇῈΈῊΉῌ῍῎῏ῐῑῒΐ῔῕ῖῗῘῙῚΊ῜῝῞῟ῠῡῢΰῤῥῦῧῨῩῪΎῬ῭΅`῰῱ῲῳῴ῵ῶῷῸΌῺΏῼ´῾\")", "answer": "ᾈᾉᾊᾋᾌᾍᾎᾏᾈᾉᾊᾋᾌᾍᾎᾏᾘᾙᾚᾛᾜᾝᾞᾟᾘᾙᾚᾛᾜᾝᾞᾟᾨᾩᾪᾫᾬᾭᾮᾯᾨᾩᾪᾫᾬᾭᾮᾯᾸᾹᾲᾼᾴᾶᾷᾸᾹᾺΆᾼ᾽Ι᾿῀῁ῂῌῄ῅ῆῇῈΈῊΉῌ῍῎῏ῘῙῒΐ῔῕ῖῗῘῙῚΊ῜῝῞῟ῨῩῢΰῤῬῦῧῨῩῪΎῬ῭΅`῰῱ῲῼῴ῵ῶῷῸΌῺΏῼ´῾"}
+{"call": "lower(\"ᾀᾁᾂᾃᾄᾅᾆᾇᾈᾉᾊᾋᾌᾍᾎᾏᾐᾑᾒᾓᾔᾕᾖᾗᾘᾙᾚᾛᾜᾝᾞᾟᾠᾡᾢᾣᾤᾥᾦᾧᾨᾩᾪᾫᾬᾭᾮᾯᾰᾱᾲᾳᾴᾶᾷᾸᾹᾺΆᾼ᾽ι᾿῀῁ῂῃῄ῅ῆῇῈΈῊΉῌ῍῎῏ῐῑῒΐ῔῕ῖῗῘῙῚΊ῜῝῞῟ῠῡῢΰῤῥῦῧῨῩῪΎῬ῭΅`῰῱ῲῳῴ῵ῶῷῸΌῺΏῼ´῾\")", "answer": "ᾀᾁᾂᾃᾄᾅᾆᾇᾀᾁᾂᾃᾄᾅᾆᾇᾐᾑᾒᾓᾔᾕᾖᾗᾐᾑᾒᾓᾔᾕᾖᾗᾠᾡᾢᾣᾤᾥᾦᾧᾠᾡᾢᾣᾤᾥᾦᾧᾰᾱᾲᾳᾴᾶᾷᾰᾱὰάᾳ᾽ι᾿῀῁ῂῃῄ῅ῆῇὲέὴήῃ῍῎῏ῐῑῒΐ῔῕ῖῗῐῑὶί῜῝῞῟ῠῡῢΰῤῥῦῧῠῡὺύῥ῭΅`῰῱ῲῳῴ῵ῶῷὸόὼώῳ´῾"}
+{"call": "trim(\"  a b  \", \" \")", "answer": "a b"}
+{"call": "trim(\"éaé\", \"é\")", "answer": "a"}
+{"call": "trim(\"abc\", \"\")", "answer": "abc"}
+{"call": "trim(\"aaa\", \"a\")", "answer": ""}
+{"call": "trim_left(\"abcab\", \"ba\")", "answer": "cab"}
+{"call": "trim_right(\"abcab\", \"ba\")", "answer": "abc"}
+{"call": "trim(\"a-z\", \"a-z\")", "answer": ""}
+{"call": "indexof_n(\"aaaa\", \"aa\")", "answer": [0,1,2]}
+{"call": "indexof_n(\"éaéa\", \"a\")", "answer": [1,3]}
+{"call": "strings.replace_n({\"\": \"-\", \"a\": \"b\"}, \"abc\")", "answer": "-b-b-c-"}
+{"call": "strings.replace_n({\"a\": \"b\", \"ab\": \"c\", \"b\": \"a\"}, \"abab\")", "answer": "baba"}
+{"call": "split(\"éa\", \"\")", "answer": ["é","a"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", 2)", "answer": ["a","b"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", -2)", "answer": ["b","c"]}
+{"call": "substring(\"abc\", 5, 2)", "answer": ""}
+{"call": "substring(\"aéc\", 1, -5)", "answer": "éc"}
+{"call": "substring(\"abc\", 9223372036854775807, 9223372036854775807)", "answer": ""}
+{"call": "strings.count(\"aaaa\", \"aa\")", "answer": 2}
+{"call": "strings.count(\"éa\", \"\")", "answer": 3}
+{"call": "trim_space(\"\\u0085\\u00a0\\u2003a\\u200b \")", "answer": "a​"}
+{"call": "split(\"a\", \"b\")", "answer": ["a"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", 2.0)", "answer": ["a","b"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", 2.00000000000000000)", "answer": ["a","b"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", 2.000000000000000000)"}
+{"call": "strings.split_n(\"a,b,c\", \",\", -1.00000000000000000)", "answer": ["c"]}
+{"call": "strings.split_n(\"a,b,c\", \",\", 12345678912345678.00)"}
+{"call": "substring(\"abc\", 1.000000000000000000, 1)"}
+{"call": "substring(\"abc\", 0, 9223372036854775807)", "answer": "abc"}
+{"call": "array.slice([1, 2, 3], 1.000000000000000000, 2)"}
+{"call": "time.add_date(0, 1.000000000000000000, 0, 0)"}
+{"call": "units.parse(\"1000m\")", "answer": 1.0000000000}
+{"call": "units.parse(\"1e3m\")", "answer": 1.0000000000}
+{"call": "units.parse(\"100m\")", "answer": 0.1000000000}
+{"call": "units.parse(\"0m\")", "answer": 0}
+{"call": "units.parse(\"-1500m\")", "answer": -1.5000000000}
+{"call": "units.parse(\"123456789012345678901234567890m\")", "answer": 123456789012345681471195249.9111789764}
+{"call": "units.parse(\"0.0000001m\")", "answer": 0.0000000001}
+{"call": "base64url.decode(\"YQ=\")"}
+{"call": "base64url.decode(\"YQ\")", "answer": "a"}
+{"call": "base64url.decode(\"YQ==\")", "answer": "a"}
+{"call": "base64url.decode(\"YWI=\")", "answer": "ab"}
+{"call": "base64url.decode(\"YWI\")", "answer": "ab"}
+{"call": "base64url.decode(\"YWI==\")"}
+{"call": "base64url.decode(\"YWJj=\")"}
+{"call": "base64url.decode(\"Y=\")"}
+{"call": "base64url.decode(\"=\")"}
+{"call": "base64url.decode(\"Y\")"}
+{"call": "base64url.decode(\"\")", "answer": ""}
+{"call": "base64url.decode(\"YQ\\n\")"}
+{"call": "base64url.decode(\"Y\\nQ==\")", "answer": "a"}
+{"call": "base64url.decode(\"YW\\nI\")"}
+{"call": "base64url.decode(\"YR\")", "answer": "a"}
+{"call": "base64url.decode(\"YQ==\\n\")"}
+{"call": "base64url.decode(\"YWJjYQ==YWJj\")"}
+{"call": "base64.decode(\"YQ=\")"}
+{"call": "base64.decode(\"YR==\")", "answer": "a"}
+{"call": "base64.decode(\"YQ==\\n\")", "answer": "a"}

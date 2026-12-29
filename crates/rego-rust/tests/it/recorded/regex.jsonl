@@ -1,0 +1,246 @@
+{"call": "regex.find_all_string_submatch_n(\"[a-\\\\x62]+\", \"a-bc\", -1)", "answer": [["a"],["b"]]}
+{"call": "regex.find_all_string_submatch_n(\"[\\\\x61-c]+\", \"a-bc\", -1)", "answer": [["a"],["bc"]]}
+{"call": "regex.find_all_string_submatch_n(\"[+--]+\", \"+,-.\", -1)", "answer": [["+,-"]]}
+{"call": "regex.find_all_string_submatch_n(\"[a-]+\", \"a-b\", -1)", "answer": [["a-"]]}
+{"call": "regex.find_all_string_submatch_n(\"[-a]+\", \"a-b\", -1)", "answer": [["a-"]]}
+{"call": "regex.find_all_string_submatch_n(\"[]a]+\", \"]ab\", -1)", "answer": [["]a"]]}
+{"call": "regex.find_all_string_submatch_n(\"[^]a]+\", \"]ab\", -1)", "answer": [["b"]]}
+{"call": "regex.find_all_string_submatch_n(\"[a-b-c]+\", \"a-bc\", -1)", "answer": [["a-bc"]]}
+{"call": "regex.find_all_string_submatch_n(\"[[a]+\", \"[a]\", -1)", "answer": [["[a"]]}
+{"call": "regex.find_all_string_submatch_n(\"[[:alpha:]_-]+\", \"ab_-1\", -1)", "answer": [["ab_-"]]}
+{"call": "regex.find_all_string_submatch_n(\"[[:^alpha:]]+\", \"ab12\", -1)", "answer": [["12"]]}
+{"call": "regex.find_all_string_submatch_n(\"[a&&b]+\", \"a&b\", -1)", "answer": [["a\u0026b"]]}
+{"call": "regex.find_all_string_submatch_n(\"[\\\\d-a]+\", \"1-a\", -1)", "answer": [["1-a"]]}
+{"call": "regex.find_all_string_submatch_n(\"[^\\\\x00-\\\\x{10FFFF}]\", \"a\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"[\\\\x{D800}-\\\\x{DFFF}]\", \"a\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"[~-~]+\", \"~a\", -1)", "answer": [["~"]]}
+{"call": "regex.find_all_string_submatch_n(\"[\\\\]\\\\[]+\", \"[]a\", -1)", "answer": [["[]"]]}
+{"call": "regex.is_valid(\"[[:foo:]]\")", "answer": false}
+{"call": "regex.is_valid(\"[[:]\")", "answer": true}
+{"call": "regex.is_valid(\"[z-a]\")", "answer": false}
+{"call": "regex.is_valid(\"[a-\\\\d]\")", "answer": false}
+{"call": "regex.is_valid(\"[\")", "answer": false}
+{"call": "regex.is_valid(\"[]\")", "answer": false}
+{"call": "regex.is_valid(\"[^]\")", "answer": false}
+{"call": "regex.is_valid(\"[a\")", "answer": false}
+{"call": "regex.is_valid(\"[\\\\b]\")", "answer": false}
+{"call": "regex.is_valid(\"[[=a=]]\")", "answer": true}
+{"call": "regex.find_all_string_submatch_n(\"a(?i)b\", \"aB AB\", -1)", "answer": [["aB"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)a(?-i)b\", \"AbAB\", -1)", "answer": [["Ab"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i:a)b\", \"Ab AB\", -1)", "answer": [["Ab"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?s).\", \"\\n\", -1)", "answer": [["\n"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?s:.)|.\", \"\\n\", -1)", "answer": [["\n"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?-s).\", \"\\n\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"(?m)^a$\", \"b\\na\\nc\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"^a$\", \"b\\na\\nc\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"(?U)a+\", \"aaa\", -1)", "answer": [["a"],["a"],["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?U)a+?\", \"aaa\", -1)", "answer": [["aaa"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i-s:A)\", \"a\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?ii)A\", \"a\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?)a\", \"a\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)k\", \"KK\", -1)", "answer": [["K"],["K"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)[k]\", \"KK\", -1)", "answer": [["K"],["K"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)\\\\w\", \"ſ\", -1)", "answer": [["ſ"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)σ\", \"Σς\", -1)", "answer": [["Σ"],["ς"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)\\\\x{A7CE}\", \"꟏\", -1)", "answer": [["꟏"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)[\\\\x{16EA0}]\", \"𖺻\", -1)", "answer": [["𖺻"]]}
+{"call": "regex.is_valid(\"(?-)\")", "answer": false}
+{"call": "regex.is_valid(\"(?i-)\")", "answer": false}
+{"call": "regex.is_valid(\"(?x)a\")", "answer": false}
+{"call": "regex.is_valid(\"(?u)a\")", "answer": false}
+{"call": "regex.is_valid(\"(?R)a\")", "answer": false}
+{"call": "regex.is_valid(\"(?=a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?!a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?<=a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?\")", "answer": false}
+{"call": "regex.is_valid(\"(?i\")", "answer": false}
+{"call": "regex.is_valid(\"(?i--s)a\")", "answer": false}
+{"call": "regex.find_all_string_submatch_n(\"\\\\Qa.b\\\\E+\", \"a.bbb\", -1)", "answer": [["a.bbb"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\Qa.b\", \"a.b\", -1)", "answer": [["a.b"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\Q\\\\E*a\", \"a\", -1)"}
+{"call": "regex.find_all_string_submatch_n(\"\\\\B\", \"a b\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"a\\\\B.\", \"ab a \", -1)", "answer": [["ab"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\Bé\\\\B\", \"aé é\", -1)", "answer": [["é"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\b\", \"aé b\", -1)", "answer": [[""],[""],[""],[""]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\101\\\\07\", \"A\\u0007\", -1)", "answer": [["A\u0007"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\x{000041}\", \"A\", -1)", "answer": [["A"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\_\\\\-\\\\!\", \"_-!\", -1)", "answer": [["_-!"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\v\", \"\\u000b\", -1)", "answer": [["\u000b"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\s+\", \"\\u000b\\f\\t\", -1)", "answer": [["\f\t"]]}
+{"call": "regex.find_all_string_submatch_n(\"a|\\\\B\", \"é\", -1)", "answer": [[""],[""]]}
+{"call": "regex.is_valid(\"\\\\1\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\8\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\e\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\h\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\Z\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\C\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\é\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\x4\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\x{}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\x{110000}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\Q\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\E\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\<\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\u0041\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\N\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\R\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\X\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\K\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\G\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Greek}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{greek}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{GREEK}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Old_Italic}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{old italic}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{L}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{l}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Lu}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{LC}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Letter}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{uppercase_letter}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Any}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{ASCII}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Assigned}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{punct}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{digit}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{cntrl}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Cs}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Cn}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{^Greek}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Beria_Erfe}\")", "answer": true}
+{"call": "regex.is_valid(\"\\\\p{Script=Greek}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{sc=Greek}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Grek}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{gc=L}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Alphabetic}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{White_Space}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Emoji}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Foo}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Lowercase}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{isGreek}\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Age=3.0}\")", "answer": false}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Greek}+\", \"aαβ\", -1)", "answer": [["αβ"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\P{^Greek}+\", \"aαβ\", -1)", "answer": [["αβ"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\pL+\", \"aé1\", -1)", "answer": [["aé"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Assigned}\", \"͸a\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Lo}\", \"ʕ\", -1)", "answer": [["ʕ"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Ll}\", \"ʕ\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Cs}\", \"a\", -1)", "answer": []}
+{"call": "regex.find_all_string_submatch_n(\"\\\\P{Cs}\", \"a\", -1)", "answer": [["a"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Lu}\", \"꟎\", -1)", "answer": [["꟎"]]}
+{"call": "regex.find_all_string_submatch_n(\"\\\\p{Beria_Erfe}\", \"𖺠\", -1)", "answer": [["𖺠"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?i)\\\\p{Lu}+\", \"aBc1\", -1)", "answer": [["aBc"]]}
+{"call": "regex.is_valid(\"\\\\p\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\p{Greek\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\pX\")", "answer": false}
+{"call": "regex.is_valid(\"\\\\PX\")", "answer": false}
+{"call": "regex.find_all_string_submatch_n(\"a{,2}\", \"a{,2}\", -1)", "answer": [["a{,2}"]]}
+{"call": "regex.find_all_string_submatch_n(\"a{01}\", \"a{01}\", -1)", "answer": [["a{01}"]]}
+{"call": "regex.find_all_string_submatch_n(\"a{2\", \"a{2\", -1)", "answer": [["a{2"]]}
+{"call": "regex.find_all_string_submatch_n(\"a{2,1\", \"a{2,1\", -1)", "answer": [["a{2,1"]]}
+{"call": "regex.find_all_string_submatch_n(\"a{\", \"a{\", -1)", "answer": [["a{"]]}
+{"call": "regex.find_all_string_submatch_n(\"a(?i)*\", \"aa\", -1)", "answer": [["aa"]]}
+{"call": "regex.find_all_string_submatch_n(\"a*(?i)*\", \"aa\", -1)", "answer": [["aa"]]}
+{"call": "regex.find_all_string_submatch_n(\"a{0}b\", \"ab\", -1)", "answer": [["b"]]}
+{"call": "regex.find_all_string_submatch_n(\"(a){0}(b)\", \"ab\", -1)", "answer": [["b","","b"]]}
+{"call": "regex.find_all_string_submatch_n(\"(a*)*\", \"aab\", -1)", "answer": [["aa","aa"],["",""]]}
+{"call": "regex.find_all_string_submatch_n(\"(|a)*\", \"aa\", -1)", "answer": [["",""],["",""],["",""]]}
+{"call": "regex.find_all_string_submatch_n(\"(|a)+\", \"aa\", -1)", "answer": [["",""],["",""],["",""]]}
+{"call": "regex.find_all_string_submatch_n(\"(a*)+\", \"b\", -1)", "answer": [["",""],["",""]]}
+{"call": "regex.find_all_string_submatch_n(\"(?:a?)*?b\", \"aab\", -1)", "answer": [["aab"]]}
+{"call": "regex.find_all_string_submatch_n(\"(a|b)*?c\", \"abc\", -1)", "answer": [["abc","b"]]}
+{"call": "regex.find_all_string_submatch_n(\"(a{2}){2}\", \"aaaa\", -1)", "answer": [["aaaa","aa"]]}
+{"call": "regex.find_all_string_submatch_n(\"x*\", \"axb\", -1)", "answer": [[""],["x"],[""]]}
+{"call": "regex.find_all_string_submatch_n(\"(?:)\", \"ab\", -1)", "answer": [[""],[""],[""]]}
+{"call": "regex.find_all_string_submatch_n(\"\", \"aé\", -1)", "answer": [[""],[""],[""]]}
+{"call": "regex.find_all_string_submatch_n(\"a||b\", \"ab\", -1)", "answer": [["a"],[""]]}
+{"call": "regex.find_all_string_submatch_n(\"(^)*a\", \"a\", -1)", "answer": [["a",""]]}
+{"call": "regex.find_all_string_submatch_n(\"$^\", \"\", -1)", "answer": [[""]]}
+{"call": "regex.is_valid(\"*\")", "answer": false}
+{"call": "regex.is_valid(\"a**\")", "answer": false}
+{"call": "regex.is_valid(\"a*??\")", "answer": false}
+{"call": "regex.is_valid(\"a*+\")", "answer": false}
+{"call": "regex.is_valid(\"a{2}{3}\")", "answer": false}
+{"call": "regex.is_valid(\"(*)\")", "answer": false}
+{"call": "regex.is_valid(\"|*\")", "answer": false}
+{"call": "regex.is_valid(\"^*\")", "answer": true}
+{"call": "regex.is_valid(\"a{1001}\")", "answer": false}
+{"call": "regex.is_valid(\"a{1000}\")", "answer": true}
+{"call": "regex.is_valid(\"(a{100}){11}\")", "answer": false}
+{"call": "regex.is_valid(\"(a{100}){10}\")", "answer": true}
+{"call": "regex.is_valid(\"((a{10}){10}){11}\")", "answer": false}
+{"call": "regex.is_valid(\"a{2,1}\")", "answer": false}
+{"call": "regex.is_valid(\"a{1000,}\")", "answer": true}
+{"call": "regex.is_valid(\"a{99999999999}\")", "answer": false}
+{"call": "regex.is_valid(\"(?:a{1000}){0}\")", "answer": true}
+{"call": "regex.is_valid(\"(?:a{1000}){1}\")", "answer": true}
+{"call": "regex.is_valid(\"(?i)*\")", "answer": false}
+{"call": "regex.is_valid(\"(?:)*\")", "answer": true}
+{"call": "regex.is_valid(\")\")", "answer": false}
+{"call": "regex.is_valid(\"(\")", "answer": false}
+{"call": "regex.is_valid(\"a)\")", "answer": false}
+{"call": "regex.is_valid(\"(a\")", "answer": false}
+{"call": "regex.is_valid(\"a|*\")", "answer": false}
+{"call": "regex.find_all_string_submatch_n(\"(?P<n>a)(?<m>b)\", \"ab\", -1)", "answer": [["ab","a","b"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?P<1>a)\", \"a\", -1)", "answer": [["a","a"]]}
+{"call": "regex.find_all_string_submatch_n(\"(?P<n>a)|(?P<n>b)\", \"ab\", -1)", "answer": [["a","a",""],["b","","b"]]}
+{"call": "regex.find_all_string_submatch_n(\"(a)|(b)\", \"ab\", -1)", "answer": [["a","a",""],["b","","b"]]}
+{"call": "regex.find_all_string_submatch_n(\"((a)|b)+\", \"ab\", -1)", "answer": [["ab","b","a"]]}
+{"call": "regex.is_valid(\"(?P<>a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?P<a-b>a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?P<é>a)\")", "answer": false}
+{"call": "regex.is_valid(\"(?P<n\")", "answer": false}
+{"call": "regex.is_valid(\"(?P<n>\")", "answer": false}
+{"call": "regex.is_valid(\"(?P=n)\")", "answer": false}
+{"call": "regex.is_valid(\"(?P>n)\")", "answer": false}
+{"call": "regex.is_valid(\"(?'n'a)\")", "answer": false}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$1\")", "answer": "a"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"${1}x\")", "answer": "ax"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$1x\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$n\")", "answer": "a"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"${n}x\")", "answer": "ax"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$nx\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$$1\")", "answer": "$1"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$\")", "answer": "$"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"${\")", "answer": "${"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"${}\")", "answer": "${}"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"${n\")", "answer": "${n"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$-\")", "answer": "$-"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$0$0\")", "answer": "abab"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$01\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$3\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$é\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"$né\")", "answer": ""}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)(b)\", \"[$2]\")", "answer": "[b]"}
+{"call": "regex.replace(\"ab\", \"(?P<n>a)|(?P<n>b)\", \"<$n>\")", "answer": "\u003ca\u003e\u003cb\u003e"}
+{"call": "regex.replace(\"abc\", \"\", \"-\")", "answer": "-a-b-c-"}
+{"call": "regex.replace(\"héé\", \"é*\", \"-\")", "answer": "-h-"}
+{"call": "regex.replace(\"foo\", \"^[a-z]\", \"F\")", "answer": "Foo"}
+{"call": "regex.replace(\"aaa\", \"a*?\", \"-\")", "answer": "-a-a-a-"}
+{"call": "regex.replace(\"ab\", \"\\\\B\", \"-\")", "answer": "a-b"}
+{"call": "regex.split(\"\", \"aé\")", "answer": ["a","é"]}
+{"call": "regex.split(\"a*\", \"baac\")", "answer": ["b","c"]}
+{"call": "regex.split(\",\\\\s*\", \"a, b,c\")", "answer": ["a","b","c"]}
+{"call": "regex.split(\"^\", \"ab\")", "answer": ["ab"]}
+{"call": "regex.split(\"$\", \"ab\")", "answer": ["ab"]}
+{"call": "regex.split(\"\\\\B\", \"abc\")", "answer": ["a","b","c"]}
+{"call": "regex.split(\"a\", \"a\")", "answer": ["",""]}
+{"call": "regex.split(\"a\", \"\")", "answer": [""]}
+{"call": "regex.find_n(\"a*\", \"baac\", 0)", "answer": []}
+{"call": "regex.find_n(\"a*\", \"baac\", 1)", "answer": [""]}
+{"call": "regex.find_n(\"a*\", \"baac\", 2)", "answer": ["","aa"]}
+{"call": "regex.find_n(\"a*\", \"baac\", -1)", "answer": ["","aa",""]}
+{"call": "regex.template_match(\"urn:{a)(b}\", \"urn:ab\", \"{\", \"}\")"}
+{"call": "regex.template_match(\"urn:{[}\", \"urn:[\", \"{\", \"}\")"}
+{"call": "regex.template_match(\"urn:{a|b}:x\", \"urn:b:x\", \"{\", \"}\")", "answer": true}
+{"call": "regex.template_match(\"{(?i)a}b\", \"Ab\", \"{\", \"}\")", "answer": true}
+{"call": "regex.template_match(\"{(?i)a}b\", \"AB\", \"{\", \"}\")", "answer": false}
+{"call": "regex.template_match(\"a.b{.*}\", \"acb\", \"{\", \"}\")", "answer": false}
+{"call": "regex.template_match(\"{a{2}}\", \"aa\", \"{\", \"}\")", "answer": true}
+{"call": "regex.template_match(\"{\\\\d+}é\", \"12é\", \"{\", \"}\")", "answer": true}
+{"call": "regex.template_match(\"a#{b}\", \"a#b\", \"{\", \"}\")", "answer": true}
+{"call": "regex.template_match(\"{a\", \"a\", \"{\", \"}\")"}
+{"call": "regex.template_match(\"a}\", \"a\", \"{\", \"}\")"}

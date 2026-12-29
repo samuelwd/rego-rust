@@ -1,0 +1,54 @@
+Policies on which rego-rust and OPA 1.22.2 differ, each looked into by hand.
+The comparisons (`differential.sh`, `policies.sh`, `types.sh`) count them as known. A
+policy goes in here with its whole text, once its difference is known to be one of
+`docs/differences.md`. In the order below:
+1. "Errors and order": an error in strict mode, in a comprehension after a comparison.
+2. "Repeated function calls": `with` replaces a function that `f` calls, and `g` calls `f`.
+3. and 4. "Policies that only rego-rust refuses": a wider type because of another rule.
+5. The same: an object pattern that gets a variable from an object comprehension.
+---
+package calls
+
+# strict
+r1647 := [x1, x4] if {
+	x1 := input with input.user as "ann"
+	x4 := [{pick(2, count(x1)) | data.store.grid[_]["1"] == x1; x3 := data.calls.deep[x2]}, adult(input.user)]
+}
+---
+package t
+o := {"a": input.id}
+lib.m := x if { x := input.id }
+default lib.n := false
+lib.n := true if input.id == 5
+f(_) := x if { x := json.unmarshal("[1]") }
+r := data.d
+g(_) := x if { x := [y | y := [json.unmarshal("[1]"), f(2)]] }
+s := x if { some x in data.both; json.unmarshal("[1]") == x with data.t.lib.n as 9 with data.t.r as 9 with data.d as 8 } else := input.id
+q0 := x if { x := g(input.id) with data.t.lib.m as 9 with json.unmarshal as g }
+default q1 := false
+q1 := true if input.id == 5
+default q2 := false
+q2 := true if input.id == 5
+---
+package made
+r1.b := true if { ["", "a"]; v2 := `c`; v3 := v2 }
+r1[x].a := false if { x := input.a[_]; v5 = {"a": "b", "b": "a", "c": {}}; v4 = is_string(json.unmarshal("")) with input.d as [""] }
+f6(v7, {"a": v8, "b": v9}) := v12.a if { r1.a in {"a": {}, "b": {"": v9 | some _ in [{"a": {v7[_]: v7[_]}}, {"a": false}]; 1 >= input["c"]}}; some v11; v7[v11]; some v12 in [{"a": -3, "b": null}]; some _ in v7 } else := 0 if { every v14 in {`c`: []} { some v15; v14[v15]; set(); v15 == v15 }; some v16; r1[v16] with input.c as r1.a }
+f6(v17, {"a": v18, "b": v19}) := data.other.b if { v21 = r1[v20]; not null; v17[_] < "a" }
+r22["b"] := r1 if { v23 := false }
+r22[replace(`c`, "a", "b")] := "" if { regex.match(`c`, `c`) >= true }
+r22["b"] := v25 if { v25 = r1[v24]; not true >= false }
+query: false; v30 = data.made.r1[v29]; some _, _ in [[] | data.made.f6(input["d"], v26.a); 0 != 2.5; data.made.r1.a = v26]
+---
+package made
+r1 := is_string("") if { not false != true; [true] }
+r2[x][x] := [] if { x := `c`; some v3 in {}; some v4; v3[v4]; v6 := [{"a": 0, "b": v3[_], "c": 1} | not "" != {"a": 1, "b": false}; some v5; v3[v5]] }
+r7 := data.made.r2 if { v8 = 0; [] < [(2.5 / -3), 1] }
+r7 := v9 if { some v9 in {data.made.r2, data.made.r2.a} with input.a as 2.5; v9.a }
+query: false; "a", data.made.r2 in data.made.r7.a; "a" >= "b"
+---
+package made
+import future.keywords.not
+r1 contains array.concat(["b"], [`c`]) if { `c`; {"a": 2.5} != {"a": 0}; v2 := object.union(object.union({`c`: true}, {{"a", "b"}: data.other.b}), {"a": 2.5}) }
+r1 contains v3.a if { some v3, v4 in (union(set()) - union({set()})) with input.b as 2.5; some v5, v6 in [v4.a, v4.a]; {"a": v8, "b": [v9, v10], "c": v11} := {"": v4.a | v5 == indexof(v6.b, v6.a); v7 := -3; v3.a == {"": "b", "1": "b"}} }
+f12(2.5) := {"a": "", "b": "b", "c": null} if { some v14, v15 in {{"a": -3, "b": 2.5, "c": -3}: {"a": 0} | v13 := $"x{""}"}; v19 := {"a": array.concat([], [2.5, 0]) | v16 := `c`; every _ in r1[_] { some v18; r1[v18]; ["b"] != [v14, v18[_]]; {"a": v15.a, "b": v18[0]} >= `c` }} }

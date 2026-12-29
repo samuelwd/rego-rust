@@ -1,0 +1,2620 @@
+[
+  {
+    "name": "put-new",
+    "about": "A new document, read back, overwritten and removed.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_new",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_new"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_new",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_new"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_new"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_new"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-makes-parents",
+    "about": "The objects above a new document are made.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_parents/x/y/z",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_parents"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "x": {
+                  "y": {
+                    "z": 1
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_parents"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-values",
+    "about": "Values of every type.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": null
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": null
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": false
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 0
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 0
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": ""
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": ""
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": []
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": []
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "é"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "é"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_values"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-numbers",
+    "about": "Numbers keep their digits.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_numbers",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "[1.0,1e2,123456789012345678901234567890,0.10,-0]"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_numbers"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1.0,1e2,123456789012345678901234567890,0.10,-0]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_numbers"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-if-none-match",
+    "about": "`If-None-Match: *` keeps a document that is there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: *"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: *"
+          ],
+          "body": {
+            "json": 2
+          }
+        },
+        "answers": [
+          {
+            "status": 304
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_none"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_none"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-if-none-match-values",
+    "about": "Other values of `If-None-Match`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none_values",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none_values",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: \"x\""
+          ],
+          "body": {
+            "json": 2
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_none_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 2
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none_values",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: "
+          ],
+          "body": {
+            "json": 3
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_none_values"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 3
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_none_values"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-if-none-match-parents",
+    "about": "`If-None-Match: *` with a path whose parent is missing.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_none_parent/x",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: *"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_none_parent"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "x": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_none_parent"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-if-match",
+    "about": "`If-Match` has no effect.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_match",
+          "headers": [
+            "Content-Type: application/json",
+            "If-Match: \"x\""
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_match"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_match"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-item",
+    "about": "A number that an array has: the new item goes before it. Other places are refused.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "`PUT` of an item adds one, so the same request sent twice changes the data twice. A server refuses it.",
+    "allow": "refusal",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item/1",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "x"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                "x",
+                2,
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item/3",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "end"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item/-",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "end"
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_item"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item/9",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "far"
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_item"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item/name",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": "name"
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_item"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                "x",
+                2,
+                "end",
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_item"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-item-if-none-match",
+    "about": "`If-None-Match: *` with items of an array.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "`PUT` of an item adds one, so the same request sent twice changes the data twice. A server refuses it.",
+    "allow": "refusal",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item_none",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item_none/1",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: *"
+          ],
+          "body": {
+            "json": "x"
+          }
+        },
+        "answers": [
+          {
+            "status": 304
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_item_none/5",
+          "headers": [
+            "Content-Type: application/json",
+            "If-None-Match: *"
+          ],
+          "body": {
+            "json": "x"
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_item_none"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_item_none"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_item_none"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-in-item",
+    "about": "A member of an object in an array.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_in_item",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              {
+                "a": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_in_item/0/b",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 2
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_in_item/0/c/d",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 3
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_in_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                {
+                  "a": 1,
+                  "b": 2,
+                  "c": {
+                    "d": 3
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_in_item"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-below-number",
+    "about": "A path below a number, a string and null.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_below",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "n": 1,
+              "s": "x",
+              "z": null
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_below/n/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_below/n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_below/s/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_below/s"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_below/z/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_below/z"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_below/n/x/y",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_conflict",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_write_conflict_error: /store/put_below/n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_below"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "n": 1,
+                "s": "x",
+                "z": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_below"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-odd-names",
+    "about": "Names that need encoding.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_odd/a%2Fb",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_odd/a%20b",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 2
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_odd/%C3%A9",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 3
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_odd/a~1b",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 4
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_odd"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a b": 2,
+                "a/b": 1,
+                "a~1b": 4,
+                "é": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_odd"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-empty-name",
+    "about": "A slash at the end, and two in a row.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "A server without redirects refuses such a path. It never answers for another one.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_empty/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 301,
+            "headers": {
+              "location": "/v1/data/store/put_empty"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_empty"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_empty//x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 307,
+            "headers": {
+              "location": "/v1/data/store/put_empty/x"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_empty"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-virtual",
+    "about": "The path of a rule, of a package, and below a rule.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": true
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/app/app.rego:3: rego_compile_error: conflicting rule for data path app/allow found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "allow": true
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/app/app.rego:3: rego_compile_error: conflicting rule for data path app/allow found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/allow/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/app/app.rego:3: rego_compile_error: conflicting rule for data path app/allow found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/sub",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-beside-virtual",
+    "about": "A name that no rule of a package has.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/fresh",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/fresh"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app/fresh"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/fresh"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-package-same-rule",
+    "about": "An object at the path of a package that has none of its rules' names.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/sub/leaf",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "beside": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sub/leaf"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "beside": 1,
+                "value": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app/sub/leaf"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sub/leaf"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "value": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-mixed",
+    "about": "Data beside rules: the data changes, the rules stay.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/mixed/from_data",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 9
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 9,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/mixed/from_rule",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 9
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/mixed.rego:3: rego_compile_error: conflicting rule for data path mixed/from_rule found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/mixed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "from_data": 1,
+              "inner": {
+                "from_data": 2
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 1,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-changes-decision",
+    "about": "A decision that reads data changes with it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/listed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "carol"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/members",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              "alice",
+              "carol"
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/listed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "carol"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/members",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              "alice"
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/listed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "carol"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-malformed",
+    "about": "Bodies that aren't JSON, and none.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_malformed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_malformed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "unexpected EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_malformed",
+          "headers": [
+            "Content-Type: application/json"
+          ]
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_malformed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "1 2"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_malformed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_malformed"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-yaml",
+    "about": "A document in YAML is refused.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_yaml",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "a: [1, x]\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "invalid character 'a' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_yaml"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-gzip",
+    "about": "A compressed document is refused.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_gzip",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "gzip": "{\"a\":1}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "invalid character '\\x1f' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_gzip"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-no-type",
+    "about": "A document without a content type.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_no_type",
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/put_no_type"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_no_type"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-parameters",
+    "about": "`metrics` and `pretty` with a write.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_parameters?pretty",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_parameters?pretty"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-metrics",
+    "about": "`metrics` with a write has an answer with a body.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-overwrite-a-document",
+    "kind": "by-design",
+    "why": "What a server measures is its own.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics"
+    ],
+    "varying": {
+      "/metrics": [
+        "timer_server_handler_ns"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/put_metrics?metrics",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/put_metrics?metrics"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "timer_server_handler_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "put-system",
+    "about": "Data at the path of the package `system`.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/system/main",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/system.rego:4: rego_compile_error: conflicting rule for data path system/main found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/system/fresh",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/system/fresh"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/system"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  }
+]

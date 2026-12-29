@@ -1,0 +1,23 @@
+# Cerbos gives a policy no properties of the action, so `delete` with `soft`
+# cannot be told from `delete` without it, and is denied. The stored attributes
+# are in the conditions, as Cerbos keeps no data.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: record
+  version: default
+  variables:
+    local:
+      known: request.principal.id in ["alice", "bob"] && request.resource.id in ["record-1", "record-2"]
+      role: 'has(P.attr.role) ? string(P.attr.role) : (P.id == "bob" ? "admin" : "")'
+      status: 'has(R.attr.status) ? string(R.attr.status) : (R.id == "record-2" ? "archived" : "active")'
+  rules:
+    - actions: [read]
+      effect: EFFECT_ALLOW
+      roles: [user]
+      condition: {match: {expr: V.known}}
+    - actions: [write]
+      effect: EFFECT_ALLOW
+      roles: [user]
+      condition:
+        match:
+          expr: 'V.known && (V.status == "archived" ? V.role == "admin" : P.id == "alice")'

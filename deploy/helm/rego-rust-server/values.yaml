@@ -1,0 +1,117 @@
+# The image isn't published. Build it, push it to your registry, and set its repository here.
+image:
+  # Required, such as registry.example.com/rego-rust-server
+  repository: ""
+  # The chart's appVersion if empty
+  tag: ""
+  # sha256:..., instead of the tag
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Ignored with autoscaling
+replicas: 2
+
+# One of the first two, bundles.service, or one of the first two and bundles.service
+policies:
+  # Name of a ConfigMap in the namespace. Its keys are the file names, such as app.rego and data.json.
+  configMap: ""
+  # Any other volume source, such as a persistentVolumeClaim, or a configMap with items
+  volume: {}
+  bundles:
+    # HTTPS URL of a service to download bundles from. It needs networkPolicy.egress too.
+    service: ""
+    # The path of each bundle below that URL, by its name, such as app: bundles/app.tar.gz
+    downloads: {}
+    # Name of a Secret with the bearer token for the service in the key token
+    tokenSecret: ""
+    # Name of a Secret with tls.crt and tls.key, the client certificate for the service
+    certSecret: ""
+    # Name of a ConfigMap with ca.crt, the CA of the service, instead of the public CAs
+    caConfigMap: ""
+    # The keys that bundles must be signed with: the ID of each, and its name in keysConfigMap
+    keys: {}
+    keysConfigMap: ""
+    # A volume for a copy of each bundle, so that a pod can start while the service is down, such as
+    # a persistentVolumeClaim. docs/server.md, "Saved bundles", says when it's used.
+    persistVolume: {}
+
+tls:
+  # Name of a Secret with tls.crt and tls.key
+  secret: ""
+  # Name of a Secret with ca.crt, the CA of the client certificates
+  clientCASecret: ""
+
+tokens:
+  # Name of a Secret with the key tokens: a line for each client, with its name and its token
+  secret: ""
+
+# Starts without tls.secret. Requests and decisions aren't encrypted then.
+insecure: false
+
+# Settings of the server by the names of their options, such as audit-log: json.
+# docs/server.md says how to separate the values of an option that can be repeated.
+settings:
+  watch-interval: 10
+  shutdown-delay: 5
+  shutdown-timeout: 5
+
+# Where the audit log goes, if not only to standard output: for that, set audit-log in settings.
+audit:
+  # The members of the file of --audit-config, such as destinations (docs/audit-log.md). A
+  # ConfigMap has them, so write names of files with credentials, and never a credential.
+  config: {}
+  # Name of a Secret with tokens, keys, or CA certificates: each key is the file /audit/secrets/<key>
+  secret: ""
+  # Volume source for /audit/data, where spools, files, and refused records must be. By default, an
+  # emptyDir with room for the spools and refused records. A new pod starts with an empty one.
+  volume: {}
+
+# Opens port 8383 of the pods, with /metrics and /health and without authentication, to networkPolicy.metrics.
+metrics:
+  enabled: false
+
+service:
+  type: ClusterIP
+  port: 8181
+  annotations: {}
+
+# Needs a network plugin that enforces it.
+networkPolicy:
+  enabled: true
+  # Who can request decisions. By default, all pods in the namespace.
+  clients:
+    - podSelector: {}
+  # Who can reach port 8383 if metrics are enabled. By default, nobody.
+  metrics: []
+  # What the pods can connect to, as rules of a NetworkPolicy: policies.bundles.service, network-host
+  # in settings, the receivers in audit.config, and DNS for their names. By default, nothing.
+  egress: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# To set minAvailable, set maxUnavailable to null.
+podDisruptionBudget:
+  maxUnavailable: 1
+
+# The server evaluates as many decisions at once as its CPU limit, but at most 4 by default,
+# and the memory limit is for 4. The scheduler looks only at the requests, so a pod with
+# these limits fits on a small node too. For pods with 1, 2, or 8 GiB of memory, use the values in the folder sizes.
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "4"
+    memory: 4Gi
+
+podLabels: {}
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""

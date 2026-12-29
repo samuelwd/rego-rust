@@ -1,0 +1,35 @@
+{"policy": "p := to_number(\"7\")", "answer": "7", "strict": "7"}
+{"policy": "p := to_number(\"x\")", "answer": "undefined", "strict": "eval_builtin_error"}
+{"policy": "p if not to_number(\"x\")", "answer": "true", "strict": "eval_builtin_error"}
+{"policy": "p := [y | some x in [\"1\", \"x\", \"3\"]; y := to_number(x)]", "answer": "[1, 3]", "strict": "eval_builtin_error"}
+{"policy": "p := {x: y | some x in [\"1\", \"x\", \"3\"]; y := to_number(x)}", "answer": "{\"1\": 1, \"3\": 3}", "strict": "eval_builtin_error"}
+{"policy": "p := x if { to_number(\"5\", x) }", "answer": "5", "strict": "5"}
+{"policy": "p if { to_number(\"5\", 5) }", "answer": "true", "strict": "true"}
+{"policy": "p if { to_number(\"5\", 6) }", "answer": "undefined", "strict": "undefined"}
+{"policy": "p := x if { x := to_number(\"5\") with to_number as 9 }", "answer": "9", "strict": "9"}
+{"policy": "g(_) := \"g\"\np := x if { x := to_number(\"5\") with to_number as g }", "answer": "\"g\"", "strict": "\"g\""}
+{"policy": "p := x if { x := to_number(\"5\") with to_number as count }", "answer": "1", "strict": "1"}
+{"policy": "p := x if { x := count(\"5555\") with count as to_number }", "answer": "5555", "strict": "5555"}
+{"policy": "g(x) := to_number(x)\np := x if { x := g(\"5\") with g as to_number }", "answer": "5", "strict": "5"}
+{"policy": "g(x) := to_number(x)\np := x if { x := g(\"5\") with to_number as 8 }", "answer": "8", "strict": "8"}
+{"policy": "g(x) := to_number(x)\np := x if { x := to_number(\"5\") with to_number as g }", "answer": "5", "strict": "5"}
+{"policy": "m := input.id\np := x if { x := to_number(\"5\") with to_number as m with input as {\"id\": 4} }", "answer": "4", "strict": "4"}
+{"policy": "r := to_number(\"5\")\np := [r, x] if { x := r with to_number as 3 }", "answer": "[5, 3]", "strict": "[5, 3]"}
+{"policy": "p := x if { some x in [to_number(\"1\"), to_number(\"2\")]; x > 1 }", "answer": "2", "strict": "2"}
+{"policy": "p if { every x in [\"1\",\"2\"] { to_number(x) > 0 } }", "answer": "true", "strict": "true"}
+{"policy": "p if { every x in [\"1\",\"x\"] { to_number(x) > 0 } }", "answer": "undefined", "strict": "eval_builtin_error"}
+{"policy": "p := y if { x := {\"a\": to_number(\"1\")}; y := x.a }", "answer": "1", "strict": "1"}
+{"policy": "p := $\"v {to_number(\"1\")} {to_number(\"x\")}\"", "answer": "\"v 1 <undefined>\"", "strict": "eval_builtin_error"}
+{"policy": "p := 1 if { to_number(\"x\") } else := 2 if { to_number(\"3\") }", "answer": "2", "strict": "eval_builtin_error"}
+{"policy": "p contains to_number(x) if some x in [\"1\",\"2\",\"y\"]", "answer": "[1, 2]", "strict": "eval_builtin_error"}
+{"policy": "p[to_number(x)] := x if some x in [\"1\",\"2\",\"y\"]", "answer": "{\"1\": \"1\", \"2\": \"2\"}", "strict": "eval_builtin_error"}
+{"policy": "default p := 0\np := 5 if to_number(\"x\") > 1", "answer": "0", "strict": "eval_builtin_error"}
+{"policy": "g(x) := 1 if to_number(x) == 1\ng(x) := 2 if to_number(x) == 2\np := [g(\"1\"), g(\"2\")]", "answer": "[1, 2]", "strict": "[1, 2]"}
+{"policy": "p := x if { x := to_number(format_int(to_number(\"x\"), 10)) }", "answer": "undefined", "strict": "eval_builtin_error"}
+{"policy": "p := x if { [x, _] = [to_number(\"4\"), 2] }", "answer": "4", "strict": "4"}
+{"policy": "p := {\"a\":[10,20,30]}.a[to_number(\"1\")]", "answer": "20", "strict": "20"}
+{"policy": "p := x if { to_number(\"4\") = x }", "answer": "4", "strict": "4"}
+{"policy": "p := x if { x = y; y = to_number(\"4\") }", "answer": "4", "strict": "4"}
+{"policy": "p := to_number(\"1\") + to_number(\"2\")", "answer": "3", "strict": "3"}
+{"policy": "p if { input.nope == to_number(\"x\") }", "answer": "undefined", "strict": "undefined"}
+{"policy": "p := to_number(input.nope)", "answer": "undefined", "strict": "undefined"}

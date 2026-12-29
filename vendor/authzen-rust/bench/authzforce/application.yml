@@ -1,0 +1,6 @@
+cxf.path: /
+cxf.jaxrs.server.path: /access/v1/evaluation
+cfg.dir: /conf
+logging.config: file:/conf/logback.xml
+server:
+  port: 8080

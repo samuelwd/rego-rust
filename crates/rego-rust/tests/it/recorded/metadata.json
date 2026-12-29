@@ -1,0 +1,319 @@
+{
+ "c0": {
+  "k": {
+   "c": [
+    {
+     "annotations": {
+      "authors": [
+       {
+        "email": "a@b",
+        "name": "A B"
+       },
+       {
+        "email": "e",
+        "name": "N"
+       },
+       {
+        "email": "only@mail"
+       }
+      ],
+      "related_resources": [
+       {
+        "ref": "https://x/%C3%BC?q=1 2"
+       },
+       {
+        "description": "d",
+        "ref": "http://h"
+       }
+      ],
+      "schemas": [
+       {
+        "path": [
+         "input"
+        ],
+        "schema": [
+         "schema",
+         "input"
+        ]
+       },
+       {
+        "definition": {
+         "type": "string"
+        },
+        "path": [
+         "data",
+         "a",
+         "b c",
+         "d"
+        ]
+       },
+       {
+        "path": [
+         "input",
+         "x"
+        ],
+        "schema": [
+         "schema",
+         "y z"
+        ]
+       }
+      ],
+      "scope": "rule",
+      "title": "one"
+     },
+     "path": [
+      "calls",
+      "c0"
+     ]
+    },
+    {
+     "annotations": {
+      "custom": {
+       "a": [
+        1,
+        2.5,
+        null
+       ],
+       "b": "x"
+      },
+      "entrypoint": true,
+      "labels": {
+       "team": "z"
+      },
+      "scope": "package",
+      "title": "pkg"
+     },
+     "path": [
+      "calls"
+     ]
+    },
+    {
+     "annotations": {
+      "description": "two\nlines\n",
+      "organizations": [
+       "x",
+       "5",
+       "y"
+      ],
+      "scope": "subpackages"
+     },
+     "path": [
+      "calls"
+     ]
+    }
+   ],
+   "r": {
+    "authors": [
+     {
+      "email": "a@b",
+      "name": "A B"
+     },
+     {
+      "email": "e",
+      "name": "N"
+     },
+     {
+      "email": "only@mail"
+     }
+    ],
+    "related_resources": [
+     {
+      "ref": "https://x/%C3%BC?q=1 2"
+     },
+     {
+      "description": "d",
+      "ref": "http://h"
+     }
+    ],
+    "schemas": [
+     {
+      "path": [
+       "input"
+      ],
+      "schema": [
+       "schema",
+       "input"
+      ]
+     },
+     {
+      "definition": {
+       "type": "string"
+      },
+      "path": [
+       "data",
+       "a",
+       "b c",
+       "d"
+      ]
+     },
+     {
+      "path": [
+       "input",
+       "x"
+      ],
+      "schema": [
+       "schema",
+       "y z"
+      ]
+     }
+    ],
+    "scope": "rule",
+    "title": "one"
+   }
+  }
+ },
+ "c1": [
+  [
+   {
+    "path": [
+     "calls",
+     "c1"
+    ]
+   },
+   {
+    "annotations": {
+     "custom": {
+      "a": [
+       1,
+       2.5,
+       null
+      ],
+      "b": "x"
+     },
+     "entrypoint": true,
+     "labels": {
+      "team": "z"
+     },
+     "scope": "package",
+     "title": "pkg"
+    },
+    "path": [
+     "calls"
+    ]
+   },
+   {
+    "annotations": {
+     "description": "two\nlines\n",
+     "organizations": [
+      "x",
+      "5",
+      "y"
+     ],
+     "scope": "subpackages"
+    },
+    "path": [
+     "calls"
+    ]
+   }
+  ],
+  {}
+ ],
+ "c2": [
+  [
+   {
+    "path": [
+     "calls",
+     "ff"
+    ]
+   },
+   {
+    "annotations": {
+     "entrypoint": true,
+     "scope": "document",
+     "title": "doc"
+    },
+    "path": [
+     "calls",
+     "ff"
+    ]
+   },
+   {
+    "annotations": {
+     "custom": {
+      "a": [
+       1,
+       2.5,
+       null
+      ],
+      "b": "x"
+     },
+     "entrypoint": true,
+     "labels": {
+      "team": "z"
+     },
+     "scope": "package",
+     "title": "pkg"
+    },
+    "path": [
+     "calls"
+    ]
+   },
+   {
+    "annotations": {
+     "description": "two\nlines\n",
+     "organizations": [
+      "x",
+      "5",
+      "y"
+     ],
+     "scope": "subpackages"
+    },
+    "path": [
+     "calls"
+    ]
+   }
+  ],
+  {}
+ ],
+ "c3": 7,
+ "c4": [
+  [
+   {
+    "path": [
+     "calls",
+     "c4"
+    ]
+   },
+   {
+    "annotations": {
+     "custom": {
+      "a": [
+       1,
+       2.5,
+       null
+      ],
+      "b": "x"
+     },
+     "entrypoint": true,
+     "labels": {
+      "team": "z"
+     },
+     "scope": "package",
+     "title": "pkg"
+    },
+    "path": [
+     "calls"
+    ]
+   },
+   {
+    "annotations": {
+     "description": "two\nlines\n",
+     "organizations": [
+      "x",
+      "5",
+      "y"
+     ],
+     "scope": "subpackages"
+    },
+    "path": [
+     "calls"
+    ]
+   }
+  ],
+  {
+   "scope": "rule",
+   "title": "member"
+  }
+ ],
+ "c5": {}
+}

@@ -1,0 +1,1242 @@
+[
+  {
+    "name": "several-at-once",
+    "about": "16 connections at once, each with 25 requests.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "at_once": {
+          "connections": 16,
+          "times": 25
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/maybe",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "bob"
+              }
+            }
+          }
+        },
+        "at_once": {
+          "connections": 16,
+          "times": 25
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "errors-at-once",
+    "about": "Errors on 8 connections at once.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/errors/complete",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          }
+        },
+        "at_once": {
+          "connections": 8,
+          "times": 10
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_conflict_error",
+                  "location": {
+                    "col": 1,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 5
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "rule data.errors.complete produced conflicting values:\n  1 at main/errors.rego:3\n  2 at main/errors.rego:5"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "keep-alive",
+    "about": "Several requests on one connection.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/unknown",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document missing: data.unknown"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pipelined",
+    "about": "Three requests sent at once: the answers come in their order.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\nHost: {host}\r\n\r\nPOST /v1/data/app/allow HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 26\r\n\r\n{\"input\":{\"user\":\"alice\"}}GET /health HTTP/1.1\r\nHost: {host}\r\n\r\n",
+          "methods": [
+            "GET",
+            "POST",
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pipelined-error",
+    "about": "An error between two decisions.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/allow HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 26\r\n\r\n{\"input\":{\"user\":\"alice\"}}POST /v1/data/errors/complete HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 23\r\n\r\n{\"input\":{\"a\":1,\"b\":2}}POST /v1/data/app/allow HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 24\r\n\r\n{\"input\":{\"user\":\"bob\"}}",
+          "methods": [
+            "POST",
+            "POST",
+            "POST"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          },
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_conflict_error",
+                  "location": {
+                    "col": 1,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 5
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "rule data.errors.complete produced conflicting values:\n  1 at main/errors.rego:3\n  2 at main/errors.rego:5"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pipelined-write",
+    "about": "A write between two reads: the second sees it.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Writes can have an address of their own, and one connection has only one.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/pipelined",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "GET /v1/data/store/pipelined HTTP/1.1\r\nHost: {host}\r\n\r\nPUT /v1/data/store/pipelined HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n2GET /v1/data/store/pipelined HTTP/1.1\r\nHost: {host}\r\n\r\n",
+          "methods": [
+            "GET",
+            "PUT",
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          },
+          {
+            "status": 204
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 2
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/pipelined"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pipelined-close",
+    "about": "A request after one that says `Connection: close` has no answer.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\nGET /v1/data/base/number HTTP/1.1\r\nHost: {host}\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "connection": "close",
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "connection-close",
+    "about": "`Connection: close` closes the connection.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "connection": "close",
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-1-0",
+    "about": "HTTP/1.0, without `Host`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.0\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-1-0-keep-alive",
+    "about": "HTTP/1.0 with `keep-alive`.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.0\r\nConnection: keep-alive\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "connection": "keep-alive",
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-no-host",
+    "about": "HTTP/1.1 without `Host`.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request: missing required Host header"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-two-hosts",
+    "about": "Two `Host` headers.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-other-host",
+    "about": "A name of another host.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\r\nHost: example.com\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-absolute",
+    "about": "A whole URL in the request line.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET http://example.com/v1/data/base/number HTTP/1.1\r\nHost: example.com\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-line-feeds",
+    "about": "Lines that end without a carriage return.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /v1/data/base/number HTTP/1.1\nHost: a\n\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-not-http",
+    "about": "Text that isn't HTTP.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "hello\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-version",
+    "about": "Versions of HTTP that aren't served.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /health HTTP/2.0\r\nHost: a\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 505,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "505 HTTP Version Not Supported: unsupported protocol version"
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "GET /health HTTP/1.2\r\nHost: a\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "GET /health HTTP/9\r\nHost: a\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-header-space",
+    "about": "A space before the colon of a header.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /health HTTP/1.1\r\nHost: a\r\nX-A : b\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request: invalid header name"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-folded-header",
+    "about": "A header that goes on in the next line.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /health HTTP/1.1\r\nHost: a\r\nX-A: b\r\n c\r\n\r\n",
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-length-and-chunks",
+    "about": "Both a length and chunks.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\nb\r\n{\"input\":1}\r\n0\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-two-lengths",
+    "about": "Two lengths that differ.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: 11\r\nContent-Length: 12\r\n\r\n{\"input\":1}",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-equal-lengths",
+    "about": "Two lengths that are equal.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: 11\r\nContent-Length: 11\r\n\r\n{\"input\":1}",
+          "methods": [
+            "POST"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-bad-length",
+    "about": "Lengths that are no number.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: x\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: -1\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: +1\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      },
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Length: 99999999999999999999\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "400 Bad Request"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-unknown-coding",
+    "about": "A transfer coding that isn't `chunked`.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 501,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "Unsupported transfer encoding"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-bad-chunk",
+    "about": "A chunk whose length is no number.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "could not decompress the body: invalid byte in chunk length"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-continue",
+    "about": "`Expect: 100-continue`, with the body sent at once.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 11\r\nExpect: 100-continue\r\n\r\n{\"input\":1}",
+          "methods": [
+            "POST"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-expect-unknown",
+    "about": "An expectation that isn't known.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 11\r\nExpect: something\r\n\r\n{\"input\":1}",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 417,
+            "headers": {
+              "connection": "close"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-large-header",
+    "about": "A header of 100,000 bytes.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /health HTTP/1.1\r\nHost: a\r\nX-A: {fill}\r\n\r\n",
+          "fill": 100000,
+          "methods": [
+            "GET"
+          ],
+          "closes": false
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "http-huge-header",
+    "about": "A header of 1.1 million bytes.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "raw": {
+          "text": "GET /health HTTP/1.1\r\nHost: a\r\nX-A: {fill}\r\n\r\n",
+          "fill": 1100000,
+          "methods": [
+            "GET"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 431,
+            "headers": {
+              "connection": "close",
+              "content-type": "text/plain; charset=utf-8"
+            },
+            "text": "431 Request Header Fields Too Large"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "oversized-declared",
+    "about": "A `Content-Length` above the largest body, 268,435,456 bytes by default: refused before the body comes.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "raw": {
+          "text": "POST /v1/data/app/given HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: 268435457\r\n\r\n",
+          "methods": [
+            "POST"
+          ],
+          "closes": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "connection": "close",
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 256 MiB exceeds limit of 268435456 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,4 @@
+# OPA v1.22.2's cases that this engine does not pass, by group and reason.
+# Each line: what it gives (wrong, error, unsupported or refused) and the case,
+# as the conformance runner names it. The runner fails on any difference from
+# this list, a listed case that now passes included. See conformance.md.

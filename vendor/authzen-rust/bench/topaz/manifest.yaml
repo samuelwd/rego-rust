@@ -1,0 +1,11 @@
+model:
+  version: 3
+types:
+  user: {}
+  record:
+    relations:
+      reader: user
+      writer: user
+    permissions:
+      read: reader
+      write: writer

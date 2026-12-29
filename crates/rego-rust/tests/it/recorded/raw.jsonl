@@ -1,0 +1,223 @@
+{"call": "sprintf(\"%v\", [[count(hex.decode(\"61ff62\"))]])", "answer": "[3]"}
+{"call": "sprintf(\"%v\", [[count(hex.decode(\"e282\"))]])", "answer": "[2]"}
+{"call": "sprintf(\"%v\", [[count(hex.decode(\"eda080\"))]])", "answer": "[3]"}
+{"call": "sprintf(\"%v\", [[count({hex.decode(\"ff\"), hex.decode(\"fe\"), \"\\ufffd\"})]])", "answer": "[3]"}
+{"call": "sprintf(\"%v\", [[concat(\",\", [hex.decode(\"ff\"), \"a\", hex.decode(\"c3\")])]])", "answer": "[\"\\xff,a,\\xc3\"]"}
+{"call": "sprintf(\"%v\", [[concat(hex.decode(\"ff\"), [\"a\", \"b\"])]])", "answer": "[\"a\\xffb\"]"}
+{"call": "sprintf(\"%v\", [[concat(hex.decode(\"ff\"), {\"b\", hex.decode(\"ff\"), \"a\"})]])", "answer": "[\"a\\xffb\\xff\\xff\"]"}
+{"call": "sprintf(\"%v\", [[concat(hex.decode(\"ff\"), [\"a\"])]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[concat(\"\", [hex.decode(\"c3\"), hex.decode(\"a9\")])]])", "answer": "[\"é\"]"}
+{"call": "sprintf(\"%v\", [[contains(hex.decode(\"61ff62\"), hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[contains(hex.decode(\"61ff62\"), \"\\ufffd\")]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[contains(\"é\", hex.decode(\"c3\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[contains(hex.decode(\"ff\"), \"\")]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[startswith(\"é\", hex.decode(\"c3\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[endswith(\"é\", hex.decode(\"a9\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[startswith(hex.decode(\"ff61\"), \"\\ufffd\")]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[indexof(hex.decode(\"61ff62\"), \"b\")]])", "answer": "[2]"}
+{"call": "sprintf(\"%v\", [[indexof(hex.decode(\"61ff62\"), \"\\ufffd\")]])", "answer": "[1]"}
+{"call": "sprintf(\"%v\", [[indexof(\"a\\ufffd\", hex.decode(\"ff\"))]])", "answer": "[1]"}
+{"call": "sprintf(\"%v\", [[indexof(\"é\", hex.decode(\"a9\"))]])", "answer": "[-1]"}
+{"call": "sprintf(\"%v\", [[indexof(hex.decode(\"ff\"), \"\")]])"}
+{"call": "sprintf(\"%v\", [[indexof_n(hex.decode(\"fffeff\"), hex.decode(\"c3\"))]])", "answer": "[[0, 1, 2]]"}
+{"call": "sprintf(\"%v\", [[indexof_n(hex.decode(\"61ff\"), \"\")]])"}
+{"call": "sprintf(\"%v\", [[upper(hex.decode(\"c3a9ff61\"))]])", "answer": "[\"É�A\"]"}
+{"call": "sprintf(\"%v\", [[lower(hex.decode(\"c389ff41\"))]])", "answer": "[\"é�a\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 0, 3)]])", "answer": "[\"a\\xffb\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 0, 9)]])", "answer": "[\"a\\xffb\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 0, -1)]])", "answer": "[\"a�b\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 1, -1)]])", "answer": "[\"�b\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 0, 2)]])", "answer": "[\"a�\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), 3, 1)]])", "answer": "[\"\"]"}
+{"call": "sprintf(\"%v\", [[substring(hex.decode(\"61ff62\"), -1, 1)]])"}
+{"call": "sprintf(\"%v\", [[replace(\"é\", \"\", \"-\")]])", "answer": "[\"-\\xc3-\\xa9-\"]"}
+{"call": "sprintf(\"%v\", [[replace(\"é\", hex.decode(\"c3\"), \"x\")]])", "answer": "[\"x\\xa9\"]"}
+{"call": "sprintf(\"%v\", [[replace(hex.decode(\"61ff62\"), \"\", hex.decode(\"c3\"))]])", "answer": "[\"\\xc3a\\xc3\\xff\\xc3b\\xc3\"]"}
+{"call": "sprintf(\"%v\", [[replace(hex.decode(\"61ff62\"), hex.decode(\"ff\"), \"é\")]])", "answer": "[\"aéb\"]"}
+{"call": "sprintf(\"%v\", [[replace(hex.decode(\"ffff\"), hex.decode(\"ff\"), hex.decode(\"a9\"))]])", "answer": "[\"\\xa9\\xa9\"]"}
+{"call": "sprintf(\"%v\", [[replace(\"abc\", \"\", \"-\")]])", "answer": "[\"-a-b-c-\"]"}
+{"call": "sprintf(\"%v\", [[replace(\"é\", \"\", \"\")]])", "answer": "[\"é\"]"}
+{"call": "sprintf(\"%v\", [[replace(\"\", \"\", hex.decode(\"ff\"))]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[replace(\"\", \"\", \"x\")]])", "answer": "[\"x\"]"}
+{"call": "sprintf(\"%v\", [[strings.replace_n({\"\": \"-\"}, \"é\")]])", "answer": "[\"-\\xc3-\\xa9-\"]"}
+{"call": "sprintf(\"%v\", [[strings.replace_n({\"\": \"-\", \"é\": \"e\"}, \"aéb\")]])", "answer": "[\"-a-e-b-\"]"}
+{"call": "sprintf(\"%v\", [[strings.replace_n({hex.decode(\"c3\"): \"x\"}, \"é\")]])", "answer": "[\"x\\xa9\"]"}
+{"call": "sprintf(\"%v\", [[strings.replace_n({\"a\": hex.decode(\"ff\"), hex.decode(\"ff\"): \"a\"}, hex.decode(\"61ff62\"))]])", "answer": "[\"\\xffab\"]"}
+{"call": "sprintf(\"%v\", [[strings.replace_n({\"\": hex.decode(\"ff\")}, \"\")]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[split(hex.decode(\"61ff62\"), \"\")]])", "answer": "[[\"a\", \"\\xff\", \"b\"]]"}
+{"call": "sprintf(\"%v\", [[split(hex.decode(\"e28261\"), \"\")]])", "answer": "[[\"\\xe2\", \"\\x82\", \"a\"]]"}
+{"call": "sprintf(\"%v\", [[split(\"é\", hex.decode(\"c3\"))]])", "answer": "[[\"\", \"\\xa9\"]]"}
+{"call": "sprintf(\"%v\", [[split(hex.decode(\"ff\"), hex.decode(\"ff\"))]])", "answer": "[[\"\", \"\"]]"}
+{"call": "sprintf(\"%v\", [[split(\"é\", hex.decode(\"a9\"))]])", "answer": "[[\"\\xc3\", \"\"]]"}
+{"call": "sprintf(\"%v\", [[split(hex.decode(\"ff61ff\"), hex.decode(\"ff\"))]])", "answer": "[[\"\", \"a\", \"\"]]"}
+{"call": "sprintf(\"%v\", [[strings.split_n(\"éa\", hex.decode(\"c3\"), -1)]])", "answer": "[[\"\\xa9a\"]]"}
+{"call": "sprintf(\"%v\", [[strings.split_n(hex.decode(\"61ff62\"), \"\", 2)]])", "answer": "[[\"a\", \"\\xff\"]]"}
+{"call": "sprintf(\"%v\", [[trim(hex.decode(\"ff61fe\"), hex.decode(\"c3\"))]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[trim(\"\\ufffda\", hex.decode(\"ff\"))]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[trim(hex.decode(\"ff61ff\"), \"\\ufffd\")]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[trim(\"éaé\", hex.decode(\"c3a9ff\"))]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[trim(hex.decode(\"61ff62\"), \"ab\")]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[trim_left(hex.decode(\"c3a9ff61\"), \"é\")]])", "answer": "[\"\\xffa\"]"}
+{"call": "sprintf(\"%v\", [[trim_right(hex.decode(\"61ffc3a9\"), \"é\")]])", "answer": "[\"a\\xff\"]"}
+{"call": "sprintf(\"%v\", [[trim_right(hex.decode(\"61e282\"), hex.decode(\"ff\"))]])", "answer": "[\"a\"]"}
+{"call": "sprintf(\"%v\", [[trim_right(hex.decode(\"61c3a9a9\"), hex.decode(\"ff\"))]])", "answer": "[\"aé\"]"}
+{"call": "sprintf(\"%v\", [[trim_space(hex.decode(\"20ff20\"))]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[trim_space(hex.decode(\"c2a0ffc285\"))]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[trim_space(hex.decode(\"a0ff85\"))]])", "answer": "[\"\\xa0\\xff\\x85\"]"}
+{"call": "sprintf(\"%v\", [[trim_prefix(\"é\", hex.decode(\"c3\"))]])", "answer": "[\"\\xa9\"]"}
+{"call": "sprintf(\"%v\", [[trim_suffix(\"é\", hex.decode(\"a9\"))]])", "answer": "[\"\\xc3\"]"}
+{"call": "sprintf(\"%v\", [[strings.any_prefix_match([hex.decode(\"ff61\")], [\"b\", hex.decode(\"ff\")])]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[strings.any_prefix_match(\"é\", hex.decode(\"c3\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[strings.any_suffix_match({\"é\", \"b\"}, {hex.decode(\"a9\")})]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[strings.count(hex.decode(\"ffff61ff\"), hex.decode(\"ff\"))]])", "answer": "[3]"}
+{"call": "sprintf(\"%v\", [[strings.count(hex.decode(\"ff61\"), \"\")]])", "answer": "[3]"}
+{"call": "sprintf(\"%v\", [[strings.count(\"é\", hex.decode(\"c3\"))]])", "answer": "[1]"}
+{"call": "sprintf(\"%v\", [[strings.reverse(hex.decode(\"c3a9ff61\"))]])", "answer": "[\"a\\xffé\"]"}
+{"call": "sprintf(\"%v\", [[strings.reverse(hex.decode(\"e282\"))]])", "answer": "[\"\\x82\\xe2\"]"}
+{"call": "sprintf(\"%v\", [[strings.reverse(hex.decode(\"61cc81ff\"))]])", "answer": "[\"\\xff́a\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"%s|%v|%q|%x|%X|%d\", [hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"61ff\")])]])", "answer": "[\"a\\xff|a\\xff|\\\"a\\\\xff\\\"|61ff|61FF|%!d(string=a\\xff)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"%5s|%-5s|%.1s|%.2q|%#q|%+q\", [hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"ff61\"), hex.decode(\"ff61c3\"), hex.decode(\"61ff\"), hex.decode(\"c3a9ff\")])]])", "answer": "[\"   a\\xff|a\\xff   |\\xff|\\\"\\\\xffa\\\"|\\\"a\\\\xff\\\"|\\\"\\\\u00e9\\\\xff\\\"\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"% x|%#x|%05s|%.1x|%T|%t|%c|%U|%e\", [hex.decode(\"61ff\"), hex.decode(\"61ff\"), hex.decode(\"ff\"), hex.decode(\"61ff\"), hex.decode(\"ff\"), hex.decode(\"ff\"), hex.decode(\"ff\"), hex.decode(\"ff\"), hex.decode(\"ff\")])]])", "answer": "[\"61 ff|0x61ff|0000\\xff|61|string|%!t(string=\\xff)|%!c(string=\\xff)|%!U(string=\\xff)|%!e(string=\\xff)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(hex.decode(\"25ff\"), [1])]])", "answer": "[\"%!�(int64=1)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(hex.decode(\"61ff2573\"), [hex.decode(\"c3\")])]])", "answer": "[\"a\\xff\\xc3\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(hex.decode(\"255bff5d73\"), [1])]])", "answer": "[\"%!s(BADINDEX)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(hex.decode(\"255b315dff\"), [1])]])", "answer": "[\"%!�(int64=1)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(hex.decode(\"2535ff\"), [1])]])", "answer": "[\"%!�(int64=    1)\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"%v\", [[hex.decode(\"ff\"), {hex.decode(\"c3\"): hex.decode(\"a9\")}, {hex.decode(\"ff\")}]])]])", "answer": "[\"[\\\"\\\\xff\\\", {\\\"\\\\xc3\\\": \\\"\\\\xa9\\\"}, {\\\"\\\\xff\\\"}]\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"%s\", [{hex.decode(\"ff\"): 1}])]])", "answer": "[\"{\\\"\\\\xff\\\": 1}\"]"}
+{"call": "sprintf(\"%v\", [[sprintf(\"a\", [hex.decode(\"ff\")])]])", "answer": "[\"a%!(EXTRA string=\\xff)\"]"}
+{"call": "sprintf(\"%v\", [[json.marshal([hex.decode(\"ff\"), hex.decode(\"e282\"), {hex.decode(\"ff\"): 1, hex.decode(\"fe\"): 2, \"\\ufffd\": 3}])]])", "answer": "[\"[\\\"�\\\",\\\"��\\\",{\\\"�\\\":3,\\\"�\\\":2,\\\"�\\\":1}]\"]"}
+{"call": "sprintf(\"%v\", [[json.marshal({1: \"a\", hex.decode(\"ff\"): 2, \"1\": 3})]])", "answer": "[\"{\\\"1\\\":3,\\\"�\\\":2}\"]"}
+{"call": "sprintf(\"%v\", [[json.marshal({hex.decode(\"ff\"), hex.decode(\"fe\"), \"a\"})]])", "answer": "[\"[\\\"a\\\",\\\"�\\\",\\\"�\\\"]\"]"}
+{"call": "sprintf(\"%v\", [[json.marshal_with_options({hex.decode(\"ff\"): [hex.decode(\"c3\")]}, {\"pretty\": true})]])", "answer": "[\"{\\n\\t\\\"�\\\": [\\n\\t\\t\\\"�\\\"\\n\\t]\\n}\"]"}
+{"call": "sprintf(\"%v\", [[json.unmarshal(hex.decode(\"22ff22\"))]])", "answer": "[\"�\"]"}
+{"call": "sprintf(\"%v\", [[json.unmarshal(hex.decode(\"7b22ff223a312c22fe223a327d\"))]])", "answer": "[{\"�\": 2}]"}
+{"call": "sprintf(\"%v\", [[json.unmarshal(hex.decode(\"ff31\"))]])"}
+{"call": "sprintf(\"%v\", [[json.unmarshal(hex.decode(\"31ff\"))]])"}
+{"call": "sprintf(\"%v\", [[json.unmarshal(hex.decode(\"225cff22\"))]])"}
+{"call": "sprintf(\"%v\", [[json.is_valid(hex.decode(\"22ff22\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[json.is_valid(hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[json.filter({hex.decode(\"ff\"): 1, \"a\": 2}, [hex.decode(\"ff\")])]])", "answer": "[{\"\\xff\": 1}]"}
+{"call": "sprintf(\"%v\", [[json.filter({\"a\": {hex.decode(\"ff\"): 1, \"b\": 2}}, [hex.decode(\"612fff\")])]])", "answer": "[{\"a\": {\"\\xff\": 1}}]"}
+{"call": "sprintf(\"%v\", [[json.remove({\"a\": {hex.decode(\"ff\"): 1, \"b\": 2}}, [[\"a\", hex.decode(\"ff\")]])]])", "answer": "[{\"a\": {\"b\": 2}}]"}
+{"call": "sprintf(\"%v\", [[json.remove({hex.decode(\"ff2f61\"): 1}, [hex.decode(\"ff7e3161\")])]])", "answer": "[{}]"}
+{"call": "sprintf(\"%v\", [[json.remove({hex.decode(\"ff7e\"): 1}, [hex.decode(\"ff7e30\")])]])", "answer": "[{}]"}
+{"call": "sprintf(\"%v\", [[json.patch({\"a\": 1}, [{\"op\": \"add\", \"path\": hex.decode(\"2fff\"), \"value\": hex.decode(\"fe\")}])]])", "answer": "[{\"a\": 1, \"\\xff\": \"\\xfe\"}]"}
+{"call": "sprintf(\"%v\", [[json.patch({hex.decode(\"ff\"): 1}, [{\"op\": \"replace\", \"path\": hex.decode(\"ff\"), \"value\": 2}])]])", "answer": "[{\"\\xff\": 2}]"}
+{"call": "sprintf(\"%v\", [[json.patch({hex.decode(\"ff\"): 1}, [{\"op\": \"test\", \"path\": [hex.decode(\"ff\")], \"value\": 1}])]])", "answer": "[{\"\\xff\": 1}]"}
+{"call": "sprintf(\"%v\", [[json.patch({hex.decode(\"ff\"): 1}, [{\"op\": \"move\", \"path\": \"/b\", \"from\": hex.decode(\"2fff\")}])]])", "answer": "[{\"b\": 1}]"}
+{"call": "sprintf(\"%v\", [[json.patch([1, 2], [{\"op\": \"add\", \"path\": hex.decode(\"2fff\"), \"value\": 3}])]])"}
+{"call": "sprintf(\"%v\", [[yaml.marshal(hex.decode(\"61ff\"))]])", "answer": "[\"a�\\n\"]"}
+{"call": "sprintf(\"%v\", [[yaml.marshal([hex.decode(\"ff\"), {hex.decode(\"c3\"): 1, \"a\": {hex.decode(\"fe\")}}])]])", "answer": "[\"- �\\n- �: 1\\n  a:\\n    - �\\n\"]"}
+{"call": "sprintf(\"%v\", [[yaml.unmarshal(hex.decode(\"61ff\"))]])"}
+{"call": "sprintf(\"%v\", [[yaml.is_valid(hex.decode(\"61ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[base64.encode(hex.decode(\"ff\"))]])", "answer": "[\"/w==\"]"}
+{"call": "sprintf(\"%v\", [[base64url.encode(hex.decode(\"fbff\"))]])", "answer": "[\"-_8=\"]"}
+{"call": "sprintf(\"%v\", [[base64url.encode_no_pad(hex.decode(\"ff\"))]])", "answer": "[\"_w\"]"}
+{"call": "sprintf(\"%v\", [[base64.decode(hex.decode(\"51ff\"))]])"}
+{"call": "sprintf(\"%v\", [[base64.is_valid(hex.decode(\"51ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[base64url.decode(hex.decode(\"51ff\"))]])"}
+{"call": "sprintf(\"%v\", [[hex.encode(hex.decode(\"ff00\"))]])", "answer": "[\"ff00\"]"}
+{"call": "sprintf(\"%v\", [[hex.decode(hex.decode(\"ff\"))]])"}
+{"call": "sprintf(\"%v\", [[urlquery.encode(hex.decode(\"61ff20\"))]])", "answer": "[\"a%FF+\"]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode(\"%ff\")]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode(hex.decode(\"ff2b61\"))]])", "answer": "[\"\\xff a\"]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode(hex.decode(\"25ff61\"))]])"}
+{"call": "sprintf(\"%v\", [[urlquery.encode_object({hex.decode(\"ff\"): hex.decode(\"c3\"), \"a\": [hex.decode(\"fe\"), \"b\"]})]])", "answer": "[\"a=%FE&a=b&%FF=%C3\"]"}
+{"call": "sprintf(\"%v\", [[urlquery.encode_object({hex.decode(\"ff\"): {hex.decode(\"fe\"), \"\\ufffd\"}})]])", "answer": "[\"%FF=%EF%BF%BD&%FF=%FE\"]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode_object(\"a=%ff&%fe=1&%fe=2\")]])", "answer": "[{\"a\": [\"\\xff\"], \"\\xfe\": [\"1\", \"2\"]}]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode_object(hex.decode(\"ff3d61\"))]])", "answer": "[{\"\\xff\": [\"a\"]}]"}
+{"call": "sprintf(\"%v\", [[urlquery.decode_object(hex.decode(\"ff3b61\"))]])"}
+{"call": "sprintf(\"%v\", [[uri.parse(\"http://a/%ff\")]])", "answer": "[{\"hostname\": \"a\", \"path\": \"/\\xff\", \"raw_path\": \"/%ff\", \"scheme\": \"http\"}]"}
+{"call": "sprintf(\"%v\", [[crypto.md5(hex.decode(\"ff\"))]])", "answer": "[\"00594fd4f42ba43fc1ca0427a0576295\"]"}
+{"call": "sprintf(\"%v\", [[crypto.sha1(hex.decode(\"ff\"))]])", "answer": "[\"85e53271e14006f0265921d02d4d736cdc580b0b\"]"}
+{"call": "sprintf(\"%v\", [[crypto.sha256(hex.decode(\"ff\"))]])", "answer": "[\"a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.md5(hex.decode(\"ff\"), hex.decode(\"fe\"))]])", "answer": "[\"32f14905d2f677bf79ec5097c5985df9\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha1(hex.decode(\"ff\"), \"k\")]])", "answer": "[\"b0ac7aff17ea25f142f923660a1f96c4063860fa\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha256(\"m\", hex.decode(\"fe\"))]])", "answer": "[\"35590877af4fdc2f6d7aa2fd3423aa59cc5478fba5f471304c90938c7f594868\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha512(hex.decode(\"ff\"), hex.decode(\"fe\"))]])", "answer": "[\"28a6cbe2ff8b839051415c628f69437d4b56d70848d6d7ea7bc0f0df38bb4e7deabd6b4ab2aab56fca166dee765ded93ae7c8c062833d2c9e6b3b9cdc6389007\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), hex.decode(\"fe\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), \"\\ufffd\")]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[regex.match(\".\", hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[regex.match(\"^..$\", hex.decode(\"e282\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[regex.match(\"^\\\\x{fffd}$\", hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[regex.match(\"[^a]\", hex.decode(\"61ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[regex.match(\"\\\\w\", hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[regex.match(hex.decode(\"ff\"), \"a\")]])"}
+{"call": "sprintf(\"%v\", [[regex.is_valid(hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[regex.find_n(\".\", hex.decode(\"61ffc3a9\"), -1)]])", "answer": "[[\"a\", \"\\xff\", \"é\"]]"}
+{"call": "sprintf(\"%v\", [[regex.find_n(\"[^a]+\", hex.decode(\"61fffe61c3\"), 1)]])", "answer": "[[\"\\xff\\xfe\"]]"}
+{"call": "sprintf(\"%v\", [[regex.find_n(\"\", hex.decode(\"ff61\"), -1)]])", "answer": "[[\"\", \"\", \"\"]]"}
+{"call": "sprintf(\"%v\", [[regex.find_all_string_submatch_n(\"(.)(b)?\", hex.decode(\"61ff62\"), -1)]])", "answer": "[[[\"a\", \"a\", \"\"], [\"\\xffb\", \"\\xff\", \"b\"]]]"}
+{"call": "sprintf(\"%v\", [[regex.replace(hex.decode(\"61ff62\"), \"[^a-b]\", \"-\")]])", "answer": "[\"a-b\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(hex.decode(\"61ff62\"), \"\", \"-\")]])", "answer": "[\"-a-\\xff-b-\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(hex.decode(\"61ff62\"), \"(a)(.)\", \"$2$1\")]])", "answer": "[\"\\xffab\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(\"abc\", \"b\", hex.decode(\"ff\"))]])", "answer": "[\"a\\xffc\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(\"abc\", \"(b)\", hex.decode(\"24ff31\"))]])", "answer": "[\"a$\\xff1c\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(\"abc\", \"(b)\", hex.decode(\"2431ff\"))]])", "answer": "[\"ab\\xffc\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(\"abc\", \"(b)\", hex.decode(\"247b31ff7d\"))]])", "answer": "[\"a${1\\xff}c\"]"}
+{"call": "sprintf(\"%v\", [[regex.replace(\"abc\", \"(?P<n>b)\", hex.decode(\"247b6e7dff\"))]])", "answer": "[\"ab\\xffc\"]"}
+{"call": "sprintf(\"%v\", [[regex.split(\"b\", hex.decode(\"61ff62ff\"))]])", "answer": "[[\"a\\xff\", \"\\xff\"]]"}
+{"call": "sprintf(\"%v\", [[regex.split(\"\", hex.decode(\"61ffc3a9\"))]])", "answer": "[[\"a\", \"\\xff\", \"é\"]]"}
+{"call": "sprintf(\"%v\", [[regex.split(\"\\ufffd\", hex.decode(\"61ff62\"))]])", "answer": "[[\"a\", \"b\"]]"}
+{"call": "sprintf(\"%v\", [[regex.template_match(\"a{.}\", hex.decode(\"61ff\"), \"{\", \"}\")]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"a?\", [], hex.decode(\"61ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"*\", [], hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"a*b\", [\".\"], hex.decode(\"61ff62\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"[!a]\", [], hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"{a?,b}\", [], hex.decode(\"61ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[glob.match(\"é*\", [], hex.decode(\"c3\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[glob.match(hex.decode(\"ff\"), [], hex.decode(\"ff\"))]])"}
+{"call": "sprintf(\"%v\", [[glob.quote_meta(hex.decode(\"ff2a\"))]])", "answer": "[\"\\xff\\\\*\"]"}
+{"call": "sprintf(\"%v\", [[to_number(hex.decode(\"31ff\"))]])"}
+{"call": "sprintf(\"%v\", [[units.parse(hex.decode(\"31ff\"))]])"}
+{"call": "sprintf(\"%v\", [[units.parse_bytes(hex.decode(\"31ff\"))]])"}
+{"call": "sprintf(\"%v\", [[semver.is_valid(hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[semver.compare(hex.decode(\"ff\"), \"1.0.0\")]])"}
+{"call": "sprintf(\"%v\", [[net.cidr_is_valid(hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[net.cidr_contains(hex.decode(\"ff\"), \"1.1.1.1\")]])"}
+{"call": "sprintf(\"%v\", [[time.parse_rfc3339_ns(hex.decode(\"ff\"))]])"}
+{"call": "sprintf(\"%v\", [[time.parse_duration_ns(hex.decode(\"31ff\"))]])"}
+{"call": "sprintf(\"%v\", [[time.parse_ns(\"2006\", hex.decode(\"ff\"))]])"}
+{"call": "sprintf(\"%v\", [[uuid.parse(hex.decode(\"ff\"))]])"}
+{"call": "sprintf(\"%v\", [[uuid.parse(hex.decode(\"ff30303030303030302d303030302d343030302d383030302d303030303030303030303030ff\"))]])", "answer": "[{\"variant\": \"RFC4122\", \"version\": 4}]"}
+{"call": "sprintf(\"%v\", [[uuid.parse(hex.decode(\"ff66373865306339382d353638322d346562652d613730612d393663393637656238386664ff\"))]])", "answer": "[{\"variant\": \"RFC4122\", \"version\": 4}]"}
+{"call": "sprintf(\"%v\", [[is_string(hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[is_number(hex.decode(\"ff\"))]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[type_name(hex.decode(\"ff\"))]])", "answer": "[\"string\"]"}
+{"call": "sprintf(\"%v\", [[sort([hex.decode(\"ff\"), \"\\ufffd\", hex.decode(\"c3\"), \"é\", \"a\", 1, []])]])", "answer": "[[1, \"a\", \"\\xc3\", \"é\", \"�\", \"\\xff\", []]]"}
+{"call": "sprintf(\"%v\", [[max([hex.decode(\"ff\"), \"\\ufffd\", \"é\"])]])", "answer": "[\"\\xff\"]"}
+{"call": "sprintf(\"%v\", [[min({hex.decode(\"c3\"), \"é\"})]])", "answer": "[\"\\xc3\"]"}
+{"call": "sprintf(\"%v\", [[{hex.decode(\"ff\"), \"a\"} | {hex.decode(\"fe\")}]])", "answer": "[{\"a\", \"\\xff\"}]"}
+{"call": "sprintf(\"%v\", [[{hex.decode(\"ff\"), \"a\"} & {hex.decode(\"ff\")}]])", "answer": "[{\"\\xff\"}]"}
+{"call": "sprintf(\"%v\", [[{hex.decode(\"ff\"), \"a\"} - {hex.decode(\"ff\")}]])", "answer": "[{\"a\"}]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") == hex.decode(\"ff\")]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") == \"\\ufffd\"]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") < \"\\ufffd\"]])", "answer": "[false]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"c3\") < \"é\"]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") > 1]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") < []]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[object.get({hex.decode(\"ff\"): 1}, hex.decode(\"ff\"), 2)]])", "answer": "[1]"}
+{"call": "sprintf(\"%v\", [[object.get({hex.decode(\"ff\"): {hex.decode(\"fe\"): 1}}, [hex.decode(\"ff\"), hex.decode(\"fe\")], 2)]])", "answer": "[1]"}
+{"call": "sprintf(\"%v\", [[object.get({\"\\ufffd\": 1}, hex.decode(\"ff\"), 2)]])", "answer": "[2]"}
+{"call": "sprintf(\"%v\", [[object.keys({hex.decode(\"ff\"): 1, \"a\": 2})]])", "answer": "[{\"a\", \"\\xff\"}]"}
+{"call": "sprintf(\"%v\", [[object.remove({hex.decode(\"ff\"): 1, \"a\": 2}, [hex.decode(\"ff\")])]])", "answer": "[{\"a\": 2}]"}
+{"call": "sprintf(\"%v\", [[object.filter({hex.decode(\"ff\"): 1, \"a\": 2}, {hex.decode(\"ff\")})]])", "answer": "[{\"\\xff\": 1}]"}
+{"call": "sprintf(\"%v\", [[object.union({hex.decode(\"ff\"): {\"a\": 1}}, {hex.decode(\"ff\"): {\"b\": 2}})]])", "answer": "[{\"\\xff\": {\"a\": 1, \"b\": 2}}]"}
+{"call": "sprintf(\"%v\", [[object.subset({hex.decode(\"ff\"): 1}, {hex.decode(\"ff\"): 1})]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[object.subset([1, hex.decode(\"ff\")], [hex.decode(\"ff\")])]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[array.concat([hex.decode(\"ff\")], [hex.decode(\"fe\")])]])", "answer": "[[\"\\xff\", \"\\xfe\"]]"}
+{"call": "sprintf(\"%v\", [[array.reverse([hex.decode(\"ff\"), 1])]])", "answer": "[[1, \"\\xff\"]]"}
+{"call": "sprintf(\"%v\", [[array.slice([hex.decode(\"ff\"), 1], 0, 1)]])", "answer": "[[\"\\xff\"]]"}
+{"call": "sprintf(\"%v\", [[graph.reachable({hex.decode(\"ff\"): [\"a\"], \"a\": []}, [hex.decode(\"ff\")])]])", "answer": "[{\"a\", \"\\xff\"}]"}
+{"call": "sprintf(\"%v\", [[graph.reachable_paths({hex.decode(\"ff\"): [\"a\"], \"a\": [hex.decode(\"ff\")]}, {hex.decode(\"ff\")})]])", "answer": "[{[\"\\xff\", \"a\"]}]"}
+{"call": "sprintf(\"%v\", [[[x | walk({hex.decode(\"ff\"): [hex.decode(\"fe\")]}, x)]]])", "answer": "[[[[], {\"\\xff\": [\"\\xfe\"]}], [[\"\\xff\"], [\"\\xfe\"]], [[\"\\xff\", 0], \"\\xfe\"]]]"}
+{"call": "sprintf(\"%v\", [[$\"a{hex.decode(\"ff\")}b\"]])", "answer": "[\"a\\xffb\"]"}
+{"call": "sprintf(\"%v\", [[$\"a{[hex.decode(\"ff\")]}b\"]])", "answer": "[\"a[\\\"\\\\xff\\\"]b\"]"}
+{"call": "sprintf(\"%v\", [[strings.render_template(\"{{.a}}\", {\"a\": hex.decode(\"ff\")})]])"}
+{"call": "sprintf(\"%v\", [[hex.decode(\"ff\") in {hex.decode(\"ff\"), 1}]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[{1, hex.decode(\"ff\")} == {hex.decode(\"ff\"), 1}]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[uuid.rfc4122(hex.decode(\"ff\")) == uuid.rfc4122(hex.decode(\"ff\"))]])", "answer": "[true]"}
+{"call": "sprintf(\"%v\", [[rand.intn(hex.decode(\"ff\"), 1)]])", "answer": "[0]"}
+{"call": "sprintf(\"%v\", [[trace(hex.decode(\"ff\"))]])", "answer": "[true]"}

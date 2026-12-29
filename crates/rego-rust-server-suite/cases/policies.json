@@ -1,0 +1,461 @@
+[
+  {
+    "name": "policies-list",
+    "about": "The list of the policies.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#list-policies",
+    "kind": "documents",
+    "varying": {
+      "/result": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/policies"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": {
+                "$kind": "array"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-get",
+    "about": "One policy.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-policy",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/policies/unknown"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": "storage_not_found_error: policy id \"unknown\""
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put",
+    "about": "A new policy, its decision, and its end.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-update-a-policy",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/new.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package fresh\n\nvalue := 1\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/fresh/value"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/policies/new.rego"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/fresh/value"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put-malformed",
+    "about": "A policy that can't be parsed.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-update-a-policy",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package bad\n\nvalue :="
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_parse_error",
+                  "details": {
+                    "idx": 7,
+                    "line": "value :="
+                  },
+                  "location": {
+                    "col": 8,
+                    "file": "bad.rego",
+                    "row": 3
+                  },
+                  "message": "unexpected eof token"
+                },
+                {
+                  "code": "rego_parse_error",
+                  "details": {
+                    "idx": 7,
+                    "line": "value :="
+                  },
+                  "location": {
+                    "col": 8,
+                    "file": "bad.rego",
+                    "row": 3
+                  },
+                  "message": "unexpected eof token: expected rule value term (e.g., value := <VALUE> { ... })"
+                }
+              ],
+              "message": "error(s) occurred while compiling module(s)"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put-unsafe",
+    "about": "A policy that doesn't compile.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#create-or-update-a-policy",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package bad\n\nvalue := x"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_unsafe_var_error",
+                  "location": {
+                    "col": 10,
+                    "file": "bad.rego",
+                    "row": 3
+                  },
+                  "message": "var x is unsafe"
+                }
+              ],
+              "message": "error(s) occurred while compiling module(s)"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package bad\n\nvalue := 1 + \"a\""
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_type_error",
+                  "details": {
+                    "have": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      null
+                    ],
+                    "want": {
+                      "args": [
+                        {
+                          "name": "x",
+                          "type": "number"
+                        },
+                        {
+                          "name": "y",
+                          "type": "number"
+                        },
+                        {
+                          "description": "the sum of `x` and `y`",
+                          "name": "z",
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  },
+                  "location": {
+                    "col": 10,
+                    "file": "bad.rego",
+                    "row": 3
+                  },
+                  "message": "plus: invalid argument(s)"
+                }
+              ],
+              "message": "error(s) occurred while compiling module(s)"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put-conflict",
+    "about": "A policy whose rule has the path of data.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package base\n\nnumber := 2"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_compile_error",
+                  "location": {
+                    "col": 1,
+                    "file": "bad.rego",
+                    "row": 3
+                  },
+                  "message": "conflicting rule for data path base/number found"
+                }
+              ],
+              "message": "error(s) occurred while compiling module(s)"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put-empty",
+    "about": "An empty policy.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": ""
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": "bad.rego:0: rego_parse_error: empty module"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-put-system",
+    "about": "A policy in the package `system`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#policy-api",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/policies/bad.rego",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "text": "package system.x\n\nvalue := 1"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/policies/bad.rego"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "policies-delete-unknown",
+    "about": "The end of a policy that isn't there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#delete-a-policy",
+    "kind": "by-design",
+    "why": "Policies come from the folder of the server, not over HTTP.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/policies/unknown"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": "storage_not_found_error: policy id \"unknown\""
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

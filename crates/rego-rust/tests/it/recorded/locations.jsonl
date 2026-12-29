@@ -1,0 +1,129 @@
+{"policy": "p := 1\np := input.id", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "  p := 1\n\n  p := input.id if true", "error": "eval_conflict_error", "at": "t.rego:4:3"}
+{"policy": "p := 1 if input.id == 7\nelse := 2\n\np := 3 if false\nelse := input.id", "error": "eval_conflict_error", "at": "t.rego:6:1"}
+{"policy": "default p := 0\np := 1\np := 2 if input.id == 7", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := x if some x in [1, 2]", "error": "eval_conflict_error", "at": "t.rego:2:1"}
+{"policy": "p := 1\np := 1\np := input.id\np := 9", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p contains 1\np contains 1 / 0", "error": "eval_builtin_error", "at": "t.rego:3:12"}
+{"policy": "p[k] := v if {\n  k := \"a\"\n  some v in [1, 2]\n}", "error": "eval_conflict_error", "at": "t.rego:2:1"}
+{"policy": "p[\"a\"] := 1\np[k] := 2 if k := \"a\"", "error": "eval_conflict_error", "at": "t.rego:2:1"}
+{"policy": "p.a.b := 1\np.a[k] := 2 if k := \"b\"", "error": "eval_conflict_error", "at": "t.rego:2:1"}
+{"policy": "p[x].b := 1 if x := \"a\"\np[x].b := 2 if x := \"a\"\np[x].c := 3 if x := \"a\"\np[x].c := 4 if x := \"a\"", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p := q\nq[k] := 1 if k := \"b\"\nq[k] := 1 if k := \"a\"\nq[k] := 2 if k := \"a\"\nq[k] := 2 if k := \"b\"", "error": "eval_conflict_error", "at": "t.rego:5:1"}
+{"policy": "p := data.t.q\nq := 1\n  q := 2", "error": "eval_conflict_error", "at": "t.rego:4:3"}
+{"policy": "p := data.o\n", "other": "package o\na := 1\nb := 1\nb := 2\na := 2", "error": "eval_conflict_error", "at": "other.rego:5:1"}
+{"policy": "p := data.o.b\n", "other": "package o\n\nb := 1\n b := 2", "error": "eval_conflict_error", "at": "other.rego:4:2"}
+{"policy": "p[1] := 1\np[k] := 2 if k := 1\np[k] := 3 if k := 1", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := f(1)\nf(x) := x\nf(_) := input.id", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := f(1) + f(1)\nf(x) := y if some y in [x, 2]", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p := f(1)\nf(x) := 1 if x == 2\nelse := g(x)\ng(x) := h(x)\ng(1) := 3\nh(x) := x", "error": "eval_conflict_error", "at": "t.rego:6:1"}
+{"policy": "p := f(\"x\")\nf(x) := to_number(x)", "error": "eval_builtin_error", "at": "t.rego:3:9"}
+{"policy": "p := f(\"x\")\nf(x) := y if {\n  true\n  y := 1 + to_number(x)\n}", "error": "eval_builtin_error", "at": "t.rego:5:12"}
+{"policy": "p if f(1)\nf(1) := true\nf(1) := false", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := [f(1) | true]\nf(x) := x\nf(_) := 2", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := 1 / 0", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p := to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if {\n  x := 1\n    y := (x + 2) / (x - 1)\n}", "error": "eval_builtin_error", "at": "t.rego:4:11"}
+{"policy": "p if {\n  x := [1, 2 + to_number(\"x\")]\n}", "error": "eval_builtin_error", "at": "t.rego:3:16"}
+{"policy": "p := count([1 | 1 / 0 > 1])", "error": "eval_builtin_error", "at": "t.rego:2:17"}
+{"policy": "p := {\n  \"a\": 1,\n  \"b\": to_number(\"x\"),\n}", "error": "eval_builtin_error", "at": "t.rego:4:8"}
+{"policy": "p := x if {\n  x := {\n    \"a\":   to_number(\"x\")\n  }\n}", "error": "eval_builtin_error", "at": "t.rego:4:12"}
+{"policy": "p if 3 < 1 / 0", "error": "eval_builtin_error", "at": "t.rego:2:10"}
+{"policy": "p if 1 / 0 == 3", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if input[to_number(\"x\")]", "error": "eval_builtin_error", "at": "t.rego:2:12"}
+{"policy": "p if not to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if not 3 == to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:15"}
+{"policy": "p if {\n  every x in [\"1\", \"x\"] {\n    to_number(x) > 0\n  }\n}", "error": "eval_builtin_error", "at": "t.rego:4:5"}
+{"policy": "p if {\n  every x in [to_number(\"x\")] { x }\n}", "error": "eval_builtin_error", "at": "t.rego:3:15"}
+{"policy": "p if some x in [to_number(\"x\")]", "error": "eval_builtin_error", "at": "t.rego:2:17"}
+{"policy": "p if some x in [1 / 0, 2]", "error": "eval_builtin_error", "at": "t.rego:2:17"}
+{"policy": "p := x if x = to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:15"}
+{"policy": "p := x if to_number(\"x\", x)", "error": "eval_builtin_error", "at": "t.rego:2:11"}
+{"policy": "p if {\n  to_number(\"x\") = to_number(\"y\")\n}", "error": "eval_builtin_error", "at": "t.rego:3:3"}
+{"policy": "p := [1 / 0, to_number(\"x\")]", "error": "eval_builtin_error", "at": "t.rego:2:7"}
+{"policy": "p if q with input.a as 1 / 0\nq if input.a", "error": "eval_builtin_error", "at": "t.rego:2:24"}
+{"policy": "p if q with input as {\"a\": \"x\"}\nq if to_number(input.a)", "error": "eval_builtin_error", "at": "t.rego:3:6"}
+{"policy": "p if to_number(input) with input as \"x\"", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if f(1) with count as to_number\nf(_) := count(\"x\")", "error": "eval_builtin_error", "at": "t.rego:3:9"}
+{"policy": "p if f(1) with f as to_number_of\nf(x) := x\nto_number_of(_) := to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:4:20"}
+{"policy": "p := 1 - 1 / 0", "error": "eval_builtin_error", "at": "t.rego:2:10"}
+{"policy": "p := (1 / 0) - 1", "error": "eval_builtin_error", "at": "t.rego:2:7"}
+{"policy": "p := -1 % 0", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p := sprintf(\"%d\", [1 % 0])", "error": "eval_builtin_error", "at": "t.rego:2:21"}
+{"policy": "p := time.parse_ns(\"x\", \"y\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p := units.parse(\n  \"x\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p contains x if {\n  some x in [1]\n  units.parse(\"x\")\n}", "error": "eval_builtin_error", "at": "t.rego:4:3"}
+{"policy": "p := input.id / 0 if true", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p := {to_number(\"x\") | true}", "error": "eval_builtin_error", "at": "t.rego:2:7"}
+{"policy": "p := { \"a\": to_number(\"x\") | true}", "error": "eval_builtin_error", "at": "t.rego:2:13"}
+{"policy": "p := input.a[1 / 0]", "error": "eval_builtin_error", "at": "t.rego:2:14"}
+{"policy": "p if 1 in [1 / 0]", "error": "eval_builtin_error", "at": "t.rego:2:12"}
+{"policy": "p if { 1 / 0 in [1] }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p := numbers.range(1, 3)[1 / 0]", "error": "eval_builtin_error", "at": "t.rego:2:26"}
+{"policy": "p if 1 / 0 != 2", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if {\n  x := 1; y := x / 0 }", "error": "eval_builtin_error", "at": "t.rego:3:16"}
+{"policy": "p if { # \u00e9\n  \"\u00e9\" == \"\u00e9\"; 1 / 0 }", "error": "eval_builtin_error", "at": "t.rego:3:15"}
+{"policy": "p := crypto.x509.parse_certificates(\"x\")", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p := {\"a\": x | some x in [1, 2]}", "error": "eval_conflict_error", "at": "t.rego:2:7"}
+{"policy": "p := count({\n  \"a\": x |\n  some x in [1, 2]\n})", "error": "eval_conflict_error", "at": "t.rego:3:3"}
+{"policy": "p if {\n  y := 1\n  x := {y: x |\n    some x in [1, 2]}\n}", "error": "eval_conflict_error", "at": "t.rego:4:9"}
+{"policy": "p := [z | z := {k: v | some k in [1]; some v in [1, 2]}]", "error": "eval_conflict_error", "at": "t.rego:2:17"}
+{"policy": "p := f({\"a\": x | some x in [1, 2]})\nf(x) := x", "error": "eval_conflict_error", "at": "t.rego:2:9"}
+{"policy": "p := {\"b\": {\"a\": x | some x in [1, 2]}}", "error": "eval_conflict_error", "at": "t.rego:2:13"}
+{"policy": "p := $\"a {q} b\"\nq := 1\nq := 2", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := $\"a {to_number(\"x\")} b\"", "error": "eval_builtin_error"}
+{"policy": "p := concat(\"\", [$\"a {1 / 0}\"])", "error": "eval_builtin_error"}
+{"policy": "q := 1", "query": "x := 1 / 0", "error": "eval_builtin_error", "at": ":1:6"}
+{"policy": "q := 1", "query": "data.t.q = x; to_number(\"x\", y)", "error": "eval_builtin_error", "at": ":1:15"}
+{"policy": "q := 1\nq := 2", "query": "data.t.q", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "q := 1\nq := 2", "query": "x := 1; y := data.t.q", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "q := 1", "query": "{\"a\": x | some x in [1, 2]}", "error": "eval_conflict_error", "at": ":1:2"}
+{"policy": "f(x) := 1 / x", "query": "x := data.t.f(0)", "error": "eval_builtin_error", "at": "t.rego:2:9"}
+{"policy": "f(x) := x\nf(_) := 2", "query": "data.t.f(1, x)", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "q := 1", "query": "x := 1 with input.a as to_number(\"x\")", "error": "eval_builtin_error", "at": ":1:24"}
+{"policy": "q := to_number(input.a)", "query": "data.t.q with input.a as \"x\"", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if { not q; true }\nq := 1 / 0", "error": "eval_builtin_error", "at": "t.rego:3:6"}
+{"policy": "p if {\n  r with input.a as 1\n  q\n}\nr if input.a\nq := 1\nq := 2", "error": "eval_conflict_error", "at": "t.rego:8:1"}
+{"policy": "p := [q, q]\nq := x if some x in [1, 2]", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p if {\n  q.a\n  q.b\n}\nq.a := 1\nq.b := 1\nq[k] := 2 if k := \"b\"", "error": "eval_conflict_error", "at": "t.rego:7:1"}
+{"policy": "p if {\n  q[_]\n}\nq.a := 1\nq.b := 1\nq[k] := 2 if k := \"b\"", "error": "eval_conflict_error", "at": "t.rego:6:1"}
+{"policy": "p := q\nq := 1 if input.id == 7\nq := 2 if input.id == 7\nq := 3 if input.id == 8", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := walk({\"a\": to_number(\"x\")})[0]", "error": "eval_builtin_error", "at": "t.rego:2:17"}
+{"policy": "p if walk({\"a\": to_number(\"x\")}, [_, _])", "error": "eval_builtin_error", "at": "t.rego:2:17"}
+{"policy": "p if {\n  [x, 1 / 0] = [1, 2]\n}", "error": "eval_builtin_error", "at": "t.rego:3:7"}
+{"policy": "p if {\n  xs := [1, 0]\n  1 / xs[_] == 5\n}", "error": "eval_builtin_error", "at": "t.rego:4:3"}
+{"policy": "allow if {\n    input.id == 7\n    to_number(\"x\") == 1\n}\np := allow", "error": "eval_builtin_error", "at": "t.rego:4:5"}
+{"policy": "p := object.union_n([{\"a\": 1 / 0}])", "error": "eval_builtin_error", "at": "t.rego:2:28"}
+{"policy": "p := array.concat([1], [2 % 0])", "error": "eval_builtin_error", "at": "t.rego:2:25"}
+{"policy": "p := x if {\n\tx := 1 / 0\n}", "error": "eval_builtin_error", "at": "t.rego:3:7"}
+{"policy": "import future.keywords.not\np if not to_number(\"x\")", "error": "eval_builtin_error", "at": "t.rego:3:6"}
+{"policy": "import future.keywords.not\np if not { to_number(\"x\") }", "error": "eval_builtin_error", "at": "t.rego:3:12"}
+{"policy": "p if not 1 / 0", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if not f(1)\nf(x) := x / 0", "error": "eval_builtin_error", "at": "t.rego:3:9"}
+{"policy": "p if { true; not to_number(\"x\") with input as 1 }", "error": "eval_builtin_error", "at": "t.rego:2:14"}
+{"policy": "p if not to_number(\"x\") == 3", "error": "eval_builtin_error", "at": "t.rego:2:10"}
+{"policy": "p if { some x in [\"a\"]; not to_number(x) }", "error": "eval_builtin_error", "at": "t.rego:2:25"}
+{"policy": "import future.keywords.not\np if not (to_number(\"x\"))", "error": "eval_builtin_error", "at": "t.rego:3:6"}
+{"policy": "import future.keywords.not\np if not to_number(\"x\") == 3", "error": "eval_builtin_error", "at": "t.rego:3:10"}
+{"policy": "import future.keywords.not\np if not (1 / 0) == 3", "error": "eval_builtin_error", "at": "t.rego:3:11"}
+{"policy": "s(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nf(x) := y if { s(x); y := to_number(\"a\") }\np := [f(1), f(1)]", "error": "eval_builtin_error", "at": "t.rego:3:27"}
+{"policy": "s(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nf(x) := s(x)\nf(x) := s(2)\np if not f(1)", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "s(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nf(_) := to_number(\"a\") if s(1)\nc := [count([1]), count([1])]\np := x if x := c with count as f", "error": "eval_builtin_error", "at": "t.rego:3:9"}
+{"policy": "s(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nf(x) := s(x) if s(x) == s(x)\nf(x) := s([x])\nc := [count([1]), count([1])]\np := x if x := c with count as f", "error": "eval_conflict_error", "at": "t.rego:4:1"}
+{"policy": "p := data.u", "other": "package u\ns(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\na contains s(1)\nb[k] := s(k) if some k in [1, 2]\nb[k] := s([k]) if some k in [2, 3]", "error": "eval_conflict_error", "at": "other.rego:5:1"}
+{"policy": "p := data.u", "other": "package u\ns(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nc := s(1)\nq.a := s(1)\nq[k] := s(2) if some k in [\"a\", \"b\"]", "error": "eval_conflict_error", "at": "other.rego:4:1"}
+{"policy": "s(x) := io.jwt.encode_sign({\"alg\": \"ES256\"}, {\"a\": x}, {\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\", \"y\": \"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\", \"d\": \"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"})\nf(x) := s(x) if y := to_number(x)\np := [y | some x in [\"1\", \"1\", \"a\"]; y := f(x)]", "error": "eval_builtin_error", "at": "t.rego:3:22"}
+{"policy": "p if { (10 / 0) }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p if { ((10 / 0)) }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p if { (to_number(\"x\")) }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p if { x := (10 / 0); x }", "error": "eval_builtin_error", "at": "t.rego:2:14"}
+{"policy": "p if { (10 / 0) > 1 }", "error": "eval_builtin_error", "at": "t.rego:2:9"}
+{"policy": "p if (10 / 0)", "error": "eval_builtin_error", "at": "t.rego:2:6"}
+{"policy": "p if { [1 | (10 / 0)] }", "error": "eval_builtin_error", "at": "t.rego:2:13"}
+{"policy": "p if { (10 / 0) with input as 1 }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p if { every x in [1] { (x / 0) } }", "error": "eval_builtin_error", "at": "t.rego:2:25"}
+{"policy": "p if { ((1 + 2) / 0) }", "error": "eval_builtin_error", "at": "t.rego:2:8"}
+{"policy": "p if { (1 + (10 / 0)) }", "error": "eval_builtin_error", "at": "t.rego:2:14"}
+{"policy": "p := 1", "query": "(10 / 0)", "error": "eval_builtin_error", "at": ":1:1"}
+{"policy": "p := 1", "query": "((10 / 0)) = x", "error": "eval_builtin_error", "at": ":1:3"}

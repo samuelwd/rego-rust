@@ -1,0 +1,1 @@
+{"objects": [{"type": "user", "id": "alice", "display_name": "alice", "properties": {}}, {"type": "user", "id": "bob", "display_name": "bob", "properties": {}}, {"type": "record", "id": "record-1", "display_name": "record-1", "properties": {}}, {"type": "record", "id": "record-2", "display_name": "record-2", "properties": {}}]}

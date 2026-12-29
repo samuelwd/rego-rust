@@ -1,0 +1,272 @@
+[
+  {
+    "name": "bare-root",
+    "about": "All data of a server without any.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bare-undefined",
+    "about": "A decision that no policy has.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document-with-input",
+    "kind": "exact",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bare-default",
+    "about": "`POST /` without a default decision.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-a-simple-query",
+    "kind": "exact",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document missing: data.system.main"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document missing: data.system.main"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bare-v0",
+    "about": "`/v0/data` without a policy.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document missing: data.app.allow"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bare-health",
+    "about": "A server without policies is healthy.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/live"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.live) was undefined"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bare-policies",
+    "about": "The list of no policies.",
+    "source": "seen",
+    "kind": "documents",
+    "server": "bare",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/policies"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

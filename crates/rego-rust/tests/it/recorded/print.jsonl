@@ -1,0 +1,115 @@
+{"policy": "p if { print(\"a\", 1, 1.50, null, true, [1, \"x\"], {\"k\": \"v\"}, {1, 2}, \"q\\\"uo\\nte\", \"\u00e9\\u0000\", 1e3, -0, 0.10) }\nq := x if { x := input.id; print(\"q\", x) }", "answer": "true", "printed": "a 1 1.50 null true [1, \"x\"] {\"k\": \"v\"} {1, 2} q\"uo\nte \u00e9\u0000 1e3 -0 0.10\n", "strict": "true", "strict_printed": "a 1 1.50 null true [1, \"x\"] {\"k\": \"v\"} {1, 2} q\"uo\nte \u00e9\u0000 1e3 -0 0.10\n"}
+{"policy": "p if { print() }", "answer": "true", "printed": "\n", "strict": "true", "strict_printed": "\n"}
+{"policy": "p if { print(\"\") }", "answer": "true", "printed": "\n", "strict": "true", "strict_printed": "\n"}
+{"policy": "p if { print(\"\", \"\") }", "answer": "true", "printed": " \n", "strict": "true", "strict_printed": " \n"}
+{"policy": "p if { print(input.id, input.nope, \"end\") }", "answer": "true", "printed": "7 <undefined> end\n", "strict": "true", "strict_printed": "7 <undefined> end\n"}
+{"policy": "p if { print(input, data.t.nope) }", "answer": "true", "printed": "{\"id\": 7} <undefined>\n", "strict": "true", "strict_printed": "{\"id\": 7} <undefined>\n"}
+{"policy": "p if { print(1 / 0, \"after\") }", "answer": "true", "printed": "<undefined> after\n", "strict": "eval_builtin_error", "strict_printed": "<undefined> after\n"}
+{"policy": "p if { print([1 / 0], {\"a\": input.nope}) }", "answer": "true", "printed": "<undefined> <undefined>\n", "strict": "eval_builtin_error", "strict_printed": "<undefined> <undefined>\n"}
+{"policy": "p if { print({x: y | some x, y in [5, 6]}, {x | some x in [3, 1, 2]}, [x | some x in \"abc\"]) }", "answer": "true", "printed": "{0: 5, 1: 6} {1, 2, 3} []\n", "strict": "true", "strict_printed": "{0: 5, 1: 6} {1, 2, 3} []\n"}
+{"policy": "p if { print(walk([1, [2]])) }", "answer": "true", "printed": "[[], [1, [2]]]\n[[0], 1]\n[[1], [2]]\n[[1, 0], 2]\n", "strict": "true", "strict_printed": "[[], [1, [2]]]\n[[0], 1]\n[[1], [2]]\n[[1, 0], 2]\n"}
+{"policy": "p if { print(walk([1]), walk({\"a\": 2})) }", "answer": "true", "printed": "[[], [1]] [[], {\"a\": 2}]\n[[], [1]] [[\"a\"], 2]\n[[0], 1] [[], {\"a\": 2}]\n[[0], 1] [[\"a\"], 2]\n", "strict": "true", "strict_printed": "[[], [1]] [[], {\"a\": 2}]\n[[], [1]] [[\"a\"], 2]\n[[0], 1] [[], {\"a\": 2}]\n[[0], 1] [[\"a\"], 2]\n"}
+{"policy": "p if { x := {2, 1}[_]; print(x); x > 1 }", "answer": "true", "printed": "1\n2\n", "strict": "true", "strict_printed": "1\n2\n"}
+{"policy": "p if { x := input.id; print(\"x is\", x, x + 1) }", "answer": "true", "printed": "x is 7 8\n", "strict": "true", "strict_printed": "x is 7 8\n"}
+{"policy": "p if { i = 1; print(i) }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { some i; print(i); i = 1 }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { print(i); i = 1 }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { print(i); i := 1 }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { i := 1; not print(i) }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { print(nobody) }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { print(input[_]) }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { print([_ | true]) }", "answer": "rego_unsafe_var_error", "printed": "", "strict": "rego_unsafe_var_error", "strict_printed": ""}
+{"policy": "p if { print([x | x := 1], {y: 1 | y := 2}) }", "answer": "true", "printed": "[1] {2: 1}\n", "strict": "true", "strict_printed": "[1] {2: 1}\n"}
+{"policy": "p if { print($\"x {1 / 0} {input.id}\") }", "answer": "true", "printed": "x <undefined> 7\n", "strict": "eval_builtin_error", "strict_printed": "x <undefined> 7\n"}
+{"policy": "p if { print(print(\"a\")) }", "answer": "rego_type_error", "printed": "", "strict": "rego_type_error", "strict_printed": ""}
+{"policy": "p if { print(\"a\", print) }", "answer": "rego_type_error", "printed": "", "strict": "rego_type_error", "strict_printed": ""}
+{"policy": "p if { x := print(\"a\") }", "answer": "rego_type_error", "printed": "", "strict": "rego_type_error", "strict_printed": ""}
+{"policy": "p if { print(\"a\", input.id) with input as {\"id\": 1} }", "answer": "true", "printed": "a 7\n", "strict": "true", "strict_printed": "a 7\n"}
+{"policy": "p if { print(\"a\") with input as data.t.nope }", "answer": "true", "printed": "a\n", "strict": "true", "strict_printed": "a\n"}
+{"policy": "p if { print(count([1])) with count as 5 }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { not print(\"a\") }", "answer": "true", "printed": "a\n", "strict": "true", "strict_printed": "a\n"}
+{"policy": "p if { not print(\"a\", input.nope) }", "answer": "true", "printed": "a <undefined>\n", "strict": "true", "strict_printed": "a <undefined>\n"}
+{"policy": "p if { print(\"x\"); print(\"y\"); false }", "answer": "undefined", "printed": "x\ny\n", "strict": "undefined", "strict_printed": "x\ny\n"}
+{"policy": "p if { print(\"x\"); input.nope; print(\"y\") }", "answer": "undefined", "printed": "x\n", "strict": "undefined", "strict_printed": "x\n"}
+{"policy": "p if { input.nope; print(\"y\") }", "answer": "undefined", "printed": "", "strict": "undefined", "strict_printed": ""}
+{"policy": "p if { input.id == 8; print(\"y\") }", "answer": "undefined", "printed": "", "strict": "undefined", "strict_printed": ""}
+{"policy": "p if { some x in [1, 2, 3]; print(x); x > 1 }", "answer": "true", "printed": "1\n2\n", "strict": "true", "strict_printed": "1\n2\n"}
+{"policy": "p if { some x in [1, 2, 3]; print(\"a\", x); x == 3; print(\"b\", x) }", "answer": "true", "printed": "a 1\na 2\na 3\nb 3\n", "strict": "true", "strict_printed": "a 1\na 2\na 3\nb 3\n"}
+{"policy": "p if { some x, y in {\"a\": 1, \"b\": 2}; print(x, y); y == 2 }", "answer": "true", "printed": "a 1\nb 2\n", "strict": "true", "strict_printed": "a 1\nb 2\n"}
+{"policy": "p if { some x in [1, 2]; some y in [3, 4]; print(x, y); false }", "answer": "undefined", "printed": "1 3\n1 4\n2 3\n2 4\n", "strict": "undefined", "strict_printed": "1 3\n1 4\n2 3\n2 4\n"}
+{"policy": "p if { every x in [1, 2, 3] { print(x); x < 3 } }", "answer": "undefined", "printed": "1\n2\n3\n", "strict": "undefined", "strict_printed": "1\n2\n3\n"}
+{"policy": "p if { every x in [] { print(x) } }", "answer": "true", "printed": "", "strict": "true", "strict_printed": ""}
+{"policy": "p if { every k, v in {\"a\": 1} { print(k, v) } }", "answer": "true", "printed": "a 1\n", "strict": "true", "strict_printed": "a 1\n"}
+{"policy": "p if { [1 | print(\"in\")] == [1] }", "answer": "true", "printed": "in\n", "strict": "true", "strict_printed": "in\n"}
+{"policy": "p if { {x | some x in [2, 1]; print(x)} == {1, 2} }", "answer": "true", "printed": "2\n1\n", "strict": "true", "strict_printed": "2\n1\n"}
+{"policy": "p if { f(1) == 1; f(1) == 1; f(2) == 2 }\nf(x) := y if { y := x; print(\"f\", x) }", "answer": "true", "printed": "f 1\nf 2\n", "strict": "true", "strict_printed": "f 1\nf 2\n"}
+{"policy": "p if { f(f(3)) == 3 }\nf(x) := y if { y := x; print(\"f\", x) }", "answer": "true", "printed": "f 3\n", "strict": "true", "strict_printed": "f 3\n"}
+{"policy": "p if { q == 7; q == 7 }\nq := x if { x := input.id; print(\"q\", x) }", "answer": "true", "printed": "q 7\n", "strict": "true", "strict_printed": "q 7\n"}
+{"policy": "p if { r[2] }\nr contains x if { some x in [3, 1, 2]; print(\"r\", x) }", "answer": "true", "printed": "r 2\n", "strict": "true", "strict_printed": "r 2\n"}
+{"policy": "p if { r[5] }\nr contains x if { some x in [3, 1, 2]; print(\"r\", x) }", "answer": "undefined", "printed": "", "strict": "undefined", "strict_printed": ""}
+{"policy": "p if { count(r) == 3 }\nr contains x if { some x in [3, 1, 2]; print(\"r\", x) }", "answer": "true", "printed": "r 3\nr 1\nr 2\n", "strict": "true", "strict_printed": "r 3\nr 1\nr 2\n"}
+{"policy": "p if { o.b == 2 }\no[k] := v if { some k, v in {\"a\": 1, \"b\": 2}; print(\"o\", k, v) }", "answer": "true", "printed": "o b 2\n", "strict": "true", "strict_printed": "o b 2\n"}
+{"policy": "p if { o == {\"a\": 1, \"b\": 2} }\no[k] := v if { some k, v in {\"a\": 1, \"b\": 2}; print(\"o\", k, v) }", "answer": "true", "printed": "o a 1\no b 2\n", "strict": "true", "strict_printed": "o a 1\no b 2\n"}
+{"policy": "p if { q == 7 with input as {\"id\": 7} }\nq := x if { x := input.id; print(\"q\", x) }", "answer": "true", "printed": "q 7\n", "strict": "true", "strict_printed": "q 7\n"}
+{"policy": "p if { f(1) == 9 with f as 9 }\nf(x) := y if { y := x; print(\"f\", x) }", "answer": "true", "printed": "", "strict": "true", "strict_printed": ""}
+{"policy": "p if { f(1) == 1 with input as {\"id\": 3} }\nf(x) := y if { y := x; print(\"f\", x) }", "answer": "true", "printed": "f 1\n", "strict": "true", "strict_printed": "f 1\n"}
+{"policy": "p if { print(q); print(r, o) }\nq := x if { x := input.id; print(\"q\", x) }\nr contains x if { some x in [3, 1, 2]; print(\"r\", x) }\no[k] := v if { some k, v in {\"a\": 1, \"b\": 2}; print(\"o\", k, v) }", "answer": "true", "printed": "q 7\n7\nr 3\nr 1\nr 2\no a 1\no b 2\n{1, 2, 3} {\"a\": 1, \"b\": 2}\n", "strict": "true", "strict_printed": "q 7\n7\nr 3\nr 1\nr 2\no a 1\no b 2\n{1, 2, 3} {\"a\": 1, \"b\": 2}\n"}
+{"policy": "p if { print(conflict) }\nconflict := x if { some x in [1, 2]; print(\"c\", x) }", "answer": "eval_conflict_error", "printed": "c 1\nc 2\nc 1\nc 2\n", "strict": "eval_conflict_error", "strict_printed": "c 1\nc 2\nc 1\nc 2\n"}
+{"policy": "p if { print(\"a\", conflict, 1 / 0) }\nconflict := x if { some x in [1, 2]; print(\"c\", x) }", "answer": "eval_conflict_error", "printed": "c 1\nc 2\nc 1\nc 2\n", "strict": "eval_conflict_error", "strict_printed": "c 1\nc 2\nc 1\nc 2\n"}
+{"policy": "p if { print(data.t.q, data.t.r[1]) }\nq := x if { x := input.id; print(\"q\", x) }\nr contains x if { some x in [3, 1, 2]; print(\"r\", x) }", "answer": "true", "printed": "q 7\nr 1\n7 1\n", "strict": "true", "strict_printed": "q 7\nr 1\n7 1\n"}
+{"policy": "p if { print(input.id == 7, input.id != 7, 7 in [input.id]) }", "answer": "true", "printed": "true false true\n", "strict": "true", "strict_printed": "true false true\n"}
+{"policy": "p if { print(\"%d {x} \\u2028 <&>\") }", "answer": "true", "printed": "%d {x} \u2028 <&>\n", "strict": "true", "strict_printed": "%d {x} \u2028 <&>\n"}
+{"policy": "p if { print([[\"a\\nb\", \"c\\\"d\", \"\u00e9\", \"\\u0001\"]]) }", "answer": "true", "printed": "[[\"a\\nb\", \"c\\\"d\", \"\u00e9\", \"\\x01\"]]\n", "strict": "true", "strict_printed": "[[\"a\\nb\", \"c\\\"d\", \"\u00e9\", \"\\x01\"]]\n"}
+{"policy": "p if { print(1 + 2 * 3, -input.id, 10 / 4) }", "answer": "true", "printed": "7 -7 2.5\n", "strict": "true", "strict_printed": "7 -7 2.5\n"}
+{"policy": "p if { print(set(), {}, []) }", "answer": "true", "printed": "set() {} []\n", "strict": "true", "strict_printed": "set() {} []\n"}
+{"policy": "p if { print(sprintf(\"%s-%d\", [\"a\", 1]), concat(\",\", [\"b\", \"c\"])) }\nf(x) := y if { y := x; print(\"f\", x) }", "answer": "true", "printed": "a-1 b,c\n", "strict": "true", "strict_printed": "a-1 b,c\n"}
+{"policy": "p if { print(array.concat([1], [2])[_x]) }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { _ = 1; print(_) }", "answer": "rego_compile_error", "printed": "", "strict": "rego_compile_error", "strict_printed": ""}
+{"policy": "p if { x := 1; y := [z | z := x; print(\"in\", z)]; print(\"out\", y) }", "answer": "true", "printed": "in 1\nout [1]\n", "strict": "true", "strict_printed": "in 1\nout [1]\n"}
+{"policy": "p if { print(\"a\"); x := {\"b\": 1}; print(x.b, x[\"b\"]) }", "answer": "true", "printed": "a\n1 1\n", "strict": "true", "strict_printed": "a\n1 1\n"}
+{"policy": "p if { print(\"1\"); input.id == 1 }\np if { print(\"2\"); input.id == 2 }\np if { print(\"3\"); input.id == 3 }\np if { print(\"7\"); input.id == 7 }\np if { print(\"8\"); input.id == 8 }", "answer": "true", "printed": "1\n2\n3\n7\n", "strict": "true", "strict_printed": "1\n2\n3\n7\n"}
+{"policy": "p if { input.id == 1; print(\"1\") }\np if { input.id == 2; print(\"2\") }\np if { input.id == 3; print(\"3\") }\np if { input.id == 7; print(\"7\") }\np if { input.id == 8; print(\"8\") }", "answer": "true", "printed": "7\n", "strict": "true", "strict_printed": "7\n"}
+{"policy": "p := 1 if { print(\"1\"); input.id == 7 }\np := 1 if { print(\"2\"); input.id == 7 }", "answer": "1", "printed": "1\n", "strict": "1", "strict_printed": "1\n"}
+{"policy": "p := x if { x := 1; print(\"1\"); input.id == 7 }\np := x if { x := 1; print(\"2\"); input.id == 7 }", "answer": "1", "printed": "1\n2\n", "strict": "1", "strict_printed": "1\n2\n"}
+{"policy": "p := 1 if { print(\"a\"); input.id == 1 } else := 2 if { print(\"b\"); input.id == 7 } else := 3 if { print(\"c\") }", "answer": "2", "printed": "a\nb\n", "strict": "2", "strict_printed": "a\nb\n"}
+{"policy": "p := 1 if { input.id == 1 } else := 2 if { print(\"b\"); input.id == 7 }\np := 1 if { input.id == 2 }\np := 1 if { input.id == 3 }\np := 1 if { input.id == 4 }", "answer": "2", "printed": "b\n", "strict": "2", "strict_printed": "b\n"}
+{"policy": "p if { not no; input.id == 1 }\np if { every x in [1] { print(\"e\", x) }; input.id == 2 }\np if { input.id == 3; every x in [1] { print(\"f\", x) } }\np if { input.id == 4 }\np if { input.id == 5 }\nno if { print(\"no\"); false }", "answer": "undefined", "printed": "e 1\n", "strict": "undefined", "strict_printed": "e 1\n"}
+{"policy": "default p := 5\np := 6 if { print(\"d\"); input.nope }", "answer": "5", "printed": "d\n", "strict": "5", "strict_printed": "d\n"}
+{"policy": "p := f(1, 2)\nf(1, 1) := 1 if print(\"first\")\nf(1, 2) := 2 if print(\"second\")\nf(1, 3) := 3 if print(\"third\")\nf(2, x) := 4 if print(\"fourth\", x)\nf(3, x) := 5 if print(\"fifth\", x)", "answer": "2", "printed": "second\n", "strict": "2", "strict_printed": "second\n"}
+{"policy": "p := [1 | print(\"in\"); true]", "answer": "[1]", "printed": "in\n", "strict": "[1]", "strict_printed": "in\n"}
+{"policy": "p := {x: y | some x, y in [\"a\", \"b\"]; print(x, y)}", "answer": "{\"0\": \"a\", \"1\": \"b\"}", "printed": "0 a\n1 b\n", "strict": "{\"0\": \"a\", \"1\": \"b\"}", "strict_printed": "0 a\n1 b\n"}
+{"policy": "p := x if { x := input.id; print(\"z\", x) }", "answer": "7", "printed": "z 7\n", "strict": "7", "strict_printed": "z 7\n"}
+{"policy": "p := count(input.id) if { print(\"before\") }", "answer": "undefined", "printed": "before\n", "strict": "eval_type_error", "strict_printed": "before\n"}
+{"policy": "p contains x if { some x in [2, 1]; print(\"one\", x) }\np contains x if { some x in [3]; print(\"two\", x) }", "answer": "[1, 2, 3]", "printed": "one 2\none 1\ntwo 3\n", "strict": "[1, 2, 3]", "strict_printed": "one 2\none 1\ntwo 3\n"}
+{"policy": "p.a := 1 if print(\"a\")\np.b := 2 if print(\"b\")", "answer": "{\"a\": 1, \"b\": 2}", "printed": "a\nb\n", "strict": "{\"a\": 1, \"b\": 2}", "strict_printed": "a\nb\n"}
+{"policy": "print(x) := x\np := print(3)", "answer": "3", "printed": "", "strict": "3", "strict_printed": ""}
+{"policy": "print := 1\np := print", "answer": "1", "printed": "", "strict": "1", "strict_printed": ""}
+{"policy": "import future.keywords.not\np if { not print(\"a\") }", "answer": "undefined", "printed": "a\n", "strict": "undefined", "strict_printed": "a\n"}
+{"policy": "import future.keywords.not\np if { not { print(\"a\") } }", "answer": "undefined", "printed": "a\n", "strict": "undefined", "strict_printed": "a\n"}
+{"policy": "import future.keywords.not\np if { not { print(\"a\"); false } }", "answer": "true", "printed": "a\n", "strict": "true", "strict_printed": "a\n"}
+{"policy": "import future.keywords.not\np if { x := 1; not { print(\"a\", x); x == 2 } }", "answer": "true", "printed": "a 1\n", "strict": "true", "strict_printed": "a 1\n"}
+{"policy": "import future.keywords.or\np if { { print(\"a\"); false } or { print(\"b\"); true } }", "answer": "true", "printed": "a\nb\n", "strict": "true", "strict_printed": "a\nb\n"}
+{"policy": "import future.keywords.or\np if { { print(\"a\"); true } or { print(\"b\"); true } }", "answer": "true", "printed": "a\n", "strict": "true", "strict_printed": "a\n"}
+{"policy": "import future.keywords.and\np if { { print(\"a\"); true } and { print(\"b\"); true } }", "answer": "true", "printed": "a\nb\n", "strict": "true", "strict_printed": "a\nb\n"}
+{"policy": "import future.keywords.or\np if { print(\"a\") or false }", "answer": "rego_parse_error", "printed": "", "strict": "rego_parse_error", "strict_printed": ""}
+{"policy": "p := a + b + a\na := 1 if print(\"a\")\nb := 2 if print(\"b\")", "answer": "4", "printed": "a\nb\n", "strict": "4", "strict_printed": "a\nb\n"}
+{"policy": "p if { x := g; print(\"mid\", x); h }\ng := 1 if print(\"g\")\nh if { print(\"h\") }", "answer": "true", "printed": "g\nmid 1\nh\n", "strict": "true", "strict_printed": "g\nmid 1\nh\n"}
+{"policy": "p if { [g, h] == [1, 2]; print(\"after\") }\ng := 1 if print(\"g\")\nh := 2 if print(\"h\")", "answer": "true", "printed": "g\nh\nafter\n", "strict": "true", "strict_printed": "g\nh\nafter\n"}
+{"policy": "p if { some x in [1, 2, 3]; x == two; print(\"got\", x) }\ntwo := 2 if print(\"two\")", "answer": "true", "printed": "two\ngot 2\n", "strict": "true", "strict_printed": "two\ngot 2\n"}
+{"policy": "p if { some x in [1, 2, 3]; print(\"at\", x); x == two }\ntwo := 2 if print(\"two\")", "answer": "true", "printed": "at 1\ntwo\nat 2\n", "strict": "true", "strict_printed": "at 1\ntwo\nat 2\n"}
+{"policy": "p if input.l[_] == count([1 | print(\"c\")])", "answer": "undefined", "printed": "c\n", "strict": "undefined", "strict_printed": "c\n"}
+{"policy": "p if { input.id == 1; print(\"d\") }\np if { print(\"e\"); input.id == 2 }\np if { input.id == 3; print(\"f\") }\np if { print(\"g\"); input.id == 4 }\np if { input.id == 5; print(\"h\") }", "answer": "undefined", "printed": "e\ng\n", "strict": "undefined", "strict_printed": "e\ng\n"}
+{"policy": "p if { input.id == 1; print(\"d\") } else if { print(\"e\"); input.id == 2 }\np if { input.id == 3; print(\"f\") }\np if { input.id == 4 } else if { print(\"g\"); input.id == 4 }\np if { input.id == 5; print(\"h\") }", "answer": "undefined", "printed": "e\ng\n", "strict": "undefined", "strict_printed": "e\ng\n"}
+{"policy": "p if { v := 1; every w in {u | u := v; print(u, v)} { w != 99 } }", "answer": "true", "printed": "1 1\n", "strict": "true", "strict_printed": "1 1\n"}
+{"policy": "p if { v := 1; every w in {1 | [1 | v < 2]; print(v)} { w != 99 } }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "f(v) if { every w in {1 | print(v)} { w != 99 } }\np if f(1)", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { v := 1; every w in {1 | every z in [1] { print(z) }} { w != 99 } }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { v := 1; every w in {1 | t := 1; [1 | print(t)]} { w != 99 } }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { v := 1; every w in {1 | t := 1; every z in {1 | t > 0; print(t)} { z != 9 }} { w != 99 } }", "answer": "true", "printed": "1\n", "strict": "true", "strict_printed": "1\n"}
+{"policy": "p if { v := [1]; every w in v { print(v, w) } }", "answer": "true", "printed": "[1] 1\n", "strict": "true", "strict_printed": "[1] 1\n"}
+{"policy": "p if { x := count(input.a) + n; print(\"b\"); n = 1; x > 0 }", "answer": "undefined", "printed": "", "strict": "undefined", "strict_printed": ""}
+{"policy": "p if { f(count(input.a), n); print(\"b\"); n = 1 }\nf(_, _) := true", "answer": "undefined", "printed": "", "strict": "undefined", "strict_printed": ""}
+{"policy": "p if { x := count([1]) + n; print(\"b\"); n = 1; x > 0 }", "answer": "true", "printed": "b\n", "strict": "true", "strict_printed": "b\n"}
+{"policy": "p if { input.a == is_array([1 | print(\"c\")]); print(\"d\") }", "answer": "undefined", "printed": "c\n", "strict": "undefined", "strict_printed": "c\n"}
+{"policy": "p if input.a[count([1 | print(\"c\")])]", "answer": "undefined", "printed": "c\n", "strict": "undefined", "strict_printed": "c\n"}
+{"policy": "f(a, b) := [a, b] if print(\"f\")\np if [[1 | print(\"m\")], f(3, 2)]", "answer": "true", "printed": "f\nm\n", "strict": "true", "strict_printed": "f\nm\n"}

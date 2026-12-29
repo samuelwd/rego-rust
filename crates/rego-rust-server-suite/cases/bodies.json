@@ -1,0 +1,1658 @@
+[
+  {
+    "name": "malformed-json",
+    "about": "Bodies that aren't JSON.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document-with-input",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '}' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":1,}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '}' looking for beginning of object key string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "input"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character 'i' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{'input':1}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '\\'' looking for beginning of object key string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "[1"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "\"x"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\" 1}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '1' after object key"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "﻿{\"input\":1}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '\\ufeff' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "malformed-trailing",
+    "about": "What comes after the JSON value of a body is ignored.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":1} x"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":1}{\"input\":2}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":1} \n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "malformed-control-character",
+    "about": "A line break in a string.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":\"a\nb\"}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '\\n' in string"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "body-spaces",
+    "about": "A body of spaces counts as no body.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "  \n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "warning": {
+                "code": "api_usage_warning",
+                "message": "'input' key missing from the request"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-none",
+    "about": "JSON without a content type.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-json-charset",
+    "about": "JSON with the content type `application/json; charset=utf-8`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json; charset=utf-8"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-json-upper-case",
+    "about": "JSON with the content type `APPLICATION/JSON`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: APPLICATION/JSON"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-text",
+    "about": "JSON with the content type `text/plain`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-form",
+    "about": "JSON with the content type `application/x-www-form-urlencoded`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/x-www-form-urlencoded"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-bytes",
+    "about": "JSON with the content type `application/octet-stream`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/octet-stream"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-json-suffix",
+    "about": "JSON with the content type `application/problem+json`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/problem+json"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-nonsense",
+    "about": "JSON with the content type `nonsense`.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: nonsense"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-yaml",
+    "about": "YAML with the content type `application/yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-x-yaml",
+    "about": "YAML with the content type `application/x-yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/x-yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-text-yaml",
+    "about": "YAML with the content type `text/yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: text/yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-text-x-yaml",
+    "about": "YAML with the content type `text/x-yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: text/x-yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-vnd-yaml",
+    "about": "YAML with the content type `text/vnd.yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: text/vnd.yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-yaml-charset",
+    "about": "YAML with the content type `application/yaml; charset=utf-8`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml; charset=utf-8"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-yaml-upper-case",
+    "about": "YAML with the content type `APPLICATION/YAML`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: APPLICATION/YAML"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character 'i' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "type-yaml-suffix",
+    "about": "YAML with the content type `application/openapi+yaml`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/openapi+yaml"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "1": "number",
+                "list": [
+                  1,
+                  "two",
+                  3,
+                  "yes",
+                  null
+                ],
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-as-json",
+    "about": "YAML with the content type of JSON.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "input:\n  user: alice\n  list: [1, two, 3.0, yes, null]\n  1: number\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character 'i' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "json-as-yaml",
+    "about": "JSON with the content type of YAML.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#content-type",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "a": 1.5
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1.5
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-malformed",
+    "about": "A body that isn't YAML.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input: [1"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: yaml: line 1: did not find expected ',' or ']'"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "a: b: c"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: yaml: mapping values are not allowed in this context"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "\t- x"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: yaml: found character that cannot start any token"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-empty",
+    "about": "An empty body with the content type of YAML.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": ""
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "warning": {
+                "code": "api_usage_warning",
+                "message": "'input' key missing from the request"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-not-an-object",
+    "about": "YAML that is no object.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "[1, 2]"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: json: cannot unmarshal array into Go value of type types.alias"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "text"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: json: cannot unmarshal string into Go value of type types.alias"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-documents",
+    "about": "Two YAML documents in one body.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input: 1\n---\ninput: 2\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-anchors",
+    "about": "An anchor, an alias and a merge key.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input:\n  a: &x {k: 1}\n  b: *x\n  c:\n    <<: *x\n    l: 2\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": {
+                  "k": 1
+                },
+                "b": {
+                  "k": 1
+                },
+                "c": {
+                  "k": 1,
+                  "l": 2
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-duplicate",
+    "about": "Two equal names in YAML.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input: {a: 1, a: 2}\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 2
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "yaml-numbers",
+    "about": "Numbers in YAML.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input: [0x10, 0o10, 010, 1e2, 1_000, .5, 123456789012345678901234567890, .inf]\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: json: unsupported value: +Inf"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "input: [0x10, 0o10, 010, 1e2, 1_000, .5, 123456789012345678901234567890]\n"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[16,8,8,100,1000,0.5,1.2345678901234568e+29]}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "accept",
+    "about": "The `Accept` header has no effect.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number",
+          "headers": [
+            "Accept: application/yaml"
+          ]
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number",
+          "headers": [
+            "Accept: text/html"
+          ]
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "chunked",
+    "about": "A body in chunks.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          },
+          "chunked": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "user": "alice"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":{\"user\":\"alice\",\"list\":[1",
+              "unit": ",2",
+              "times": 5000,
+              "after": "]}}"
+            }
+          },
+          "chunked": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "chunked-malformed",
+    "about": "A body in chunks that isn't JSON.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          },
+          "chunked": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

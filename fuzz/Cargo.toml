@@ -1,0 +1,152 @@
+[package]
+name = "rego-rust-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+# cargo fuzz turns these on by itself, unless it is told not to.
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+[features]
+# What the targets of the server need: they build its files as their own.
+server = [
+  "rego-rust/network", "dep:audit-log", "dep:authzen-rust", "dep:flate2", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:rustls-native-certs", "dep:serde", "dep:serde_json", "dep:tar",
+  "dep:tokio", "dep:tokio-rustls", "dep:tower-service", "dep:tracing", "dep:tracing-subscriber", "dep:x509-cert",
+]
+
+[dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
+base64 = "0.23.1"
+libfuzzer-sys = "0.4.13"
+rego-rust = { path = "../crates/rego-rust" }
+# As in the root's Cargo.toml.
+audit-log = { path = "../vendor/audit-log", version = "0.1.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"], optional = true }
+authzen-rust = { path = "../vendor/authzen-rust/crates/authzen-rust", features = ["server"], optional = true }
+flate2 = { version = "1.1.11", optional = true }
+http-body-util = { version = "0.1.5", optional = true }
+hyper = { version = "1.13.1", features = ["client", "http1", "server"], optional = true }
+hyper-util = { version = "0.1.22", features = ["tokio"], optional = true }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
+rustls-native-certs = { version = "0.8.5", optional = true }
+serde = { version = "1.0.230", features = ["derive"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+tar = { version = "0.4.46", default-features = false, optional = true }
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
+tokio-rustls = { version = "0.26.6", default-features = false, optional = true }
+tower-service = { version = "0.3.3", optional = true }
+tracing = { version = "0.1.45", optional = true }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json"], optional = true }
+x509-cert = { version = "0.3.2", default-features = false, optional = true }
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "evaluate"
+path = "fuzz_targets/evaluate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "changes"
+path = "fuzz_targets/changes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "builtins"
+path = "fuzz_targets/builtins.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "numbers"
+path = "fuzz_targets/numbers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "x509_read"
+path = "fuzz_targets/x509_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "x509_chain"
+path = "fuzz_targets/x509_chain.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jose"
+path = "fuzz_targets/jose.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aws_sign"
+path = "fuzz_targets/aws_sign.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_path"
+path = "fuzz_targets/server_path.rs"
+required-features = ["server"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_body"
+path = "fuzz_targets/server_body.rs"
+required-features = ["server"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_bundle"
+path = "fuzz_targets/server_bundle.rs"
+required-features = ["server"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_signature"
+path = "fuzz_targets/server_signature.rs"
+required-features = ["server"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_settings"
+path = "fuzz_targets/server_settings.rs"
+required-features = ["server"]
+test = false
+doc = false
+bench = false
+
+[lints.rust]
+unsafe_code = "deny"

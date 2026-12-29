@@ -1,0 +1,48 @@
+{"call": "yaml.marshal({1: \"a\", \"1\": \"b\"})", "answer": "\"1\": b\n"}
+{"call": "yaml.marshal({\"1\": \"b\", 1: \"a\"})", "answer": "\"1\": b\n"}
+{"call": "yaml.marshal({1: \"a\", \"1\": \"b\", null: 1, \"null\": 2, true: 3, \"true\": 4})", "answer": "\"1\": b\n\"null\": 2\n\"true\": 4\n"}
+{"call": "yaml.marshal({[1, 2]: 1, \"[1,2]\": 2, {1, 2}: 3})", "answer": "'[1,2]': 3\n"}
+{"call": "yaml.marshal({{\"a\": 1}: 1, \"{\\\"a\\\":1}\": 2})", "answer": "'{\"a\":1}': 1\n"}
+{"call": "yaml.marshal({{1: 2}: {3: {4: 5}}})", "answer": "'{\"1\":2}':\n  \"3\":\n    \"4\": 5\n"}
+{"call": "yaml.marshal({1.0: 1, \"1.0\": 2, \"z\": 3, \"0\": 4})", "answer": "\"0\": 4\n\"1.0\": 2\nz: 3\n"}
+{"call": "yaml.marshal({\"b\": 1, \"a\": 2, 10: 3, 9: 4})", "answer": "\"9\": 4\n\"10\": 3\na: 2\nb: 1\n"}
+{"call": "yaml.marshal({{3, 1}, {2}})", "answer": "- - 1\n  - 3\n- - 2\n"}
+{"call": "yaml.marshal(set())", "answer": "[]\n"}
+{"call": "yaml.marshal({})", "answer": "{}\n"}
+{"call": "yaml.marshal([])", "answer": "[]\n"}
+{"call": "yaml.marshal([[], {}, set()])", "answer": "- []\n- {}\n- []\n"}
+{"call": "yaml.marshal(\"<>&\\u2028\\u0001\\b\\f\\u007f\")"}
+{"call": "yaml.marshal({\"a\": [1, {\"b\": null}]})", "answer": "a:\n  - 1\n  - b: null\n"}
+{"call": "yaml.marshal(1e2)", "answer": "100\n"}
+{"call": "yaml.marshal([1E2, 1.50, -0])", "answer": "- 100\n- 1.5\n- 0\n"}
+{"call": "yaml.marshal({\"a\": [1, \"0x+5\", \".inf\"]})", "answer": "a:\n  - 1\n  - 0x+5\n  - \".inf\"\n"}
+{"call": "yaml.marshal([\"<<\", \"=\", \"-0\", \"1_0\", \".2_1\", \".1_\", \"0b+1\", \"0o7\", \"+.inf\", \".NaN\", \"1e400\", \"1:30\", \"2020-01-01\", \"yes\", \"-\", \"0X5\"])", "answer": "- <<\n- =\n- \"-0\"\n- \"1_0\"\n- \".2_1\"\n- .1_\n- \"0b+1\"\n- \"0o7\"\n- \"+.inf\"\n- \".NaN\"\n- 1e400\n- \"1:30\"\n- \"2020-01-01\"\n- \"yes\"\n- '-'\n- \"0X5\"\n"}
+{"call": "yaml.marshal({\"<<\": 1, \"1e6\": 2, \".inf\": 3, \"0x+5\": 4, \"~\": 5})", "answer": "\".inf\": 3\n<<: 1\n\"~\": 5\n0x+5: 4\n\"1e6\": 2\n"}
+{"call": "yaml.marshal({\"a\\nb\": 4, \"a\\n\": {\"b\": [1, 2]}, \"\\n\": 2, \"\": 5})", "answer": "\"\": 5\n? |2+\n\n: 2\n? |\n  a\n: b:\n    - 1\n    - 2\n? |-\n  a\n  b\n: 4\n"}
+{"call": "yaml.marshal({concat(\"\", [x | some i in numbers.range(1, 128); x := \"k\"]): 1})", "answer": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n"}
+{"call": "yaml.marshal({concat(\"\", [x | some i in numbers.range(1, 129); x := \"k\"]): {\"b\": [1, {\"c\": 2}]}})", "answer": "? kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n: b:\n    - 1\n    - c: 2\n"}
+{"call": "yaml.marshal([{concat(\"\", [x | some i in numbers.range(1, 129); x := \"1\"]): [1, [2]]}])", "answer": "- ? \"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\"\n  : - 1\n    - - 2\n"}
+{"call": "yaml.marshal({concat(\"\", [x | some i in numbers.range(1, 1022); x := \"k\"]): 1})", "answer": "? kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n: 1\n"}
+{"call": "yaml.marshal({concat(\"\", [x | some i in numbers.range(1, 1023); x := \"k\"]): 1})"}
+{"call": "yaml.marshal([\"\\u0080\", \"a\"])"}
+{"call": "yaml.marshal({\"\\u007f\": 1})"}
+{"call": "yaml.marshal([1e21, 1E2, 18446744073709551615, 18446744073709551616, 123456789012345678901234567890, 1.10, -0.0, 0e5])", "answer": "- 1e+21\n- 100\n- 18446744073709551615\n- 1.8446744073709552e+19\n- 1.2345678901234568e+29\n- 1.1\n- -0\n- 0\n"}
+{"call": "yaml.unmarshal(\"-0\")", "answer": 0}
+{"call": "yaml.unmarshal(\"a: -0.0\")", "answer": {"a": -0}}
+{"call": "yaml.unmarshal(\".inf\")"}
+{"call": "yaml.unmarshal(\"{.inf: 1, 1e6: 2, 1: 3}\")", "answer": {".inf": 1, "1": 3, "1e+06": 2}}
+{"call": "yaml.unmarshal(\"a: 0x+5\")", "answer": {"a": "0x+5"}}
+{"call": "yaml.unmarshal(\"a: !!binary aGk=\")", "answer": {"a": "hi"}}
+{"call": "yaml.unmarshal(\"a: !!binary aGk\")"}
+{"call": "yaml.unmarshal(\"a: !!int 1.5\")"}
+{"call": "yaml.unmarshal(\"~: 1\")"}
+{"call": "yaml.is_valid(\"~: 1\")", "answer": false}
+{"call": "yaml.unmarshal(\"a: \\u007f\")"}
+{"call": "yaml.unmarshal(\"\\ufeffa: 1\")", "answer": {"a": 1}}
+{"call": "yaml.unmarshal(\"<<: {a: 1}\\nb: 2\")", "answer": {"a": 1, "b": 2}}
+{"call": "yaml.unmarshal(\"&x a: *x\")", "answer": {"a": "a"}}
+{"call": "yaml.unmarshal(\"a: 1_0\\nb: .2_1\\nc: .1_\\nd: 010\\ne: 08\\nf: 1e400\\ng: 0b+1\")", "answer": {"a": 10, "b": 0.21, "c": ".1_", "d": 8, "e": 8, "f": "1e400", "g": 1}}
+{"call": "json.unmarshal(\"1e30104\")"}
+{"call": "json.unmarshal(json.marshal(1e30000 * 1e30000)) == 1e30000 * 1e30000", "answer": true}
+{"call": "1e30000 * 1e20000 / 3 > 1e30000", "answer": true}
+{"call": "yaml.unmarshal(\"1e30104\")", "answer": "1e30104"}

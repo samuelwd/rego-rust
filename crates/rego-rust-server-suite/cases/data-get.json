@@ -1,0 +1,1522 @@
+[
+  {
+    "name": "get-number",
+    "about": "Reads a number.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-text",
+    "about": "Reads a string with characters that HTML escapes.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/text"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "a <b> & \"c\""
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-list",
+    "about": "Reads an array.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2,
+                [
+                  3,
+                  4
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-item",
+    "about": "Reads an item of an array.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-item-in-item",
+    "about": "Reads an item of an array in an array.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/2/0"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-object",
+    "about": "Reads an object.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/object"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "k": {
+                  "l": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-null",
+    "about": "Reads null, which is a value and not undefined.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/nothing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-false",
+    "about": "Reads false, which is a value and not undefined.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/no"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-empty-object",
+    "about": "Reads an empty object.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/empty_object"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-empty-list",
+    "about": "Reads an empty array.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/empty_list"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-empty-text",
+    "about": "Reads an empty string.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/empty_text"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": ""
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-rule",
+    "about": "Reads a rule whose value is false.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/no"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-rule-null",
+    "about": "Reads a rule whose value is null.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/nothing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-default",
+    "about": "Reads the default value of a rule, without an input.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-nested-package",
+    "about": "Reads a rule of a nested package.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sub/leaf/value"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-nested-package-whole",
+    "about": "Reads a package of packages, without its undefined rules.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sub"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "leaf": {
+                  "value": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-mixed-whole",
+    "about": "Reads data and rules of one path in one answer.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 1,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-mixed-inner",
+    "about": "Reads data and rules of one path, one level down.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed/inner"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 2,
+                "from_rule": 4
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-inside-rule",
+    "about": "Reads a member of a rule's value.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sets/numbers"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2,
+                3,
+                10
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-rule",
+    "about": "Reads a rule that has no value: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/maybe"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-name",
+    "about": "Reads a name that no rule has: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/unknown"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-package",
+    "about": "Reads a path that nothing has: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/unknown/deep/er"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-below-number",
+    "about": "Reads a path below a number: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number/x"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-item",
+    "about": "Reads an item past the end of an array: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/9"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-negative-item",
+    "about": "Reads a negative place in an array: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/-1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-undefined-item-name",
+    "about": "Reads a name in an array: status 200, and no `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/first"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-item-leading-zero",
+    "about": "A place in an array with a leading zero.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/list/01"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-below-rule",
+    "about": "A path below a rule's number: the type checker rejects it.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/sub/leaf/value/x"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: 1:1: rego_type_error: undefined ref: data.app.sub.leaf.value.x\n\tdata.app.sub.leaf.value.x\n\t^^^^^^^^^^^^^^^^^^^^^^^\n\thave: number"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-function",
+    "about": "A path to a function: the type checker rejects it.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/double"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: 1:1: rego_type_error: function data.app.double used as reference, not called\n\tdata.app.double\n\t^^^^^^^^^^^^^^^\n\thave: (number) => number"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-number-key",
+    "about": "A digit in a path finds a key that is a number, and a string of digits.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/keys/1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "number"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/odd/0"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "digit"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/keys/text"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-other-keys",
+    "about": "Keys that are true and null can't be named: the type checker rejects the text.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/keys/true"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: 1:1: rego_type_error: undefined ref: data.app.keys[\"true\"]\n\tdata.app.keys[\"true\"]\n\t              ^\n\t              have: \"true\"\n\t              want (one of): [null true 1 \"text\" [1, \"a\"] [\"a\", \"b\"]]"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/keys/null"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: 1:1: rego_type_error: undefined ref: data.app.keys[\"null\"]\n\tdata.app.keys[\"null\"]\n\t              ^\n\t              have: \"null\"\n\t              want (one of): [null true 1 \"text\" [1, \"a\"] [\"a\", \"b\"]]"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-package-without-input",
+    "about": "Reads a package without an input: rules that need one are left out.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "allow": false,
+                "grants": {
+                  "alice": "admin",
+                  "bob": "reader"
+                },
+                "keys": {
+                  "1": "number",
+                  "[\"a\",\"b\"]": "set",
+                  "[1,\"a\"]": "array",
+                  "null": "null",
+                  "text": "string",
+                  "true": "boolean"
+                },
+                "no": false,
+                "nothing": null,
+                "roles": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "sets": {
+                  "empty": [],
+                  "mixed": [
+                    null,
+                    true,
+                    1,
+                    "a",
+                    [
+                      2
+                    ],
+                    {
+                      "k": 1
+                    },
+                    [
+                      2
+                    ]
+                  ],
+                  "numbers": [
+                    1,
+                    2,
+                    3,
+                    10
+                  ]
+                },
+                "sub": {
+                  "leaf": {
+                    "value": 1
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-exact-bytes",
+    "about": "The bytes of an answer: no spaces, the characters <, > and & escaped, and a line break at the end.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":{\"empty_list\":[],\"empty_object\":{},\"empty_text\":\"\",\"list\":[1,2,[3,4]],\"no\":false,\"nothing\":null,\"number\":1,\"object\":{\"k\":{\"l\":true}},\"text\":\"a \\u003cb\\u003e \\u0026 \\\"c\\\"\"}}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/maybe"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input",
+    "about": "Gives the input as a parameter.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow?input=%7B%22user%22%3A%22alice%22%7D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow?input=%7B%22user%22%3A%22bob%22%7D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-whole",
+    "about": "The input parameter is the input itself, without an `input` member around it.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%7B%22input%22%3A%7B%22user%22%3A%22alice%22%7D%7D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "input": {
+                  "user": "alice"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-scalars",
+    "about": "An input that is no object.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%22x%22"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "x"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=null"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": null
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=false"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%5B1%2C2%5D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-empty",
+    "about": "An input parameter without a value is no JSON.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input="
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "parameter contains malformed input document: EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-plus",
+    "about": "A plus sign in the parameter is a space.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%22a+b%22"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": "a b"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-twice",
+    "about": "The last of two input parameters counts.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=1&input=2"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-malformed",
+    "about": "An input parameter that is no JSON.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%7B%22a%22%3A"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "parameter contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-trailing",
+    "about": "An input parameter with something after the JSON value is refused, unlike a body.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%7B%22a%22%3A1%7D%20x"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "parameter contains malformed input document: invalid character 'x' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=1%202"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "parameter contains malformed input document: error: invalid character '2' after top-level value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-input-yaml",
+    "about": "An input parameter in YAML.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=a%3A%201"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "parameter contains malformed input document: invalid character 'a' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-body",
+    "about": "A body of a GET request doesn't count.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-unknown-parameter",
+    "about": "A parameter that OPA doesn't know has no effect.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?unknown=1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "get-bad-query",
+    "about": "A query string with a broken percent-encoding.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/base/number?pretty=%zz"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=%zz"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?a;b&input=1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": 1
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

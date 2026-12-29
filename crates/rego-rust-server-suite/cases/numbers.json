@@ -1,0 +1,1635 @@
+[
+  {
+    "name": "number-data-one",
+    "about": "How the number `one` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/one"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-one-point",
+    "about": "How the number `one_point` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/one_point"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.0}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-hundred",
+    "about": "How the number `hundred` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/hundred"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-capital",
+    "about": "How the number `capital` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/capital"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1E2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-tenth",
+    "about": "How the number `tenth` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/tenth"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-small",
+    "about": "How the number `small` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/small"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e-7}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-minus-zero",
+    "about": "How the number `minus_zero` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/minus_zero"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":-0}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-big",
+    "about": "How the number `big` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/big"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":123456789012345678901234567890}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-past-double",
+    "about": "How the number `past_double` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/past_double"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":9007199254740993}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-digits",
+    "about": "How the number `digits` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/digits"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.1234567890123456789012345678901234567890}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-data-list",
+    "about": "How the number `list` of the data is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/numbers/list"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":[1,1.0,10e-1]}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-sum",
+    "about": "How the result of the rule `sum` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/sum"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.3}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-third",
+    "about": "How the result of the rule `third` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/third"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.33333333333333333334}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-whole",
+    "about": "How the result of the rule `whole` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/whole"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-big",
+    "about": "How the result of the rule `big` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/big"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1234567890123456789012345678900}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-power",
+    "about": "How the result of the rule `power` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/power"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":100000000000000000000}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-literal",
+    "about": "How the result of the rule `literal` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/literal"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-rule-point",
+    "about": "How the result of the rule `point` is written.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/arithmetic/point"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.0}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1",
+    "about": "The input 1 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1-point-0",
+    "about": "The input 1.0 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.0}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":2}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1e2",
+    "about": "The input 1e2 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e2}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e2}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e2}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":101}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1eplus-2",
+    "about": "The input 1E+2 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1E+2}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1E+2}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1E+2}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":101}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input--0",
+    "about": "The input -0 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":-0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":-0}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":-0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input--0-point-0",
+    "about": "The input -0.0 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":-0.0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":-0.0}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":-0.0}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-0-point-10",
+    "about": "The input 0.10 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":0.10}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.10}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":0.10}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1e-7",
+    "about": "The input 1e-7 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e-7}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e-7}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e-7}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.0000001}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-12345678901234567890123",
+    "about": "The input 12345678901234567890123 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":12345678901234567890123}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":12345678901234567890123}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":12345678901234567890123}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":12345678901234567890124}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-9007199254740993",
+    "about": "The input 9007199254740993 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":9007199254740993}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":9007199254740993}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":9007199254740993}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":9007199254740994}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1e400",
+    "about": "The input 1e400 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e400}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e400}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e400}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1e-400",
+    "about": "The input 1e-400 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e-400}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1e-400}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e-400}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-0-point-30000000000000004",
+    "about": "The input 0.30000000000000004 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":0.30000000000000004}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":0.30000000000000004}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":0.30000000000000004}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.30000000000000004}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-100000000000000000000000",
+    "about": "The input 100000000000000000000000 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":100000000000000000000000}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":100000000000000000000000}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":100000000000000000000000}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":100000000000000000000001}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-input-1-point-5e300",
+    "about": "The input 1.5e300 comes back, and one more than it.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.5e300}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1.5e300}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/next",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.5e300}}"
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":1500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-equal",
+    "about": "1, 1.0 and 10e-1 are equal in a policy.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/is_one",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/is_one",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.0}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/is_one",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":10e-1}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/is_one",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.0000000000000000001}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-invalid",
+    "about": "Numbers that JSON doesn't have.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document-with-input",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":01}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '1' after object key:value pair"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":+1}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '+' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":.5}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '.' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1.}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '}' in numeric literal"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":0x10}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character 'x' after object key:value pair"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":NaN}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character 'N' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":-}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "body contains malformed input document: invalid character '}' in numeric literal"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-query-parameter",
+    "about": "A number in the input parameter keeps its digits.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/given?input=9007199254740993.10"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "text": "{\"result\":9007199254740993.10}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "number-huge-exponent",
+    "about": "A number with an exponent of ten digits.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/arithmetic/same",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{\"input\":{\"x\":1e1000000000}}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "invalid number: number too big"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

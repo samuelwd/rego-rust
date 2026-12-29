@@ -1,0 +1,155 @@
+{"call": "regex.globs_match(\"[]\", \"[]\")", "answer": false}
+{"call": "regex.globs_match(\"[]\", \"[a\")"}
+{"call": "regex.globs_match(\"[]\", \"*a\")"}
+{"call": "regex.globs_match(\"[]\", \"[a-c][b-d]+\")", "answer": false}
+{"call": "regex.globs_match(\"[ab]\", \".*\")", "answer": true}
+{"call": "regex.globs_match(\"[ab]\", \"f[ao]*\")", "answer": false}
+{"call": "regex.globs_match(\"[ab]\", \"\")", "answer": false}
+{"call": "regex.globs_match(\"[ab]\", \"ab.\")", "answer": false}
+{"call": "regex.globs_match(\"[a-c]\", \"]\")"}
+{"call": "regex.globs_match(\"[a-c]\", \"a**\")"}
+{"call": "regex.globs_match(\"[a-c]\", \"{a}\")", "answer": false}
+{"call": "regex.globs_match(\"a*\", \"a*\")", "answer": true}
+{"call": "regex.globs_match(\"a*\", \".*foo.*\")", "answer": false}
+{"call": "regex.globs_match(\"a*\", \"[é-ü]\")", "answer": false}
+{"call": "regex.globs_match(\"a*\", \"c*b*a*\")", "answer": false}
+{"call": "regex.globs_match(\"a+\", \"\\\\*\")", "answer": false}
+{"call": "regex.globs_match(\"a+\", \"[-a]\")"}
+{"call": "regex.globs_match(\"a+\", \"a?\")", "answer": false}
+{"call": "regex.globs_match(\".*\", \"[ab]\")", "answer": true}
+{"call": "regex.globs_match(\".*\", \"ab*c+\")", "answer": true}
+{"call": "regex.globs_match(\".*\", \"+\")"}
+{"call": "regex.globs_match(\".*\", \".+.+\")", "answer": true}
+{"call": "regex.globs_match(\".\", \".\")", "answer": true}
+{"call": "regex.globs_match(\".\", \"[c-a]\")"}
+{"call": "regex.globs_match(\".\", \"[a\\\\]b]\")", "answer": true}
+{"call": "regex.globs_match(\".\", \"\\\\[a\\\\]\")", "answer": false}
+{"call": "regex.globs_match(\"[^a]\", \"a]\")"}
+{"call": "regex.globs_match(\"[^a]\", \"a+*\")"}
+{"call": "regex.globs_match(\"[^a]\", \"a{2}\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\*\", \"a+\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\*\", \"foo.+\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\*\", \"x[ab]y*z\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\*\", \"abc\")", "answer": false}
+{"call": "regex.globs_match(\"a[b-\", \"a[b-\")"}
+{"call": "regex.globs_match(\"a[b-\", \"[a-a]\")"}
+{"call": "regex.globs_match(\"a[b-\", \"^a$\")"}
+{"call": "regex.globs_match(\"]\", \"[a-c]\")"}
+{"call": "regex.globs_match(\"]\", \"[a-z]+[0-9]*\")"}
+{"call": "regex.globs_match(\"]\", \"é*\")"}
+{"call": "regex.globs_match(\"]\", \"a*b*c*\")"}
+{"call": "regex.globs_match(\"a]\", \"[^a]\")"}
+{"call": "regex.globs_match(\"a]\", \"[a-]\")"}
+{"call": "regex.globs_match(\"a]\", \"(a|b)\")"}
+{"call": "regex.globs_match(\"[a\", \"[]\")"}
+{"call": "regex.globs_match(\"[a\", \"[a\")"}
+{"call": "regex.globs_match(\"[a\", \"*a\")"}
+{"call": "regex.globs_match(\"[a\", \"[a-c][b-d]+\")"}
+{"call": "regex.globs_match(\"ab*c+\", \".*\")", "answer": true}
+{"call": "regex.globs_match(\"ab*c+\", \"f[ao]*\")", "answer": false}
+{"call": "regex.globs_match(\"ab*c+\", \"\")", "answer": false}
+{"call": "regex.globs_match(\"ab*c+\", \"ab.\")", "answer": true}
+{"call": "regex.globs_match(\"[a-z]+[0-9]*\", \"]\")"}
+{"call": "regex.globs_match(\"[a-z]+[0-9]*\", \"a**\")"}
+{"call": "regex.globs_match(\"[a-z]+[0-9]*\", \"{a}\")", "answer": false}
+{"call": "regex.globs_match(\".*foo.*\", \"a*\")", "answer": false}
+{"call": "regex.globs_match(\".*foo.*\", \".*foo.*\")", "answer": true}
+{"call": "regex.globs_match(\".*foo.*\", \"[é-ü]\")", "answer": false}
+{"call": "regex.globs_match(\".*foo.*\", \"c*b*a*\")", "answer": false}
+{"call": "regex.globs_match(\"foo.+\", \"\\\\*\")", "answer": false}
+{"call": "regex.globs_match(\"foo.+\", \"[-a]\")"}
+{"call": "regex.globs_match(\"foo.+\", \"a?\")", "answer": false}
+{"call": "regex.globs_match(\"f[ao]*\", \"[ab]\")", "answer": false}
+{"call": "regex.globs_match(\"f[ao]*\", \"ab*c+\")", "answer": false}
+{"call": "regex.globs_match(\"f[ao]*\", \"+\")"}
+{"call": "regex.globs_match(\"f[ao]*\", \".+.+\")", "answer": true}
+{"call": "regex.globs_match(\"[c-a]\", \".\")"}
+{"call": "regex.globs_match(\"[c-a]\", \"[c-a]\")"}
+{"call": "regex.globs_match(\"[c-a]\", \"[a\\\\]b]\")"}
+{"call": "regex.globs_match(\"[c-a]\", \"\\\\[a\\\\]\")"}
+{"call": "regex.globs_match(\"[a-]\", \"a]\")"}
+{"call": "regex.globs_match(\"[a-]\", \"a+*\")"}
+{"call": "regex.globs_match(\"[a-]\", \"a{2}\")"}
+{"call": "regex.globs_match(\"[-a]\", \"a+\")"}
+{"call": "regex.globs_match(\"[-a]\", \"foo.+\")"}
+{"call": "regex.globs_match(\"[-a]\", \"x[ab]y*z\")"}
+{"call": "regex.globs_match(\"[-a]\", \"abc\")"}
+{"call": "regex.globs_match(\"[a-a]\", \"a[b-\")"}
+{"call": "regex.globs_match(\"[a-a]\", \"[a-a]\")", "answer": true}
+{"call": "regex.globs_match(\"[a-a]\", \"^a$\")", "answer": false}
+{"call": "regex.globs_match(\"a**\", \"[a-c]\")"}
+{"call": "regex.globs_match(\"a**\", \"[a-z]+[0-9]*\")"}
+{"call": "regex.globs_match(\"a**\", \"é*\")"}
+{"call": "regex.globs_match(\"a**\", \"a*b*c*\")"}
+{"call": "regex.globs_match(\"a+*\", \"[^a]\")"}
+{"call": "regex.globs_match(\"a+*\", \"[a-]\")"}
+{"call": "regex.globs_match(\"a+*\", \"(a|b)\")"}
+{"call": "regex.globs_match(\"*a\", \"[]\")"}
+{"call": "regex.globs_match(\"*a\", \"[a\")"}
+{"call": "regex.globs_match(\"*a\", \"*a\")"}
+{"call": "regex.globs_match(\"*a\", \"[a-c][b-d]+\")"}
+{"call": "regex.globs_match(\"+\", \".*\")"}
+{"call": "regex.globs_match(\"+\", \"f[ao]*\")"}
+{"call": "regex.globs_match(\"+\", \"\")"}
+{"call": "regex.globs_match(\"+\", \"ab.\")"}
+{"call": "regex.globs_match(\"é*\", \"]\")"}
+{"call": "regex.globs_match(\"é*\", \"a**\")"}
+{"call": "regex.globs_match(\"é*\", \"{a}\")", "answer": false}
+{"call": "regex.globs_match(\"[é-ü]\", \"a*\")", "answer": false}
+{"call": "regex.globs_match(\"[é-ü]\", \".*foo.*\")", "answer": false}
+{"call": "regex.globs_match(\"[é-ü]\", \"[é-ü]\")", "answer": true}
+{"call": "regex.globs_match(\"[é-ü]\", \"c*b*a*\")", "answer": false}
+{"call": "regex.globs_match(\"x[ab]y*z\", \"\\\\*\")", "answer": false}
+{"call": "regex.globs_match(\"x[ab]y*z\", \"[-a]\")"}
+{"call": "regex.globs_match(\"x[ab]y*z\", \"a?\")", "answer": false}
+{"call": "regex.globs_match(\"\", \"[ab]\")", "answer": false}
+{"call": "regex.globs_match(\"\", \"ab*c+\")", "answer": false}
+{"call": "regex.globs_match(\"\", \"+\")"}
+{"call": "regex.globs_match(\"\", \".+.+\")", "answer": false}
+{"call": "regex.globs_match(\"[a\\\\]b]\", \".\")", "answer": true}
+{"call": "regex.globs_match(\"[a\\\\]b]\", \"[c-a]\")"}
+{"call": "regex.globs_match(\"[a\\\\]b]\", \"[a\\\\]b]\")", "answer": true}
+{"call": "regex.globs_match(\"[a\\\\]b]\", \"\\\\[a\\\\]\")", "answer": false}
+{"call": "regex.globs_match(\"(a|b)\", \"a]\")"}
+{"call": "regex.globs_match(\"(a|b)\", \"a+*\")"}
+{"call": "regex.globs_match(\"(a|b)\", \"a{2}\")", "answer": false}
+{"call": "regex.globs_match(\"a?\", \"a+\")", "answer": false}
+{"call": "regex.globs_match(\"a?\", \"foo.+\")", "answer": false}
+{"call": "regex.globs_match(\"a?\", \"x[ab]y*z\")", "answer": false}
+{"call": "regex.globs_match(\"a?\", \"abc\")", "answer": false}
+{"call": "regex.globs_match(\"^a$\", \"a[b-\")"}
+{"call": "regex.globs_match(\"^a$\", \"[a-a]\")", "answer": false}
+{"call": "regex.globs_match(\"^a$\", \"^a$\")", "answer": true}
+{"call": "regex.globs_match(\"{a}\", \"[a-c]\")", "answer": false}
+{"call": "regex.globs_match(\"{a}\", \"[a-z]+[0-9]*\")", "answer": false}
+{"call": "regex.globs_match(\"{a}\", \"é*\")", "answer": false}
+{"call": "regex.globs_match(\"{a}\", \"a*b*c*\")", "answer": false}
+{"call": "regex.globs_match(\"a{2}\", \"[^a]\")", "answer": false}
+{"call": "regex.globs_match(\"a{2}\", \"[a-]\")"}
+{"call": "regex.globs_match(\"a{2}\", \"(a|b)\")", "answer": false}
+{"call": "regex.globs_match(\"[a-c][b-d]+\", \"[]\")", "answer": false}
+{"call": "regex.globs_match(\"[a-c][b-d]+\", \"[a\")"}
+{"call": "regex.globs_match(\"[a-c][b-d]+\", \"*a\")"}
+{"call": "regex.globs_match(\"[a-c][b-d]+\", \"[a-c][b-d]+\")", "answer": true}
+{"call": "regex.globs_match(\".+.+\", \".*\")", "answer": true}
+{"call": "regex.globs_match(\".+.+\", \"f[ao]*\")", "answer": true}
+{"call": "regex.globs_match(\".+.+\", \"\")", "answer": false}
+{"call": "regex.globs_match(\".+.+\", \"ab.\")", "answer": true}
+{"call": "regex.globs_match(\"a*b*c*\", \"]\")"}
+{"call": "regex.globs_match(\"a*b*c*\", \"a**\")"}
+{"call": "regex.globs_match(\"a*b*c*\", \"{a}\")", "answer": false}
+{"call": "regex.globs_match(\"c*b*a*\", \"a*\")", "answer": false}
+{"call": "regex.globs_match(\"c*b*a*\", \".*foo.*\")", "answer": false}
+{"call": "regex.globs_match(\"c*b*a*\", \"[é-ü]\")", "answer": false}
+{"call": "regex.globs_match(\"c*b*a*\", \"c*b*a*\")", "answer": true}
+{"call": "regex.globs_match(\"abc\", \"\\\\*\")", "answer": false}
+{"call": "regex.globs_match(\"abc\", \"[-a]\")"}
+{"call": "regex.globs_match(\"abc\", \"a?\")", "answer": false}
+{"call": "regex.globs_match(\"ab.\", \"[ab]\")", "answer": false}
+{"call": "regex.globs_match(\"ab.\", \"ab*c+\")", "answer": true}
+{"call": "regex.globs_match(\"ab.\", \"+\")"}
+{"call": "regex.globs_match(\"ab.\", \".+.+\")", "answer": true}
+{"call": "regex.globs_match(\"\\\\[a\\\\]\", \".\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\[a\\\\]\", \"[c-a]\")"}
+{"call": "regex.globs_match(\"\\\\[a\\\\]\", \"[a\\\\]b]\")", "answer": false}
+{"call": "regex.globs_match(\"\\\\[a\\\\]\", \"\\\\[a\\\\]\")", "answer": true}

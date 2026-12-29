@@ -1,0 +1,190 @@
+# Rendered from deploy/helm/rego-rust-server by deploy/render.sh. Set your image before you apply it.
+---
+# Source: rego-rust-server/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rego-rust-server
+  labels:
+    app.kubernetes.io/name: rego-rust-server
+    app.kubernetes.io/instance: rego-rust-server
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: rego-rust-server
+      app.kubernetes.io/instance: rego-rust-server
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: decisions
+  # The server needs none for these values.
+  egress: []
+
+---
+# Source: rego-rust-server/templates/poddisruptionbudget.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rego-rust-server
+  labels:
+    app.kubernetes.io/name: rego-rust-server
+    app.kubernetes.io/instance: rego-rust-server
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rego-rust-server
+      app.kubernetes.io/instance: rego-rust-server
+
+---
+# Source: rego-rust-server/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: rego-rust-server
+  labels:
+    app.kubernetes.io/name: rego-rust-server
+    app.kubernetes.io/instance: rego-rust-server
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: rego-rust-server
+    app.kubernetes.io/instance: rego-rust-server
+  ports:
+    - name: decisions
+      port: 8181
+      targetPort: decisions
+      appProtocol: https
+
+---
+# Source: rego-rust-server/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rego-rust-server
+  labels:
+    app.kubernetes.io/name: rego-rust-server
+    app.kubernetes.io/instance: rego-rust-server
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rego-rust-server
+      app.kubernetes.io/instance: rego-rust-server
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rego-rust-server
+        app.kubernetes.io/instance: rego-rust-server
+        app.kubernetes.io/version: "0.1.0"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Can read the mounted Secrets.
+        fsGroup: 65532
+        # Otherwise a volume that is mounted again gets files that the group can write, and the
+        # server refuses its spools and saved bundles.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Longer than the server needs to stop.
+      terminationGracePeriodSeconds: 20
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: rego-rust-server
+              app.kubernetes.io/instance: rego-rust-server
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: server
+          image: "registry.example.com/rego-rust-server:0.1.0"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REGO_SERVER_TLS_CERT
+              value: /tls/tls.crt
+            - name: REGO_SERVER_TLS_KEY
+              value: /tls/tls.key
+            - name: REGO_SERVER_TOKENS
+              value: /tokens/tokens
+            - name: REGO_SERVER_SHUTDOWN_DELAY
+              value: "5"
+            - name: REGO_SERVER_SHUTDOWN_TIMEOUT
+              value: "5"
+            - name: REGO_SERVER_WATCH_INTERVAL
+              value: "10"
+          ports:
+            - name: decisions
+              containerPort: 8181
+          # These ask the listener for monitoring, also if it's only on the loopback address of the pod.
+          # While a bundle service, or a receiver of the audit log with on_full "stop", is down,
+          # the pod isn't ready. A restart wouldn't help, so the others ask only if it's live.
+          startupProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, live]
+            periodSeconds: 2
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, ready]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, live]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              cpu: "4"
+              memory: 4Gi
+            requests:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            # Whole folders: a file that is mounted with subPath never changes.
+            - name: policies
+              mountPath: /policies
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: tokens
+              mountPath: /tokens
+              readOnly: true
+      volumes:
+        - name: policies
+          configMap:
+            name: rego-policies
+        - name: tls
+          secret:
+            secretName: rego-tls
+            defaultMode: 0440
+        - name: tokens
+          secret:
+            secretName: rego-tokens
+            defaultMode: 0440

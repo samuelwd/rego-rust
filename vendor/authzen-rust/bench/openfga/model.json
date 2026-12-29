@@ -1,0 +1,11 @@
+{"schema_version": "1.1",
+ "type_definitions": [
+  {"type": "user"},
+  {"type": "record",
+   "relations": {"read": {"this": {}}, "write": {"this": {}}, "delete": {"this": {}}},
+   "metadata": {"relations": {
+     "read": {"directly_related_user_types": [{"type": "user"}]},
+     "write": {"directly_related_user_types": [{"type": "user"}]},
+     "delete": {"directly_related_user_types": [{"type": "user", "condition": "soft"}]}}}}],
+ "conditions": {"soft": {"name": "soft", "expression": "action_soft == true",
+   "parameters": {"action_soft": {"type_name": "TYPE_NAME_BOOL"}}}}}

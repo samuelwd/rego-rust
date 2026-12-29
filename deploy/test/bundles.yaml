@@ -1,0 +1,58 @@
+# The bundle service of kubernetes.sh: files over HTTPS, for whoever has the token.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bundles
+spec:
+  selector: { app: bundles }
+  ports: [{ port: 8443 }]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bundles
+  labels: { app: bundles }
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: bundles
+      image: python:3.14-slim-trixie
+      imagePullPolicy: Never
+      command:
+        - python
+        - -c
+        - |
+          import http.server, ssl
+
+          class Bundles(http.server.SimpleHTTPRequestHandler):
+              def __init__(self, *arguments):
+                  super().__init__(*arguments, directory="/www")
+
+              def do_GET(self):
+                  if self.headers["Authorization"] != "Bearer " + open("/token/token").read().strip():
+                      return self.send_error(401)
+                  super().do_GET()
+
+          server = http.server.ThreadingHTTPServer(("0.0.0.0", 8443), Bundles)
+          tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+          tls.load_cert_chain("/keys/tls.crt", "/keys/tls.key")
+          server.socket = tls.wrap_socket(server.socket, server_side=True)
+          server.serve_forever()
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: www, mountPath: /www }
+        - { name: keys, mountPath: /keys }
+        - { name: token, mountPath: /token }
+  volumes:
+    - { name: www, configMap: { name: bundles } }
+    - { name: keys, secret: { secretName: bundles, defaultMode: 0440 } }
+    - { name: token, secret: { secretName: bundles-token, defaultMode: 0440 } }

@@ -1,0 +1,221 @@
+# OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
+#
+# Edges of built-in functions, each found by crates/rego-rust-bench/differential.sh
+# where this engine's answer was not OPA's, and in none of OPA's own cases.
+# Source: https://www.openpolicyagent.org/docs/policy-reference/builtins
+# Why: each was wrong here while every one of OPA's own cases passed.
+---
+cases:
+  - note: "RR-duration-days-and-weeks"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [time.parse_duration_ns("1d"), time.parse_duration_ns("1w2d3h")]
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": [86400000000000, 788400000000000]}]
+  - note: "RR-floor-ceil-negative-fraction"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [floor(-0.5), ceil(-0.5), floor(-1.5)]
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": [0, 1, -2]}]
+  - note: "RR-semver-leading-v"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [semver.is_valid("v1.2.3"), semver.compare("v1.2.3", "1.2.4")]
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": [true, -1]}]
+  - note: "RR-semver-part-past-64-bits"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := semver.is_valid("99999999999999999999.0.0")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": false}]
+  - note: "RR-cidr-merge-lone-address"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := net.cidr_merge(["10.0.0.1", "192.168.0.1"])
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": ["10.0.0.1/8", "192.168.0.1/24"]}]
+  - note: "RR-cidr-matches-empty-right-side"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := net.cidr_contains_matches(["not a network"], [])
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": []}]
+  - note: "RR-cidr-matches-address-as-network"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := net.cidr_contains_matches("10.0.0.1", "10.0.0.1")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-json-filter-path-into-array"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := json.filter({"a": [1, 2]}, ["a/b", []])
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": {"a": []}}]
+  - note: "RR-division-past-64-bits"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := json.marshal(123456789012345678901234567890 / 7)
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": "17636684144620811271000000000"}]
+  - note: "RR-parse-bytes-fraction-cut"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := units.parse_bytes("1.0000001G")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": 1000000099}]
+  - note: "RR-to-number-past-float64"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := to_number("1e400")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-base64url-line-end-wrong-length"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := base64url.decode("YW\nJj")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-yaml-marshal-quotes-blocks-key-order"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := yaml.marshal({"a10": "yes", "a2": "x\ny", "b": ["1", "a: b", 1.0]})
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": "a2: |-\n  x\n  y\na10: \"yes\"\nb:\n  - \"1\"\n  - 'a: b'\n  - 1\n"}]
+  - note: "RR-yaml-unmarshal-number-forms"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := yaml.unmarshal("[1.50, 1e3, 0x1F]")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": [1.5, 1000, 31]}]
+  # OPA reads the text of an index with a sign, and with a point that zeros follow.
+  - note: "RR-json-patch-index-texts"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := {t: x | some t in input.texts; x := json.patch({"r": ["a", "b"]}, [{"op": "replace", "path": ["r", t], "value": "X"}]).r}
+    input: {"texts": ["+.", "+.0", "+0", "+0.", "+00", "+0000000000000000001", "+000000000000000001", "+01", "+1", "+1.", "-.", "-.0", "-0", "-0.", "-00", ".", ".0", ".00", "0", "1", "1.", "1.0", "1.00000000000000000", "01", "0.0", "00", "0.", "1.5", "1e0", "+-1", "1.0.0", "-1", "", "-", "+", " 1", "1_0", "10000000000000000001", "1.000000000000000000"]}
+    want_result: [{"x": {"+.": ["X", "b"], "+.0": ["X", "b"], "+0": ["X", "b"], "+0.": ["X", "b"], "+00": ["X", "b"], "+0000000000000000001": ["a", "X"], "+000000000000000001": ["a", "X"], "+01": ["a", "X"], "+1": ["a", "X"], "+1.": ["a", "X"], "-.": ["X", "b"], "-.0": ["X", "b"], "-0": ["X", "b"], "-0.": ["X", "b"], "-00": ["X", "b"], ".": ["X", "b"], ".0": ["X", "b"], ".00": ["X", "b"], "0": ["X", "b"], "1": ["a", "X"], "1.": ["a", "X"], "1.0": ["a", "X"], "1.00000000000000000": ["a", "X"]}}]
+  # Go's floats may be hexadecimal, and always with a power of two.
+  - note: "RR-to-number-hexadecimal"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        texts := ["0x1p20", "0X1P20", "+0x1p4", "-0x1p4", "0x1.8p1", "0x_1p2_0", "0x1p-1074", "0x100000", "0x1e5", "0x1p1024", "0xp1"]
+
+        p[t] := [x > 1000, x < 0, x == 3] if {some t in texts; x := to_number(t)}
+    want_result: [{"x": {"+0x1p4": [false, false, false], "-0x1p4": [false, true, false], "0X1P20": [true, false, false], "0x1.8p1": [false, false, true], "0x1p-1074": [false, false, false], "0x1p20": [true, false, false], "0x_1p2_0": [true, false, false]}}]
+  # A time is rounded to 64 bits before it must be whole.
+  - note: "RR-time-rounds-to-64-bits"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        times := [1600000000000000000.00000000000001, 0.99999999999999999999, 1600000000000000000.999, 0.5, 1600000000000000000.5, 9223372036854775807.5]
+
+        p[i] := [time.weekday(t), time.date(t), time.add_date(t, 0, 0, 1)] if some i, t in times
+    want_result: [{"x": {"0": ["Sunday", [2020, 9, 13], 1600086400000000000], "1": ["Thursday", [1970, 1, 1], 86400000000001], "2": ["Sunday", [2020, 9, 13], 1600086400000000001]}}]
+  # An index is read from the number's own text.
+  - note: "RR-json-patch-index-numbers"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        keys := [1, 1.0, 1.00, 1e0, 10e-1, 0e0, 0e5, 1.0000000000000000000000000, -1, 1.5]
+
+        p[i] := json.patch({"r": ["a", "b"]}, [{"op": "replace", "path": ["r", k], "value": "X"}]).r if some i, k in keys
+    want_result: [{"x": {"0": ["a", "X"], "1": ["a", "X"], "2": ["a", "X"]}}]
+  # In Go's `Expand`, a name is as long as it can be: `$a_b` is no `$a`.
+  - note: "RR-regex-replace-name-after-a-dollar"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := [regex.replace("ann", "(?P<a>n)", "$a_b"), regex.replace("ann", "(?P<a>n)", "${a}_b"), regex.replace("ann", "(?P<a_b>n)", "$a_b!")]
+    want_result: [{"x": ["a", "an_bn_b", "an!n!"]}]
+  - note: "RR-urlquery-decode-object-key-that-comes-back"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p := urlquery.decode_object("a=1&b=2&a=3&a=1")
+    want_result: [{"x": {"a": ["1", "3", "1"], "b": ["2"]}}]
+  # The session token is a header, and signed with the others.
+  - note: "RR-aws-session-token"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        req := {"url": "https://example.com/a", "method": "get"}
+
+        config := {"aws_access_key": "made-up", "aws_secret_access_key": "made-up", "aws_service": "s3", "aws_region": "us-east-1", "aws_session_token": "a-session"}
+
+        p := providers.aws.sign_req(req, config, 1600000000000000000).headers
+    want_result: [{"x": {"Authorization": "AWS4-HMAC-SHA256 Credential=made-up/20200913/us-east-1/s3/aws4_request,SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token,Signature=5f58656f2b39cbb456f2dffe8c4a2ae0904a0c63ea220f305e2134c40c0421fa", "host": "example.com", "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "x-amz-date": "20200913T122640Z", "x-amz-security-token": "a-session"}}]

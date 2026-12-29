@@ -1,0 +1,125 @@
+# OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
+#
+# What a negated expression does when a part of it has no value. OPA takes the
+# part out of the `not`, so the whole statement fails: a rule that denies by
+# `not allowed(input.user)` does not hold when there is no user.
+# Source: https://www.openpolicyagent.org/docs/policy-reference/keywords/not
+#         and rewriteDynamics in OPA's v1/ast/compile.go
+# Why: this engine got most of these wrong while it passed every one of OPA's
+#      own cases on negation, and what it said was yes.
+---
+cases:
+  - note: "RR-not-undefined-builtin-argument"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not startswith(input.gone, "a")
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-function-argument"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not f(input.gone)
+
+        f(x) := x
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-data-key"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not data.users[input.gone].ok
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-item-in-equality"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not [input.gone] == [1]
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-left-of-in"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not input.gone in data.names
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-right-of-in"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not "ann" in input.gone
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-side-of-not-equal"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not input.gone != 1
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: []
+  - note: "RR-not-undefined-side-of-equal-holds"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not input.gone == 1
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": true}]
+  - note: "RR-not-undefined-reference-holds"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not data.users.gone
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": true}]
+  - note: "RR-not-argument-replaced-by-with"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not f(input.user) with input.user as false
+
+        f(x) := x
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": true}]
+  - note: "RR-not-comprehension-with-undefined-body"
+    query: data.test.p = x
+    modules:
+      - |
+        package test
+
+        p if not [x | x := input.gone] == [1]
+    data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
+    input: {"user": "ann"}
+    want_result: [{"x": true}]

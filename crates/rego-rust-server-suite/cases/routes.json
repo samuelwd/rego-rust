@@ -1,0 +1,572 @@
+[
+  {
+    "name": "route-unknown",
+    "about": "Paths that the API doesn't have.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/unknown"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v2/data"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v0/policies"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-unknown-post",
+    "about": "Paths that the API doesn't have, with POST.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/unknown",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "404 page not found\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-methods",
+    "about": "Methods that a path doesn't have.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#method-not-allowed",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/query"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/policies",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-compile-get",
+    "about": "GET of the Compile API.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/compile"
+        },
+        "answers": [
+          {
+            "status": 307,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/v1/compile/"
+            },
+            "text": "<a href=\"/v1/compile/\">Temporary Redirect</a>.\n\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-head",
+    "about": "HEAD of data and of an unknown path.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "HEAD",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "target": "/unknown"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-options",
+    "about": "OPTIONS.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "OPTIONS",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "OPTIONS",
+          "target": "/"
+        },
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, POST",
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "Method Not Allowed\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-options-all",
+    "about": "OPTIONS of the whole server.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "OPTIONS",
+          "target": "*"
+        },
+        "answers": [
+          {
+            "status": 200
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-odd-methods",
+    "about": "Methods that no path has.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "TRACE",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "LINK",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "get",
+          "target": "/v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-config",
+    "about": "The configuration of the server.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#config-api",
+    "kind": "documents",
+    "varying": {
+      "/result": [
+        "labels"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/config"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": {
+                "$has": {
+                  "labels": {
+                    "$kind": "object"
+                  }
+                },
+                "$kind": "object"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-status",
+    "about": "The status of the server without a status plugin.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#status-api",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/status"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": "status plugin not enabled"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-metrics",
+    "about": "Measurements for Prometheus.",
+    "source": "https://www.openpolicyagent.org/docs/monitoring",
+    "kind": "documents",
+    "varying": {
+      "": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/metrics"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "text/plain; version=0.0.4; charset=utf-8; escaping=underscores"
+            },
+            "any_body": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-double-slash",
+    "about": "Two slashes before the path.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "A server without redirects refuses such a path. It never answers for another one.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "//v1/data/base/number"
+        },
+        "answers": [
+          {
+            "status": 307,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/v1/data/base/number"
+            },
+            "text": "<a href=\"/v1/data/base/number\">Temporary Redirect</a>.\n\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1//data/base/number"
+        },
+        "answers": [
+          {
+            "status": 307,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/v1/data/base/number"
+            },
+            "text": "<a href=\"/v1/data/base/number\">Temporary Redirect</a>.\n\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/./data/base/number"
+        },
+        "answers": [
+          {
+            "status": 307,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/v1/data/base/number"
+            },
+            "text": "<a href=\"/v1/data/base/number\">Temporary Redirect</a>.\n\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "route-trailing-slash",
+    "about": "A slash after a path of the API.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "A server without redirects refuses such a path. It never answers for another one.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/policies/"
+        },
+        "answers": [
+          {
+            "status": 301,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/v1/policies"
+            },
+            "text": "<a href=\"/v1/policies\">Moved Permanently</a>.\n\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "x := 1"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 301,
+            "headers": {
+              "location": "/v1/query"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

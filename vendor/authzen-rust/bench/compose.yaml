@@ -1,0 +1,76 @@
+# Each PDP on one CPU with 2 GB, over HTTP without TLS, in a network without a
+# way out. Each uses the image and the defaults of its project, except where a
+# file here says otherwise.
+name: authzen-rust-bench
+
+x-pdp: &pdp
+  cpuset: ${SERVER_CPU:?}
+  mem_limit: 2g
+  memswap_limit: 2g
+  networks: [bench]
+
+services:
+  authzen-rust:
+    <<: *pdp
+    image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+    command: [/certification-pdp, --listen, "0.0.0.0:8080"]
+    volumes: ["${BIN:?}/certification-pdp:/certification-pdp:ro"]
+  # The same bytes for every request, on the HTTP server of certification-pdp.
+  floor:
+    <<: *pdp
+    image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+    command: [/floor, "0.0.0.0:8080"]
+    volumes: ["${BIN:?}/floor:/floor:ro"]
+  cerbos:
+    <<: *pdp
+    image: cerbos/cerbos:0.58.0@sha256:ef8fcc8b7a1b67fab17023113947b8f549a6225abca6cd693725242ad09322b4
+    command: [server, --config=/conf/conf.yaml, --log-level=warn]
+    volumes: ["./cerbos/conf.yaml:/conf/conf.yaml:ro", "./cerbos/policies:/policies:ro"]
+  openfga:
+    <<: *pdp
+    image: openfga/openfga:v1.23.1@sha256:f13741663ffebe9ad606fe9f6ed8b38120f55555cf91cdc6e7f322f642517f54
+    command: [run, --experimentals, authzen, --authzen-base-url, "https://pdp.example.com", --playground-enabled=false, --log-level=warn]
+  topaz:
+    <<: *pdp
+    image: ghcr.io/aserto-dev/topaz:0.33.32@sha256:eb1b796bc9eb14358f128bdc73cc6ec4bc667e10bd19def6b1f0c01470b10e29
+    environment: {TOPAZ_CERTS_DIR: /certs, TOPAZ_DB_DIR: /db, TOPAZ_DECISIONS_DIR: /decisions}
+    volumes: ["./topaz:/config:ro"]
+  opa:
+    <<: *pdp
+    image: ghcr.io/dyokto/opa-authzen-plugin:0.14.0@sha256:b09eea9937a8301b6aa09082c47b90950d28a268a0c04a9c8f4a1720088f9d49
+    command: [run, --server, --disable-telemetry, --addr, "0.0.0.0:8181", --log-level, error, --config-file, /opa/config.yaml, /opa/policy.rego]
+    volumes: ["./opa:/opa:ro"]
+  keycloak:
+    <<: *pdp
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    command: [start, --http-enabled=true, --db=dev-mem, --features=authzen, --import-realm, "--hostname=https://pdp.example.com", --proxy-headers=xforwarded]
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+  authzforce:
+    <<: *pdp
+    image: authzforce/authzen-pdp:0.2.0@sha256:5fe642086537550a36d7c551d93fd221114ec7b74d981ecee02c2fd6e0eee02a
+    volumes: ["./authzforce:/conf:ro"]
+  # The images of these two aren't published: each has a Dockerfile in its
+  # repository. They have the same policies as AuthzForce and OPA.
+  xacml-rust-server:
+    <<: *pdp
+    image: ${XACML_RUST_SERVER:-xacml-rust-server}
+    pull_policy: never
+    healthcheck: {disable: true}
+    command: [--authzen, --insecure-listen]
+    volumes: ["./authzforce/policies:/policies:ro"]
+  rego-rust-server:
+    <<: *pdp
+    image: ${REGO_RUST_SERVER:-rego-rust-server}
+    pull_policy: never
+    healthcheck: {disable: true}
+    command: [--insecure-listen, --authzen-rule, authzen/allow]
+    volumes: ["./opa/policy.rego:/policies/policy.rego:ro"]
+  tool:
+    image: python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+    networks: [bench]
+    profiles: [run]
+    volumes: ["./setup.py:/setup.py:ro", "./check.py:/check.py:ro", "./openfga:/openfga:ro", "${WORK:?}:/work"]
+
+networks:
+  bench:
+    internal: true

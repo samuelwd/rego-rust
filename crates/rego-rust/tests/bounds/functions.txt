@@ -1,0 +1,187 @@
+abs number
+and set set
+array.concat array array
+array.flatten array
+array.reverse array
+array.slice array number number
+base64.decode base64
+base64.encode string
+base64.is_valid base64
+base64url.decode base64
+base64url.encode string
+base64url.encode_no_pad string
+bits.and number number
+bits.lsh number number
+bits.negate number
+bits.or number number
+bits.rsh number number
+bits.xor number number
+ceil number
+concat string strings
+contains string string
+count any
+crypto.hmac.equal string string
+crypto.hmac.md5 string string
+crypto.hmac.sha1 string string
+crypto.hmac.sha256 string string
+crypto.hmac.sha512 string string
+crypto.md5 string
+crypto.parse_private_keys pem
+crypto.sha1 string
+crypto.sha256 string
+crypto.x509.parse_and_verify_certificates pem
+crypto.x509.parse_and_verify_certificates_with_options pem object
+crypto.x509.parse_certificate_request pem
+crypto.x509.parse_certificates pem
+crypto.x509.parse_keypair pem pem
+crypto.x509.parse_rsa_private_key pem
+div number number
+endswith string string
+equal any any
+floor number
+format_int number number
+glob.match glob strings string
+glob.quote_meta string
+graph.reachable graph list
+graph.reachable_paths graph list
+graphql.is_valid query sdl
+graphql.parse query sdl
+graphql.parse_and_verify query sdl
+graphql.parse_query query
+graphql.parse_schema sdl
+graphql.schema_is_valid sdl
+gt any any
+gte any any
+hex.decode base64
+hex.encode string
+indexof string string
+indexof_n string string
+internal.member_2 any any
+internal.member_3 any any any
+internal.template_string array
+intersection sets
+io.jwt.decode token
+io.jwt.decode_verify token object
+io.jwt.encode_sign object object key
+io.jwt.encode_sign_raw json json json
+io.jwt.verify_eddsa token pem
+io.jwt.verify_es256 token pem
+io.jwt.verify_es384 token pem
+io.jwt.verify_es512 token pem
+io.jwt.verify_hs256 token string
+io.jwt.verify_hs384 token string
+io.jwt.verify_hs512 token string
+io.jwt.verify_ps256 token pem
+io.jwt.verify_ps384 token pem
+io.jwt.verify_ps512 token pem
+io.jwt.verify_rs256 token pem
+io.jwt.verify_rs384 token pem
+io.jwt.verify_rs512 token pem
+is_array any
+is_boolean any
+is_null any
+is_number any
+is_object any
+is_set any
+is_string any
+json.filter object paths
+json.is_valid json
+json.marshal any
+json.marshal_with_options any layout
+json.match_schema document schema
+json.patch any patches
+json.remove object paths
+json.unmarshal json
+json.verify_schema schema
+lower string
+lt any any
+lte any any
+max list
+min list
+minus number number
+mul number number
+neq any any
+net.cidr_contains cidr cidr
+net.cidr_contains_matches cidrs cidrs
+net.cidr_expand cidr
+net.cidr_intersects cidr cidr
+net.cidr_is_valid cidr
+net.cidr_merge cidrs
+numbers.range number number
+numbers.range_step number number number
+object.filter object list
+object.get object any any
+object.keys object
+object.remove object list
+object.subset any any
+object.union object object
+object.union_n array
+or set set
+plus number number
+product list
+providers.aws.sign_req request aws number
+rand.intn string number
+regex.find_all_string_submatch_n pattern string number
+regex.find_n pattern string number
+regex.globs_match glob glob
+regex.is_valid pattern
+regex.match pattern string
+regex.replace string pattern string
+regex.split pattern string
+regex.template_match pattern string string string
+rego.metadata.chain
+rego.metadata.rule
+rego.parse_module string module
+rem number number
+replace string string string
+round number
+semver.compare version version
+semver.is_valid version
+sort list
+split string string
+sprintf format array
+startswith string string
+strings.any_prefix_match strings strings
+strings.any_suffix_match strings strings
+strings.count string string
+strings.render_template template object
+strings.replace_n object string
+strings.reverse string
+strings.split_n string string number
+substring string number number
+sum list
+time.add_date time number number number
+time.clock time
+time.date time
+time.diff time time
+time.format time
+time.now_ns
+time.parse_duration_ns version
+time.parse_ns version version
+time.parse_rfc3339_ns version
+time.weekday time
+to_number json
+trace string
+trim string string
+trim_left string string
+trim_prefix string string
+trim_right string string
+trim_space string
+trim_suffix string string
+type_name any
+union sets
+units.parse version
+units.parse_bytes version
+upper string
+uri.is_valid url
+uri.parse url
+urlquery.decode url
+urlquery.decode_object url
+urlquery.encode string
+urlquery.encode_object object
+uuid.parse string
+uuid.rfc4122 string
+walk any
+yaml.is_valid yaml
+yaml.marshal any
+yaml.unmarshal yaml

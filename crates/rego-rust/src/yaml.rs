@@ -1,0 +1,380 @@
+//! YAML in and out, for `yaml.*` and for data files. `saphyr-parser` reads the
+//! text, and what a plain scalar means is decided here.
+
+mod held;
+mod scalar;
+mod write;
+
+use crate::error::{EvalCode, Fault, ParseError};
+use crate::json::Refused;
+use crate::runes;
+use crate::stack::with_room;
+use crate::value::{Repr, Value};
+use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
+use std::collections::HashMap;
+
+pub(crate) use held::held;
+use scalar::Scalar;
+pub use write::{can_write, write};
+
+/// How deep a document may nest: a value is built by calls that go as deep.
+const MAX_DEPTH: usize = 200;
+/// How large a document's value may be, its aliases written out, where nobody
+/// gives a limit.
+pub(crate) const MAX_SIZE: u64 = 1 << 30;
+/// About how many bytes a value takes beside its text, and one of a map.
+const EACH: u64 = 48;
+/// What a list or a map takes in addition.
+const LIST: u64 = 64;
+
+struct Reader<'t> {
+    events: Parser<'t, saphyr_parser::StrInput<'t>>,
+    /// What each name stands for, with how many values OPA reads for it.
+    anchors: HashMap<usize, (Value, u64)>,
+    /// How many values OPA has read so far, and how many of them for an alias.
+    made: u64,
+    again: u64,
+    /// How many bytes the values may still take, each alias counted as what it
+    /// stands for.
+    left: u64,
+    lines: Vec<&'t str>,
+    /// The line of the block that was looked at last.
+    line: Line<'t>,
+    /// How many `[` and `{` are open.
+    flow: usize,
+}
+
+/// A line, and what its start is: found once, however much stands on it.
+#[derive(Default)]
+struct Line<'t> {
+    number: usize,
+    text: &'t str,
+    /// How many spaces and tabs it starts with, and where the first tab is.
+    blanks: usize,
+    tab: Option<usize>,
+    /// A column, and the byte it is at.
+    place: (usize, usize),
+}
+
+impl<'t> Line<'t> {
+    fn new(number: usize, text: &'t str) -> Line<'t> {
+        // A byte order mark takes no column.
+        let text = text.trim_start_matches('\u{feff}');
+        let blanks = text.bytes().take_while(|b| matches!(b, b' ' | b'\t'));
+        Line {
+            number,
+            text,
+            blanks: blanks.count(),
+            tab: text.find('\t'),
+            place: (0, 0),
+        }
+    }
+
+    /// Whether a tab stands before the column, and nothing but blanks.
+    fn starts_with_tab(&self, column: usize) -> bool {
+        column <= self.blanks && self.tab.is_some_and(|tab| tab < column)
+    }
+
+    /// The character at a column: the search goes on from the last one.
+    fn at(&mut self, column: usize) -> Option<char> {
+        if column < self.place.0 {
+            self.place = (0, 0);
+        }
+        let (from, byte) = self.place;
+        let (offset, found) = self.text[byte..].char_indices().nth(column - from)?;
+        self.place = (column, byte + offset);
+        Some(found)
+    }
+}
+
+/// The lines as `saphyr-parser` counts them: `\r` alone ends one too.
+fn lines(text: &str) -> Vec<&str> {
+    let ends = |line: &'_ str| line.strip_suffix('\r').map_or(line.len(), str::len);
+    text.split('\n')
+        .flat_map(|line| line[..ends(line)].split('\r'))
+        .collect()
+}
+
+/// Parses a YAML text and returns its first document.
+///
+/// Returns `null` if the text is empty. Later documents are parsed but not
+/// returned.
+///
+/// # Errors
+///
+/// Returns a [`ParseError`] if any document isn't valid YAML, has an array or
+/// object as a key, is nested deeper than 200 levels, or would take more than
+/// 1 GiB of memory.
+pub fn parse(text: &str) -> Result<Value, ParseError> {
+    let (value, _) = read(text, MAX_SIZE)?;
+    Ok(value)
+}
+
+/// The same for a value that takes at most so many bytes, and tells about how
+/// many it takes.
+pub(crate) fn read(text: &str, most: u64) -> Result<(Value, u64), Refused> {
+    let start = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if !start.chars().all(scalar::is_allowed) {
+        return Err("yaml: control characters are not allowed".into());
+    }
+    let mut reader = Reader {
+        events: Parser::new_from_str(text),
+        anchors: HashMap::new(),
+        made: 1,
+        again: 0,
+        left: most,
+        lines: lines(text),
+        line: Line::default(),
+        flow: 0,
+    };
+    let mut first = None;
+    loop {
+        match reader.next()? {
+            Event::StreamEnd => {
+                return Ok((first.unwrap_or(Value(Repr::Null)), most - reader.left));
+            }
+            Event::StreamStart | Event::DocumentStart(_) | Event::DocumentEnd | Event::Nothing => {}
+            event => {
+                let value = reader.value(event, 0)?;
+                first.get_or_insert(value);
+                // OPA reads no further, so nothing that follows is too much.
+                (reader.made, reader.again) = (1 << 60, 0);
+            }
+        }
+    }
+}
+
+type Read<T> = Result<T, Refused>;
+
+impl From<String> for Refused {
+    fn from(why: String) -> Refused {
+        Refused::Invalid(why)
+    }
+}
+
+impl From<&str> for Refused {
+    fn from(why: &str) -> Refused {
+        Refused::Invalid(why.into())
+    }
+}
+
+fn too_deep() -> Refused {
+    let why = "a YAML text nests too deep";
+    Refused::Limit(Fault::new(EvalCode::Depth, why))
+}
+
+impl<'t> Reader<'t> {
+    fn next(&mut self) -> Read<Event<'t>> {
+        match self.events.next() {
+            Some(Ok((event, span))) => {
+                self.check_tab(&event, span.start.line(), span.start.col())?;
+                Ok(event)
+            }
+            // The parser's own limit, on brackets.
+            Some(Err(error)) if error.info() == "recursion limit exceeded" => Err(too_deep()),
+            Some(Err(error)) => Err(format!("yaml: {error}").into()),
+            None => Ok(Event::StreamEnd),
+        }
+    }
+
+    /// Refuses a tab before the first thing on a line of a block, as OPA's
+    /// reader does and `saphyr-parser` does not.
+    fn check_tab(&mut self, event: &Event, line: usize, column: usize) -> Result<(), String> {
+        let container = matches!(event, Event::SequenceStart(..) | Event::MappingStart(..));
+        if self.flow > 0 {
+            match event {
+                Event::SequenceEnd | Event::MappingEnd => self.flow -= 1,
+                _ => self.flow += usize::from(container),
+            }
+            return Ok(());
+        }
+        if !container && !matches!(event, Event::Scalar(..) | Event::Alias(_)) {
+            return Ok(());
+        }
+        if self.line.number != line {
+            let text = line.checked_sub(1).and_then(|l| self.lines.get(l));
+            self.line = Line::new(line, text.copied().unwrap_or(""));
+        }
+        if self.line.starts_with_tab(column) {
+            return Err("yaml: found a tab that cannot start any token".into());
+        }
+        if container && matches!(self.line.at(column), Some('[' | '{')) {
+            self.flow = 1;
+        }
+        Ok(())
+    }
+
+    /// Counts the values of an alias, which `goyaml.v2` refuses when they are too
+    /// large a part of all: 99% of 400,000 values, and 10% of 4,000,000.
+    /// <https://github.com/kubernetes-sigs/yaml/blob/v1.6.0/goyaml.v2/decode.go>
+    #[allow(clippy::cast_precision_loss)]
+    fn alias(&mut self, values: u64) -> Read<()> {
+        const LOW: f64 = 400_000.0;
+        const HIGH: f64 = 4_000_000.0;
+        self.made += values;
+        self.again += values;
+        let made = self.made as f64;
+        let most = 0.99 - 0.89 * ((made.clamp(LOW, HIGH) - LOW) / (HIGH - LOW));
+        if self.again > 100 && self.made > 1000 && self.again as f64 / made > most {
+            return Err("yaml: document contains excessive aliasing".into());
+        }
+        Ok(())
+    }
+
+    fn spend(&mut self, bytes: u64) -> Read<()> {
+        let left = self.left.checked_sub(bytes).ok_or_else(|| {
+            let why = "the values in a YAML text are too large";
+            Refused::Limit(Fault::new(EvalCode::Size, why))
+        });
+        self.left = left?;
+        Ok(())
+    }
+
+    fn value(&mut self, event: Event<'t>, depth: usize) -> Read<Value> {
+        if depth > MAX_DEPTH {
+            return Err(too_deep());
+        }
+        self.spend(EACH)?;
+        let before = self.made;
+        self.made += 1;
+        let (value, anchor) = match event {
+            Event::Scalar(text, style, anchor, tag) => {
+                self.spend(text.len() as u64)?;
+                (scalar(&text, style, tag.as_deref())?.value()?, anchor)
+            }
+            Event::Alias(id) => {
+                let known = self.anchors.get(&id).ok_or("yaml: unknown anchor")?;
+                let (value, values) = known.clone();
+                self.spend(value.size())?;
+                self.alias(values)?;
+                (value, 0)
+            }
+            Event::SequenceStart(anchor, _) => {
+                self.spend(LIST)?;
+                let mut items = Vec::new();
+                loop {
+                    match self.next()? {
+                        Event::SequenceEnd => break,
+                        event => items.push(self.value(event, depth + 1)?),
+                    }
+                }
+                // There may be many of one item, and a list begins with room for four.
+                items.shrink_to_fit();
+                (Value::array(items), anchor)
+            }
+            Event::MappingStart(anchor, _) => {
+                self.spend(LIST)?;
+                (self.mapping(depth)?, anchor)
+            }
+            _ => return Err("yaml: the document ends too early".into()),
+        };
+        if anchor != 0 {
+            let values = self.made - before;
+            self.anchors.insert(anchor, (value.clone(), values));
+        }
+        Ok(value)
+    }
+
+    fn mapping(&mut self, depth: usize) -> Read<Value> {
+        let mut entries: Vec<(Value, Value)> = Vec::new();
+        let mut merged: Vec<(Value, Value)> = Vec::new();
+        loop {
+            let key = match self.next()? {
+                Event::MappingEnd => break,
+                Event::Scalar(text, style, anchor, tag)
+                    if is_merge(&text, style, tag.as_deref()) =>
+                {
+                    if anchor != 0 {
+                        self.anchors.insert(anchor, ((&*text).into(), 1));
+                    }
+                    let event = self.next()?;
+                    // OPA reads the maps in a list, and not the list.
+                    self.made -= u64::from(matches!(event, Event::SequenceStart(..)));
+                    let value = self.value(event, depth + 1)?;
+                    let all = match &value {
+                        Value(Repr::Array(_)) => value.items().unwrap_or_default().to_vec(),
+                        _ => vec![value],
+                    };
+                    for one in all.iter().rev() {
+                        let entries = one.pairs().ok_or("yaml: map merge requires map")?;
+                        self.spend(2 * EACH * entries.len() as u64)?;
+                        merged.extend_from_slice(entries);
+                    }
+                    continue;
+                }
+                Event::Scalar(text, style, anchor, tag) => {
+                    self.spend(EACH + text.len() as u64)?;
+                    self.made += 1;
+                    let key = || scalar(&text, style, tag.as_deref());
+                    if anchor != 0
+                        && let Ok(value) = key()?.value()
+                    {
+                        self.anchors.insert(anchor, (value, 1));
+                    }
+                    Value::from(key()?.key()?)
+                }
+                event => match self.value(event, depth + 1)? {
+                    Value(Repr::Array(_)) | Value(Repr::Object(_)) | Value(Repr::Set(_)) => {
+                        return Err("yaml: a key must not be a list or a map".into());
+                    }
+                    Value(Repr::Null) => return Err("yaml: a key must not be null".into()),
+                    key @ Value(Repr::String(..)) => key,
+                    other => crate::json::to_json(&other).into(),
+                },
+            };
+            let event = self.next()?;
+            let value = self.value(event, depth + 1)?;
+            entries.push((key, value));
+        }
+        // What the map says itself goes over what it merges in.
+        merged.append(&mut entries);
+        merged.shrink_to_fit();
+        Ok(Value::object(merged))
+    }
+}
+
+const CORE: &str = "tag:yaml.org,2002:";
+
+/// A tag in full, `tag:yaml.org,2002:int` for `!!int`. `!` alone is none.
+fn whole(tag: Option<&Tag>) -> Option<String> {
+    let tag = tag.map(|tag| format!("{}{}", tag.handle, tag.suffix));
+    tag.filter(|tag| tag != "!")
+}
+
+/// Whether a key stands for what its value, a map or some, holds.
+fn is_merge(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> bool {
+    text == "<<"
+        && match whole(tag) {
+            None => style == ScalarStyle::Plain,
+            Some(tag) => tag.strip_prefix(CORE) == Some("merge"),
+        }
+}
+
+fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Read<Scalar> {
+    match whole(tag) {
+        Some(tag) => scalar::read(text, tag.strip_prefix(CORE).or(Some(""))),
+        None if style == ScalarStyle::Plain => scalar::read(text, None),
+        None => Ok(Scalar::Text(text.into())),
+    }
+}
+
+/// The value with every string that is not UTF-8 as the text that JSON has for
+/// it. A set that holds one becomes an array in the set's order, as in JSON.
+/// `None` when two keys of an object would be one.
+pub(crate) fn as_text(value: &Value) -> Option<Value> {
+    if !value.holds_raw() {
+        return Some(value.clone());
+    }
+    if let Some(bytes) = value.as_bytes() {
+        return Some((&*runes::shown(bytes)).into());
+    }
+    let below = |value: &Value| with_room(|| as_text(value));
+    if let Some(items) = value.items() {
+        let items = items.iter().map(below).collect::<Option<_>>()?;
+        return Some(Value::array(items));
+    }
+    let entries = value.pairs().unwrap_or_default().iter();
+    let entries = entries.map(|(key, item)| Some((below(key)?, below(item)?)));
+    let out = Value::object(entries.collect::<Option<_>>()?);
+    (out.count() == value.count()).then_some(out)
+}

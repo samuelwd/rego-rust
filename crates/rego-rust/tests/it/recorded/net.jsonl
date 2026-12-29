@@ -1,0 +1,235 @@
+{"call": "net.cidr_is_valid(\"1:0:1:db8:fe80:fe80:0:ffff/106\")", "answer": true}
+{"call": "net.cidr_is_valid(\"ffff::db8/120\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::ffff:127.1.223.192\")", "answer": false}
+{"call": "net.cidr_is_valid(\"1.224.255.10\")", "answer": false}
+{"call": "net.cidr_is_valid(\"223.10.223.192/31\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::00ab:fe80/126\")", "answer": true}
+{"call": "net.cidr_is_valid(\"1.224.224/5\")", "answer": false}
+{"call": "net.cidr_is_valid(\"192.128.224.128\")", "answer": false}
+{"call": "net.cidr_is_valid(\".0.0.255/8\")", "answer": false}
+{"call": "net.cidr_is_valid(\"1:00ab::\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:223.10.223.128.192\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::192.10.224/119\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:224.1.255.192/63\")", "answer": true}
+{"call": "net.cidr_is_valid(\"00ab:1:db8:1:2001:2001:db8:fe80%eth0/50\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:.1.1.1\")", "answer": false}
+{"call": "net.cidr_is_valid(\"127.255.1.01/024\")", "answer": false}
+{"call": "net.cidr_is_valid(\"128.224.01.10/6\")", "answer": false}
+{"call": "net.cidr_is_valid(\"00ab::ffff:0:db8:0:2001:1:db8:fe80/102\")", "answer": false}
+{"call": "net.cidr_is_valid(\"2001:0:fe80:2001:0::fe80/75\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::db8:1:00ab:fe80:255.128.192.255/-1\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:0.255.224.255/14\")", "answer": true}
+{"call": "net.cidr_is_valid(\"255.1.128.256/33\")", "answer": false}
+{"call": "net.cidr_is_valid(\"128.223.1.224\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:255.255.224.192/122\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::ffff:224.127.224.128\")", "answer": false}
+{"call": "net.cidr_is_valid(\"223.10.0.0\")", "answer": false}
+{"call": "net.cidr_is_valid(\"255.128.127/24\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:224.127.01.0/125\")", "answer": false}
+{"call": "net.cidr_is_valid(\"223.223.224.192\")", "answer": false}
+{"call": "net.cidr_is_valid(\"2001:00ab:ffff:2001:2001:fe80:ffff:2001/ 8\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:255.0.223.223\")", "answer": false}
+{"call": "net.cidr_is_valid(\"128.223.224.0/25\")", "answer": true}
+{"call": "net.cidr_is_valid(\"255.127.1.0/31\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::128.224.1.127\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:224.192.224.192\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:1.10.01.1\")", "answer": false}
+{"call": "net.cidr_is_valid(\"224.0.223.223/95\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::192.127.224.224/116\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::ffff:10.128.1.1/0000000032\")", "answer": true}
+{"call": "net.cidr_is_valid(\"128.1.224.1/-1\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::10.0.255.255/51\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::1/126\")", "answer": true}
+{"call": "net.cidr_is_valid(\"10.255.10.223.224\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:0.1.10.192/16\")", "answer": true}
+{"call": "net.cidr_is_valid(\"ffff::db8:128.127.255.127\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:1.255.223.192/128\")", "answer": true}
+{"call": "net.cidr_is_valid(\"::ffff:0.255.128.\")", "answer": false}
+{"call": "net.cidr_is_valid(\"192.223.192.224\")", "answer": false}
+{"call": "net.cidr_is_valid(\"::ffff:1.224.1/115\")", "answer": false}
+{"call": "net.cidr_is_valid(\"0.223.224.1/26\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0:0/121\", \"::ffff:0:0\")", "answer": true}
+{"call": "net.cidr_contains(\"0::ffff:0/74\", \"0::ffff:0\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:ffff:ffff/0000000032\", \"::ffff:128.127.127.255/0000000032\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:192.223.192.1/31\", \"::ffff:192.223.192.1/67\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0.1.224.127/125\", \"::ffff:0.1.224.127\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:127.128.0.224/0000000032\", \"::ffff:127.128.0.224/47\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:223.0.1.127/124\", \"::ffff:223.0.1.127\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:1.224.1.192/121\", \"::ffff:1.224.1.192\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:223.223.223.128/0\", \"2001:0:2001:0:1::1/127\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:224.0.224.0/33\", \"::ffff:224.0.224.0/69\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0:0/123\", \"::ffff:0:0\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:127.255.128.127/114\", \"::ffff:127.255.128.127\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0:0/0\", \"::ffff:0:0/3\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:ffff:ffff/65\", \"::\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:255.128.128.223/96\", \"::ffff:255.128.128.223\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:1.128.224.10/96\", \"::ffff:1.128.224.10/96\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:db8:2001:db8:0:db8/6\", \"::ffff:192.1.255.0/33\")", "answer": true}
+{"call": "net.cidr_contains(\"0:0:00ab:db8::ffff:0:fe80/2\", \"0:0:00ab:db8::ffff:0:fe80\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:ffff:ffff/121\", \"::ffff:ffff:ffff\")", "answer": true}
+{"call": "net.cidr_contains(\"0.0.224.255/0\", \"::ffff:192.1.255.127/119\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:1:db8:2001:224.255.255.224/7\", \"::ffff:1:db8:2001:224.255.255.224\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0:0/45\", \"::ffff:0:0/94\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0:0/17\", \"::ffff:0:0/52\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:255.1.127.255/46\", \"::224.255.128.223\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:224.192.0.192/96\", \"::ffff:224.192.0.192\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:255.192.1.1/106\", \"255.255.224.127/27\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:255.0.192.255/0000000032\", \"::ffff:255.0.192.255/50\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:127.1.255.128/118\", \"::ffff:127.1.255.128/119\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:0.255.127.10/96\", \"::ffff:0.255.127.10\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:10.255.128.255/31\", \"::ffff:223.223.128.10/68\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:127.127.127.192/116\", \"::ffff:127.127.127.192/108\")", "answer": true}
+{"call": "net.cidr_intersects(\"0.224.223.192/25\", \"::ffff:10.192.0.223/20\")", "answer": false}
+{"call": "net.cidr_intersects(\"fe80::0/93\", \"::ffff:ffff:ffff/43\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:255.127.10.128/2\", \"::ffff:255.127.10.128/92\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:0.1.192.10/66\", \"::ffff:0.1.192.10/120\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:ffff:ffff/43\", \"::ffff:ffff:ffff/77\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:10.223.0.1/128\", \"::ffff:10.223.0.1/113\")", "answer": true}
+{"call": "net.cidr_intersects(\"223.10.10.1/17\", \"::ffff:223.127.10.1/83\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:127.127.1.255/32\", \"223.0.1.1/31\")", "answer": false}
+{"call": "net.cidr_intersects(\"223.1.224.128/27\", \"::ffff:192.224.223.224/024\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:223.10.128.255/114\", \"::ffff:223.10.128.255/50\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:127.255.255.192/87\", \"::ffff:127.255.255.192/1\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:1:0:ffff:2001:0/81\", \"::1.255.1.0/14\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:1.10.10.0/126\", \"::ffff:1.10.10.0/125\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:0.1.10.0/127\", \"::ffff:0.1.10.0/32\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:128.255.224.223/123\", \"::ffff:128.255.224.223/54\")", "answer": false}
+{"call": "net.cidr_intersects(\"00ab:00ab:2001:00ab:0:00ab:ffff:1/0\", \"::ffff:128.1.128.224/96\")", "answer": false}
+{"call": "net.cidr_intersects(\"0:00ab:2001:00ab:fe80:0:ffff:00ab/80\", \"::ffff:10.224.192.10/49\")", "answer": false}
+{"call": "net.cidr_intersects(\"::ffff:0:0/76\", \"::ffff:0:0/34\")", "answer": true}
+{"call": "net.cidr_intersects(\"::ffff:10.127.192.223/00\", \"128.192.1.128/27\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:128.192.0.1/128\", \"ffff:2001:2001:0:db8:db8:fe80:FFFF/37\")", "answer": false}
+{"call": "net.cidr_contains(\"::fffe:0:0/114\", \"1.224.1.1/24\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:ffff:ffff/25\", \"::ffff:ffff:ffff/115\")", "answer": false}
+{"call": "net.cidr_contains(\"::1/33\", \"::1/9\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:223.1.1.0/3\", \"::ffff:223.1.1.0/87\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:224.192.224.0/100\", \"1.192.0.255\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:1.224.192.0/120\", \"::1\")", "answer": false}
+{"call": "net.cidr_contains(\"::1/63\", \"::1\")", "answer": true}
+{"call": "net.cidr_contains(\"10.255.1.192/15\", \"::ffff:223.10.0.1/102\")", "answer": false}
+{"call": "net.cidr_contains(\"::00ab:1:1/116\", \"::00ab:1:1/39\")", "answer": false}
+{"call": "net.cidr_contains(\"224.128.127.0/20\", \"::ffff:223.223.192.224/120\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:192.192.0.223/32\", \"::ffff:192.192.0.223\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:224.224.10.128/121\", \"::1:2001:2001\")", "answer": false}
+{"call": "net.cidr_contains(\"::db8:0:0/50\", \"::db8:0:0/120\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:127.127.224.0/120\", \"::ffff:127.127.224.0\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:10.192.255.255/116\", \"::ffff:10.192.255.255\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:10.10.255.192/34\", \"::ffff:10.10.255.192/46\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:ffff:ffff/75\", \"128.255.128.128\")", "answer": false}
+{"call": "net.cidr_contains(\"::fe80:2001:2001:0:db8/101\", \"00ab:fe80:2001:ffff:fe80:0::db8\")", "answer": false}
+{"call": "net.cidr_contains(\"::db8:2001:db8:0:ffff:ffff/33\", \"::db8:2001:db8:0:ffff:ffff\")", "answer": true}
+{"call": "net.cidr_contains(\"::fffe:0:0/17\", \"::fffe:0:0/91\")", "answer": true}
+{"call": "net.cidr_contains(\"::ffff:255.0.223.128/117\", \"::00ab:fe80:fe80:ffff:ffff:ffff/123\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:10.0.127.128/100\", \"::ffff:10.0.127.128\")", "answer": true}
+{"call": "net.cidr_contains(\"fe80:00ab:db8:00ab:0:0:00ab:00ab/0000000032\", \"::1:fe80:db8:1:fe80:fe80:1\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:255.128.223.192/19\", \"1.224.1.127\")", "answer": false}
+{"call": "net.cidr_contains(\"255.128.0.127/7\", \"::ffff:192.10.255.127/33\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:10.0.127.0/88\", \"::ffff:10.0.127.0\")", "answer": false}
+{"call": "net.cidr_contains(\"::fe80:00ab:db8:fe80:224.10.127.0/120\", \"1.10.224.1\")", "answer": false}
+{"call": "net.cidr_contains(\"::1/128\", \"::192.0.224.255\")", "answer": false}
+{"call": "net.cidr_contains(\"::ffff:224.223.128.255/126\", \"::ffff:224.223.128.255\")", "answer": true}
+{"call": "net.cidr_merge([\"255.223.192.224/22\", \"192.128.10.0/17\"])", "answer": ["192.128.0.0/17","255.223.192.0/22"]}
+{"call": "net.cidr_merge({\"224.255.128.223/27\", \"224.255.128.223\", \"127.255.10.10/17\"})", "answer": ["127.255.0.0/17","224.255.128.0/24"]}
+{"call": "net.cidr_merge({\"223.128.223.223/25\", \"224.128.127.0/7\"})", "answer": ["223.128.223.128/25","224.0.0.0/7"]}
+{"call": "net.cidr_merge({\"128.192.1.128/0\"})", "answer": ["0.0.0.0/0"]}
+{"call": "net.cidr_merge({\"223.255.0.223/4\"})", "answer": ["208.0.0.0/4"]}
+{"call": "net.cidr_merge([\"224.1.1.10/22\", \"224.1.1.10\"])", "answer": ["224.1.0.0/22"]}
+{"call": "net.cidr_merge([\"223.128.224.10/6\"])", "answer": ["220.0.0.0/6"]}
+{"call": "net.cidr_merge({\"10.192.10.255/23\", \"224.127.0.224/30\"})", "answer": ["10.192.10.0/23","224.127.0.224/30"]}
+{"call": "net.cidr_merge([\"223.224.127.10/24\"])", "answer": ["223.224.127.0/24"]}
+{"call": "net.cidr_merge({\"224.255.1.192/22\", \"224.255.1.192/31\"})", "answer": ["224.255.0.0/22"]}
+{"call": "net.cidr_merge({\"128.128.223.224\"})", "answer": ["128.128.223.224/16"]}
+{"call": "net.cidr_merge({\"224.223.128.128/26\", \"10.10.255.192\"})", "answer": ["10.10.255.192/8","224.223.128.128/26"]}
+{"call": "net.cidr_merge([\"2001:00ab:fe80:2001:db8:1::2001/119\", \"255.223.10.128/0000000032\"])", "answer": ["2001:ab:fe80:2001:db8:1:0:2000/119","255.223.10.128/32"]}
+{"call": "net.cidr_merge([\"192.192.255.1/31\", \"192.192.255.1\"])", "answer": ["192.192.255.0/24"]}
+{"call": "net.cidr_merge([\"255.128.127.10/13\"])", "answer": ["255.128.0.0/13"]}
+{"call": "net.cidr_merge({\"128.224.1.255\", \"1.10.255.1/26\"})", "answer": ["1.10.255.0/26","128.224.1.255/16"]}
+{"call": "net.cidr_merge({\"224.128.255.1/0\"})", "answer": ["0.0.0.0/0"]}
+{"call": "net.cidr_merge({\"192.255.10.127/13\", \"ffff:0:fe80::fe80:00ab:fe80/124\", \"127.1.1.0/20\"})", "answer": ["127.1.0.0/20","192.248.0.0/13","ffff:0:fe80::fe80:ab:fe80/124"]}
+{"call": "net.cidr_merge({\"128.255.224.192/19\", \"127.0.128.255/24\", \"128.128.128.1\"})", "answer": ["127.0.128.0/24","128.128.128.1/16","128.255.224.0/19"]}
+{"call": "net.cidr_merge([\"224.224.255.1/26\"])", "answer": ["224.224.255.0/26"]}
+{"call": "net.cidr_merge({\"224.0.0.1/20\", \"224.0.0.1\", \"10.223.255.127\", \"255.1.255.0\"})", "answer": ["10.223.255.127/8","224.0.0.0/20","255.1.255.0/24"]}
+{"call": "net.cidr_merge({\"255.223.1.0/1\"})", "answer": ["128.0.0.0/1"]}
+{"call": "net.cidr_merge({\"255.1.127.223/25\", \"255.1.127.223\"})", "answer": ["255.1.127.0/24"]}
+{"call": "net.cidr_merge({\"128.0.10.127/23\", \"128.0.10.127\", \"1.192.128.255/13\"})", "answer": ["1.192.0.0/13","128.0.0.0/16"]}
+{"call": "net.cidr_merge([\"128.223.224.0/10\"])", "answer": ["128.192.0.0/10"]}
+{"call": "net.cidr_merge([\"128.1.0.0/8\", \"127.192.0.0\"])", "answer": ["127.0.0.0/8","128.0.0.0/8"]}
+{"call": "net.cidr_merge({\"223.1.255.223/25\", \"127.255.255.223/3\"})", "answer": ["223.1.255.128/25","96.0.0.0/3"]}
+{"call": "net.cidr_merge([\"128.128.127.1\", \"255.223.0.192/23\"])", "answer": ["128.128.127.1/16","255.223.0.0/23"]}
+{"call": "net.cidr_merge({\"223.1.223.10\", \"223.224.127.0\"})", "answer": ["223.1.223.10/24","223.224.127.0/24"]}
+{"call": "net.cidr_merge([\"224.1.0.127/31\", \"192.223.224.255/27\"])", "answer": ["192.223.224.224/27","224.1.0.126/31"]}
+{"call": "net.cidr_merge([\"1.255.0.224/27\", \"224.223.223.192\"])", "answer": ["1.255.0.224/27","224.223.223.192/24"]}
+{"call": "net.cidr_merge([\"224.0.223.255/024\", \"223.128.224.224/6\"])", "answer": ["220.0.0.0/6","224.0.223.0/24"]}
+{"call": "net.cidr_merge([\"255.192.255.10\"])", "answer": ["255.192.255.10/24"]}
+{"call": "net.cidr_merge({\"128.223.192.10/6\"})", "answer": ["128.0.0.0/6"]}
+{"call": "net.cidr_merge([\"223.127.128.192/31\"])", "answer": ["223.127.128.192/31"]}
+{"call": "net.cidr_merge([\"128.223.224.192/31\", \"128.223.224.192/24\"])", "answer": ["128.223.224.0/24"]}
+{"call": "net.cidr_merge({\"192.128.1.1/16\"})", "answer": ["192.128.0.0/16"]}
+{"call": "net.cidr_merge([\"128.128.0.128\"])", "answer": ["128.128.0.128/16"]}
+{"call": "net.cidr_merge({\"192.192.224.223/12\"})", "answer": ["192.192.0.0/12"]}
+{"call": "net.cidr_merge([\"223.1.192.224/1\", \"fe80:0:00ab:2001:00ab:db8:0:2001/024\"])", "answer": ["128.0.0.0/1","fe80::/24"]}
+{"call": "net.cidr_expand(\"192.127.1.128/28\")", "answer": ["192.127.1.128","192.127.1.129","192.127.1.130","192.127.1.131","192.127.1.132","192.127.1.133","192.127.1.134","192.127.1.135","192.127.1.136","192.127.1.137","192.127.1.138","192.127.1.139","192.127.1.140","192.127.1.141","192.127.1.142","192.127.1.143"]}
+{"call": "net.cidr_expand(\"192.128.127/28\")"}
+{"call": "net.cidr_expand(\"223.0.255.255/27\")", "answer": ["223.0.255.224","223.0.255.225","223.0.255.226","223.0.255.227","223.0.255.228","223.0.255.229","223.0.255.230","223.0.255.231","223.0.255.232","223.0.255.233","223.0.255.234","223.0.255.235","223.0.255.236","223.0.255.237","223.0.255.238","223.0.255.239","223.0.255.240","223.0.255.241","223.0.255.242","223.0.255.243","223.0.255.244","223.0.255.245","223.0.255.246","223.0.255.247","223.0.255.248","223.0.255.249","223.0.255.250","223.0.255.251","223.0.255.252","223.0.255.253","223.0.255.254","223.0.255.255"]}
+{"call": "net.cidr_expand(\"10.128.192.127/30\")", "answer": ["10.128.192.124","10.128.192.125","10.128.192.126","10.128.192.127"]}
+{"call": "net.cidr_expand(\"10.223.192.10/30\")", "answer": ["10.223.192.10","10.223.192.11","10.223.192.8","10.223.192.9"]}
+{"call": "net.cidr_expand(\"::ffff:128.223.192.223/127\")", "answer": ["128.223.192.222","128.223.192.223"]}
+{"call": "net.cidr_expand(\"127.127.0.127/32\")", "answer": ["127.127.0.127"]}
+{"call": "net.cidr_expand(\"::ffff:255.223.223.192/123\")", "answer": ["255.223.223.192","255.223.223.193","255.223.223.194","255.223.223.195","255.223.223.196","255.223.223.197","255.223.223.198","255.223.223.199","255.223.223.200","255.223.223.201","255.223.223.202","255.223.223.203","255.223.223.204","255.223.223.205","255.223.223.206","255.223.223.207","255.223.223.208","255.223.223.209","255.223.223.210","255.223.223.211","255.223.223.212","255.223.223.213","255.223.223.214","255.223.223.215","255.223.223.216","255.223.223.217","255.223.223.218","255.223.223.219","255.223.223.220","255.223.223.221","255.223.223.222","255.223.223.223"]}
+{"call": "net.cidr_expand(\"::ffff:128.255.224.1/124\")", "answer": ["128.255.224.0","128.255.224.1","128.255.224.10","128.255.224.11","128.255.224.12","128.255.224.13","128.255.224.14","128.255.224.15","128.255.224.2","128.255.224.3","128.255.224.4","128.255.224.5","128.255.224.6","128.255.224.7","128.255.224.8","128.255.224.9"]}
+{"call": "net.cidr_expand(\"127.223.10.255/30\")", "answer": ["127.223.10.252","127.223.10.253","127.223.10.254","127.223.10.255"]}
+{"call": "net.cidr_expand(\"255.192.1.0.1/27\")"}
+{"call": "net.cidr_expand(\"::0.192.128.1/124\")", "answer": ["::c0:8000","::c0:8001","::c0:8002","::c0:8003","::c0:8004","::c0:8005","::c0:8006","::c0:8007","::c0:8008","::c0:8009","::c0:800a","::c0:800b","::c0:800c","::c0:800d","::c0:800e","::c0:800f"]}
+{"call": "net.cidr_expand(\"10.0.127.224/27\")", "answer": ["10.0.127.224","10.0.127.225","10.0.127.226","10.0.127.227","10.0.127.228","10.0.127.229","10.0.127.230","10.0.127.231","10.0.127.232","10.0.127.233","10.0.127.234","10.0.127.235","10.0.127.236","10.0.127.237","10.0.127.238","10.0.127.239","10.0.127.240","10.0.127.241","10.0.127.242","10.0.127.243","10.0.127.244","10.0.127.245","10.0.127.246","10.0.127.247","10.0.127.248","10.0.127.249","10.0.127.250","10.0.127.251","10.0.127.252","10.0.127.253","10.0.127.254","10.0.127.255"]}
+{"call": "net.cidr_expand(\".224.224.127/32\")"}
+{"call": "net.cidr_expand(\".10.192.224/27\")"}
+{"call": "net.cidr_contains_matches([\"0.128.255.223/26\", \"::ffff:127.192.10.255/126\"], [\"fe80:00ab:ffff:00ab:1:00ab:fe80:00ab\", \"::1/3\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"0.192.10.127/00\", \"224.223.1.127/0000000032\"], [\"255.127.192.224/32\", \"1::1:1\"])", "answer": [[0,0]]}
+{"call": "net.cidr_contains_matches([\"128.10.1.127/0\", \"::ffff:127.223.192.224/103\"], [\"0.192.0.10/32\", \"10.128.255.223\"])", "answer": [[0,0],[0,1]]}
+{"call": "net.cidr_contains_matches([\"223.1.223.0/2\", \"::ffff:0:0:ffff:db8:2001:db8/93\"], [\"00ab:2001:1:ffff:1:fe80:db8:ffff\", \"::ffff:0:0/2\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"127.10.223.255/1\", \"::ffff:128.223.0.128/0000000032\"], [\"1:0:db8:1:ffff::128.127.255.10/84\", \"0:ffff::/5\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"::1:1:ffff:2001:ffff:fe80:ffff/0000000032\", \"::ffff:10.10.128.223/3\"], [\"223.223.192.224/024\", \"255.224.10.128\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"::fffe:0:0/116\", \"223.10.224.255/26\"], [\"00ab:ffff:db8:fe80:0:0:fe80:2001/122\", \"223.192.255.0/15\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"0:00ab:db8::00ab:fe80:2001:ffff/85\", \"1.0.0.255/17\"], [\"::ffff:127.1.10.223/126\", \"::/37\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"0::ffff:0:00ab:ffff:db8/84\", \"::ffff:224.0.224.128/34\"], [\"1.224.255.128\", \"0.10.223.10/28\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"::ffff:192.127.10.128/104\", \"224.1.1.0/25\"], [\"2001:2001::2001:fe80:fe80:ffff\", \"::ffff:255.224.127.1/2\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"::ffff:223.255.255.0/67\", \"::10.127.0.128/126\"], [\"10.192.10.224/23\", \"255.192.1.192/21\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"192.192.192.127/2\", \"::ffff:0.128.10.127/124\"], [\"224.127.0.10/19\", \"db8::0\"])", "answer": [[0,0]]}
+{"call": "net.cidr_contains_matches([\"::ffff:ffff:ffff/8\", \"192.192.223.224/24\"], [\"::0:db8:00ab:2001:0:ffff:db8/3\", \"10.127.10.192/15\"])", "answer": []}
+{"call": "net.cidr_contains_matches([\"10.223.0.223/1\", \"128.223.255.128/1\"], [\"::ffff:192.1.127.128/114\", \"0.255.255.0/11\"])", "answer": [[0,1],[1,0]]}
+{"call": "net.cidr_contains_matches([\"224.0.224.127/2\", \"1:ffff:1:0:2001:00ab:00ab:0/80\"], [\"224.192.0.223/0\", \"223.128.1.223/22\"])", "answer": [[0,1]]}
+{"call": "net.cidr_contains(\"255.223.255.223/024\", \"255.128.10.0\")", "answer": false}
+{"call": "net.cidr_contains_matches([\"1:ffff:2001:db8:ffff:2001:2001:fe80/024\", \".192.128.10/26\"], [\"127.127.223.10\", \"224.1.255.1/23\"])"}
+{"call": "net.cidr_merge({\"10.192.255.0/0000000032\", \"10.192.255.0/59\"})"}
+{"call": "net.cidr_merge({\"223.224.224.10/024\", \"223.224.224.10/45\"})"}
+{"call": "net.cidr_merge([\"ffff:2001:fe80:2001::1/0000000032\"])", "answer": ["ffff:2001::/32"]}
+{"call": "net.cidr_is_valid(\"224.128.255.223/024\")", "answer": true}
+{"call": "net.cidr_intersects(\"224.10.1.10.255/0000000032\", \"224.10.1.10.255\")"}
+{"call": "net.cidr_contains(\"224.224.127.255/024\", \"224.224.127.255/108\")"}
+{"call": "net.cidr_merge({\"255.224.223.224/024\", \"224.0.192.255\"})", "answer": ["224.0.192.255/24","255.224.223.0/24"]}
+{"call": "net.cidr_contains(\"::fffe:0:0/0000000032\", \"::fffe:0:0\")", "answer": true}
+{"call": "net.cidr_merge([\"::/12\", \"255.255.0.0/0\"])", "answer": ["::/12"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/60\", \"255.255.0.0/2\", \"255.5.0.0/10\"])", "answer": ["::/60"]}
+{"call": "net.cidr_merge([\"::/58\", \"0.0.0.0/8\"])", "answer": ["::/58"]}
+{"call": "net.cidr_merge([\"::/0\", \"0.255.0.0/14\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/0\", \"255.0.0.0/11\", \"255.255.0.0/2\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/35\", \"255.0.0.0/7\", \"255.5.0.0/15\"])", "answer": ["::/35"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/79\", \"255.255.0.0/5\", \"10.0.0.0/23\"])", "answer": ["::/79"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/29\", \"10.255.0.0/18\"])", "answer": ["::/29"]}
+{"call": "net.cidr_merge([\"::/0\", \"10.0.0.0/7\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/0\", \"0.5.0.0/18\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/79\", \"255.5.0.0/8\"])", "answer": ["::/79"]}
+{"call": "net.cidr_merge([\"::/0\", \"10.0.0.0/24\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/22\", \"0.5.0.0/8\"])", "answer": ["::/22"]}
+{"call": "net.cidr_merge([\"::/23\", \"0.0.0.0/30\"])", "answer": ["::/23"]}
+{"call": "net.cidr_merge([\"::/0\", \"255.5.0.0/16\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/74\", \"0.0.0.0/6\", \"255.5.0.0/29\"])", "answer": ["::/74"]}
+{"call": "net.cidr_merge([\"::/30\", \"255.255.0.0/5\"])", "answer": ["::/30"]}
+{"call": "net.cidr_merge([\"::/0\", \"255.5.0.0/30\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/0\", \"0.5.0.0/28\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/76\", \"10.255.0.0/14\"])", "answer": ["::/76"]}
+{"call": "net.cidr_merge([\"::/0\", \"0.0.0.0/4\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::/0\", \"10.255.0.0/1\"])", "answer": ["::/0"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/67\", \"10.255.0.0/14\"])", "answer": ["::/67"]}
+{"call": "net.cidr_merge([\"::ffff:1.2.3.4/39\", \"0.5.0.0/20\"])", "answer": ["::/39"]}
+{"call": "net.cidr_merge([\"::fffe:0:0/99\", \"0.5.0.0/25\"])", "answer": ["0.5.0.0/25","::fffe:0:0/99"]}

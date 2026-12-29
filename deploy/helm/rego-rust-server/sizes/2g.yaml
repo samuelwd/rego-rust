@@ -1,0 +1,9 @@
+# For pods with 2 GiB of memory (docs/deployment.md, "Sizes"):
+#   helm install ... --values deploy/helm/rego-rust-server/sizes/2g.yaml
+settings:
+  threads: 2
+  long-call-bytes: 268435456
+resources:
+  limits:
+    cpu: "2"
+    memory: 2Gi

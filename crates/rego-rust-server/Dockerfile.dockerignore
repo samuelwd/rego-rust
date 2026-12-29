@@ -1,0 +1,10 @@
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!NOTICE
+!THIRD-PARTY.md
+!licenses
+!scripts/licenses.sh
+!crates
+!vendor

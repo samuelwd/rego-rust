@@ -1,0 +1,12 @@
+.manifest
+{"revision":"r1","roots":["a","d/x"],"rego_version":1}
+--
+a/p.rego
+package a.b
+x := 1
+--
+data.json
+{"a":{"c":1},"d":{"x":2}}
+--
+d/x/y/data.yaml
+- 1

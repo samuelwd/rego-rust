@@ -1,0 +1,16 @@
+[package]
+name = "rego-rust-server-suite"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+description = "Development only: requests to a policy server, with the answers of OPA 1.22.2"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The cases are JSON files. The HTTP client and gzip are the crate's own, so
+# that the judge shares no code with a server it judges.
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision"] }

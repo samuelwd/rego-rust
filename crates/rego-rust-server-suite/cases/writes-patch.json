@@ -1,0 +1,5237 @@
+[
+  {
+    "name": "patch-add",
+    "about": "`add` makes a member, and overwrites one.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a",
+                "value": {
+                  "x": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": {
+                  "x": 1
+                },
+                "b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-no-slash",
+    "about": "A path that doesn't begin with a slash.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_no_slash",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": {}
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_no_slash",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "a/y",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_no_slash"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": {
+                  "y": 3
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_no_slash"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-parent-missing",
+    "about": "`add` below a missing member.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_parent_missing",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_parent_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b/c",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_parent_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_parent_missing"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-below-number",
+    "about": "`add` below a number.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_below_number",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_below_number",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a/c",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_below_number"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_below_number"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-item",
+    "about": "`add` puts an item before another, and at the end.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_item",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/0",
+                "value": "first"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                "first",
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/2",
+                "value": "mid"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                "first",
+                1,
+                "mid",
+                2,
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/-",
+                "value": "last"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                "first",
+                1,
+                "mid",
+                2,
+                3,
+                "last"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/6",
+                "value": "end"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                "first",
+                1,
+                "mid",
+                2,
+                3,
+                "last",
+                "end"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_item"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-item-bad-place",
+    "about": "`add` at places that an array doesn't have.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_item_bad_place",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item_bad_place",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/9",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/patch_add_item_bad_place/9: array index out of range"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item_bad_place"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item_bad_place",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/-1",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/patch_add_item_bad_place/-1: array index out of range"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item_bad_place"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_item_bad_place",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/patch_add_item_bad_place/a: array index must be integer"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_item_bad_place"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_item_bad_place"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-leading-zero",
+    "about": "A place in an array with a leading zero.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_leading_zero",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              1,
+              2
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_leading_zero",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/01",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_leading_zero"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": [
+                1,
+                "x",
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_leading_zero"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-whole",
+    "about": "`add` with an empty path.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_whole",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_whole",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "",
+                "value": {
+                  "b": 2
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_whole"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_whole"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-slash",
+    "about": "`add` with one slash, which names an empty member in JSON Patch.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_slash",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_slash",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/",
+                "value": {
+                  "c": 3
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_slash"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "c": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_slash"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-add-escaped",
+    "about": "Names with `~1` and `~0`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_add_escaped",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_escaped",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a~1b",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_escaped"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a/b": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_escaped",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a~0b",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_escaped"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a/b": 1,
+                "a~b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_escaped",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a~01b",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_escaped"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a/b": 1,
+                "a~1b": 3,
+                "a~b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_add_escaped",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a b",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_add_escaped"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a b": 4,
+                "a/b": 1,
+                "a~1b": 3,
+                "a~b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_add_escaped"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-odd-escapes",
+    "about": "A tilde that begins no escape.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_odd_escapes",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_odd_escapes",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/~",
+                "value": 6
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_odd_escapes"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "~": 6
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_odd_escapes",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/~2",
+                "value": 7
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_odd_escapes"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "~": 6,
+                "~2": 7
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_odd_escapes"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-replace",
+    "about": "`replace` of a member, an item and the whole.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_replace",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1,
+              "l": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/a",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 2,
+                "l": [
+                  1,
+                  2
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/l/1",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 2,
+                "l": [
+                  1,
+                  "x"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "",
+                "value": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "n": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_replace"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-replace-missing",
+    "about": "`replace` of what isn't there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_replace_missing",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1,
+              "l": [
+                1
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/b",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/l/5",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/patch_replace_missing/l/5: array index out of range"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/l/-",
+                "value": "x"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_invalid_patch_error: /store/patch_replace_missing/l/-: invalid patch path"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_replace_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/b/c",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_replace_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_replace_missing"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-remove",
+    "about": "`remove` of a member and an item.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_remove",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1,
+              "l": [
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/a"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "l": [
+                  1,
+                  2,
+                  3
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/l/0"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "l": [
+                  2,
+                  3
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_remove"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-remove-missing",
+    "about": "`remove` of what isn't there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_remove_missing",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1,
+              "l": [
+                1
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/b"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/l/5"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/patch_remove_missing/l/5: array index out of range"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/l/-"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_invalid_patch_error: /store/patch_remove_missing/l/-: invalid patch path"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_missing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/a/b"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_missing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "l": [
+                  1
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_remove_missing"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-remove-value",
+    "about": "`remove` with a value, which has no effect.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_remove_value",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_value",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/a",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_value"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_remove_value"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-remove-whole",
+    "about": "`remove` with an empty path.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_remove_whole",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_remove_whole",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": ""
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_remove_whole"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_remove_whole"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-move",
+    "about": "`move`, which JSON Patch has, is refused.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_move",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_move",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "from": "/a",
+                "op": "move",
+                "path": "/b"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: move"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_move"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_move"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-copy",
+    "about": "`copy`, which JSON Patch has, is refused.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_copy",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_copy",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "from": "/a",
+                "op": "copy",
+                "path": "/b"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: copy"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_copy"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_copy"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-test",
+    "about": "`test`, which JSON Patch has, is refused.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_test",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_test",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "test",
+                "path": "/a",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: test"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_test"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_test"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-several",
+    "about": "Several operations, each on the result of the one before.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_several",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_several",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/l",
+                "value": []
+              },
+              {
+                "op": "add",
+                "path": "/l/-",
+                "value": 1
+              },
+              {
+                "op": "add",
+                "path": "/l/-",
+                "value": 2
+              },
+              {
+                "op": "replace",
+                "path": "/a",
+                "value": 3
+              },
+              {
+                "op": "remove",
+                "path": "/l/0"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_several"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 3,
+                "l": [
+                  2
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_several"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-several-one-fails",
+    "about": "An operation that fails undoes those before it.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_several_one_fails",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_several_one_fails",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 2
+              },
+              {
+                "op": "remove",
+                "path": "/missing"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_several_one_fails"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_several_one_fails",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 2
+              },
+              {
+                "op": "unknown",
+                "path": "/a"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: unknown"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_several_one_fails"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_several_one_fails"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-unknown-operation",
+    "about": "Operations with an unknown name, in capitals, and without a name.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_unknown_operation",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_unknown_operation",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "unknown",
+                "path": "/a",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: unknown"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_unknown_operation"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_unknown_operation",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "ADD",
+                "path": "/a",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: ADD"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_unknown_operation"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_unknown_operation",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "path": "/a",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: "
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_unknown_operation"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_unknown_operation"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-missing-parts",
+    "about": "Operations without a value, and without a path.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_missing_parts",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_missing_parts",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_missing_parts"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_missing_parts",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/a"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_missing_parts"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_missing_parts",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "value": {
+                  "z": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_missing_parts"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "z": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_missing_parts"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-null",
+    "about": "A value of null.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_null",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_null",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/n",
+                "value": null
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_null"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "n": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_null",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/a",
+                "value": null
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_null"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": null,
+                "n": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_null"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-unknown-member",
+    "about": "An operation with a member that JSON Patch doesn't have.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_unknown_member",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_unknown_member",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 1,
+                "x": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_unknown_member"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "b": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_unknown_member"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-empty",
+    "about": "A list of no operations.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_empty",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_empty",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": []
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_empty"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_empty"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-path-types",
+    "about": "A path that is no string.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_path_types",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_path_types",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": 1,
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "json: cannot unmarshal number into Go struct field .0.path of type string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_path_types"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_path_types",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": null,
+                "value": {
+                  "q": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_path_types"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_path_types"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-body",
+    "about": "Bodies that are no list of operations.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "{\"op\":\"add\",\"path\":\"/b\",\"value\":1}"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "json: cannot unmarshal object into Go value of type []types.PatchV1"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "["
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "unexpected EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "[null]"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "bad patch operation: "
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "[1]"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "json: cannot unmarshal number into .0 of type types.PatchV1"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": ""
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "EOF"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_body"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_body"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-body-null",
+    "about": "The body `null`.",
+    "source": "seen",
+    "kind": "documents",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_body_null",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_body_null",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "null"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_body_null"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_body_null"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-content-types",
+    "about": "Other content types.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_content_types",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_content_types",
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_content_types",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_content_types",
+          "headers": [
+            "Content-Type: text/plain"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/b",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_content_types"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_content_types"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-yaml",
+    "about": "Operations in YAML are refused.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_yaml",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_yaml",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "- {op: add, path: /b, value: 2}\n"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "invalid character ' ' in numeric literal"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_yaml"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_yaml"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-gzip",
+    "about": "Compressed operations are refused.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/patch_gzip",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_gzip",
+          "headers": [
+            "Content-Type: application/json-patch+json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "gzip": "[{\"op\":\"add\",\"path\":\"/b\",\"value\":2}]"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "invalid character '\\x1f' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_gzip"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_gzip"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-missing-document",
+    "about": "A patch of a document that isn't there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_nothing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/a",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_nothing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "",
+                "value": {
+                  "a": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_nothing"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/patch_nothing"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/store/patch_no/thing",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-virtual",
+    "about": "Operations on rules and packages.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app/allow",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/allow"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/app/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-virtual-beside-data",
+    "about": "Operations on a rule, with data in its package.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/app/fresh",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/app/app.rego:3: rego_compile_error: conflicting rule for data path app/allow found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/app",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/store/patch_beside",
+                "value": 1
+              },
+              {
+                "op": "add",
+                "path": "/app/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "1 error occurred: main/app/app.rego:3: rego_compile_error: conflicting rule for data path app/allow found"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_beside"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-mixed",
+    "about": "Operations on data beside rules.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/mixed",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/from_data",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 5,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/mixed/inner",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/more",
+                "value": 6
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 5,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4,
+                  "more": 6
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data/mixed",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "replace",
+                "path": "/from_data",
+                "value": 1
+              },
+              {
+                "op": "remove",
+                "path": "/inner/more"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 1,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-root",
+    "about": "Operations with the full path, on `/v1/data`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#patch-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/store/patch_root",
+                "value": {
+                  "a": 1
+                }
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/store/patch_root/b",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_root"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": 1,
+                "b": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "remove",
+                "path": "/store/patch_root"
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_root"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "patch-virtual-undone",
+    "about": "A change of data and of a rule in one patch: neither is made.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "json": [
+              {
+                "op": "add",
+                "path": "/store/patch_undone",
+                "value": 1
+              },
+              {
+                "op": "add",
+                "path": "/app/allow",
+                "value": true
+              }
+            ]
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/patch_undone"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  }
+]

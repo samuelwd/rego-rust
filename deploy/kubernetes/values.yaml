@@ -1,0 +1,9 @@
+# The values that rego-rust-server.yaml is rendered with, by deploy/render.sh.
+image:
+  repository: registry.example.com/rego-rust-server
+policies:
+  configMap: rego-policies
+tls:
+  secret: rego-tls
+tokens:
+  secret: rego-tokens

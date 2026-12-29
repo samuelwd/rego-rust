@@ -1,0 +1,206 @@
+{"call": "uri.parse(\"https://example.com/%41\")", "answer": {"hostname":"example.com","path":"/A","raw_path":"/%41","scheme":"https"}}
+{"call": "uri.parse(\"..*/%41\")", "answer": {"path":"..*/A","raw_path":"..*/%41"}}
+{"call": "uri.parse(\"HTTP://_%C3%A9\")", "answer": {"hostname":"_é","scheme":"http"}}
+{"call": "uri.parse(\"%25\\\\\")", "answer": {"path":"%\\","raw_path":"%25\\"}}
+{"call": "uri.parse(\"HTTP:///%41\\\"/%41a.example\")", "answer": {"path":"/A\"/Aa.example","raw_path":"/%41\"/%41a.example","scheme":"http"}}
+{"call": "uri.parse(\"//u:p@'(語\")", "answer": {"hostname":"'(語"}}
+{"call": "uri.parse(\"%25[1.2.3.4]*`}\")", "answer": {"path":"%[1.2.3.4]*`}","raw_path":"%25[1.2.3.4]*`}"}}
+{"call": "uri.parse(\"HTTP://$<\")", "answer": {"hostname":"$\u003c","scheme":"http"}}
+{"call": "uri.parse(\"https:///%2F_\")", "answer": {"path":"//_","raw_path":"/%2F_","scheme":"https"}}
+{"call": "uri.parse(\"?a?b?a?b%2 \")", "answer": {"raw_query":"a?b?a?b%2 "}}
+{"call": "uri.parse(\"@/%41\")", "answer": {"path":"@/A","raw_path":"@/%41"}}
+{"call": "uri.parse(\"http://[::1%25eth0]\")", "answer": {"hostname":"::1%eth0","scheme":"http"}}
+{"call": "uri.parse(\"HTTP://////b c@\")", "answer": {"path":"////b c@","raw_path":"////b c@","scheme":"http"}}
+{"call": "uri.parse(\"HTTP://[::1]//:8ab\")", "answer": {"hostname":"::1","path":"//:8ab","raw_path":"//:8ab","scheme":"http"}}
+{"call": "uri.parse(\"*]\")", "answer": {"path":"*]","raw_path":"*]"}}
+{"call": "uri.parse(\"https://'%25/%41:\")", "answer": {"hostname":"'%","path":"/A:","raw_path":"/%41:","scheme":"https"}}
+{"call": "uri.parse(\"/a[::ffff:1.2.3.4]///a\\\"\")", "answer": {"path":"/a[::ffff:1.2.3.4]///a\"","raw_path":"/a[::ffff:1.2.3.4]///a\""}}
+{"call": "uri.parse(\"bHTTP:[?a?b\")", "answer": {"raw_query":"a?b","scheme":"bhttp"}}
+{"call": "uri.parse(\"HTTP://u@/%2F\\\\\")", "answer": {"path":"//\\","raw_path":"/%2F\\","scheme":"http"}}
+{"call": "uri.parse(\"https://?%25\")", "answer": {"raw_query":"%25","scheme":"https"}}
+{"call": "uri.parse(\"//u@example.com0\")", "answer": {"hostname":"example.com0"}}
+{"call": "uri.parse(\"///%2F?%e9\")", "answer": {"path":"////","raw_path":"///%2F","raw_query":"%e9"}}
+{"call": "uri.parse(\"?a?b[1.2.3.4]%e9\")", "answer": {"raw_query":"a?b[1.2.3.4]%e9"}}
+{"call": "uri.parse(\"HTTP:////0/au:p@\")", "answer": {"path":"//0/au:p@","raw_path":"//0/au:p@","scheme":"http"}}
+{"call": "uri.parse(\"[u@EXAMPLE.com\")", "answer": {"path":"[u@EXAMPLE.com","raw_path":"[u@EXAMPLE.com"}}
+{"call": "uri.parse(\"#f#g//:u:p@\")", "answer": {"fragment":"f#g//:u:p@"}}
+{"call": "uri.parse(\"HTTP://*//[::1/b c\")", "answer": {"hostname":"*","path":"//[::1/b c","raw_path":"//[::1/b c","scheme":"http"}}
+{"call": "uri.parse(\" ..)/%41*\")", "answer": {"path":" ..)/A*","raw_path":" ..)/%41*"}}
+{"call": "uri.parse(\"[1.2.3.4]\")", "answer": {"path":"[1.2.3.4]","raw_path":"[1.2.3.4]"}}
+{"call": "uri.parse(\"u@+\")", "answer": {"path":"u@+","raw_path":"u@+"}}
+{"call": "uri.parse(\"&<\")", "answer": {"path":"\u0026\u003c","raw_path":"\u0026\u003c"}}
+{"call": "uri.parse(\"HTTP://,//{#%41\")", "answer": {"fragment":"A","hostname":",","path":"//{","raw_path":"//{","scheme":"http"}}
+{"call": "uri.parse(\"http://)<\")", "answer": {"hostname":")\u003c","scheme":"http"}}
+{"call": "uri.parse(\"x://?$[::1\")", "answer": {"raw_query":"$[::1","scheme":"x"}}
+{"call": "uri.parse(\"//?a?b%#f\")", "answer": {"fragment":"f","raw_query":"a?b%"}}
+{"call": "uri.parse(\"#/%41<a\")", "answer": {"fragment":"/A\u003ca"}}
+{"call": "uri.parse(\"#%41)..{\")", "answer": {"fragment":"A)..{"}}
+{"call": "uri.parse(\"#|%2a.example?\")", "answer": {"fragment":"|*.example?"}}
+{"call": "uri.parse(\"%25a.example\")", "answer": {"path":"%a.example","raw_path":"%a.example"}}
+{"call": "uri.parse(\"HTTP://@u:p@\")", "answer": {"scheme":"http"}}
+{"call": "uri.parse(\"~&$<{\")", "answer": {"path":"~\u0026$\u003c{","raw_path":"~\u0026$\u003c{"}}
+{"call": "uri.parse(\"x://(..@#f\")", "answer": {"fragment":"f","scheme":"x"}}
+{"call": "uri.parse(\"\\\"[1.2.3.4]`\")", "answer": {"path":"\"[1.2.3.4]`","raw_path":"\"[1.2.3.4]`"}}
+{"call": "uri.parse(\"http:////u:p@@\")", "answer": {"path":"//u:p@@","raw_path":"//u:p@@","scheme":"http"}}
+{"call": "uri.parse(\"EXAMPLE.com/'%25\")", "answer": {"path":"EXAMPLE.com/'%","raw_path":"EXAMPLE.com/'%25"}}
+{"call": "uri.parse(\"https://\\\"*\")", "answer": {"hostname":"\"*","scheme":"https"}}
+{"call": "uri.parse(\"HTTP:///%2F\")", "answer": {"path":"//","raw_path":"/%2F","scheme":"http"}}
+{"call": "uri.parse(\"//?\\\\@\")", "answer": {"raw_query":"\\@"}}
+{"call": "uri.parse(\"https://!<\")", "answer": {"hostname":"!\u003c","scheme":"https"}}
+{"call": "uri.parse(\"#f#g]0/%41?a?b\")", "answer": {"fragment":"f#g]0/A?a?b"}}
+{"call": "uri.parse(\"u@~\")", "answer": {"path":"u@~","raw_path":"u@~"}}
+{"call": "uri.parse(\"+example.com}^@\")", "answer": {"path":"+example.com}^@","raw_path":"+example.com}^@"}}
+{"call": "uri.parse(\"%25-\")", "answer": {"path":"%-","raw_path":"%-"}}
+{"call": "uri.parse(\"//[::1]\")", "answer": {"hostname":"::1"}}
+{"call": "uri.parse(\"u:p@~\\\\\")", "answer": {"scheme":"u"}}
+{"call": "uri.parse(\"https:///%41<\")", "answer": {"path":"/A\u003c","raw_path":"/%41\u003c","scheme":"https"}}
+{"call": "uri.parse(\"\\\"[0#f/%2F\")", "answer": {"fragment":"f//","path":"\"[0","raw_path":"\"[0"}}
+{"call": "uri.parse(\"%C3%A9)\")", "answer": {"path":"é)","raw_path":"%C3%A9)"}}
+{"call": "uri.parse(\"//+/a[::ffff:1.2.3.4]/%2F\")", "answer": {"hostname":"+","path":"/a[::ffff:1.2.3.4]//","raw_path":"/a[::ffff:1.2.3.4]/%2F"}}
+{"call": "uri.parse(\"%C3%A9example.com-b\")", "answer": {"path":"éexample.com-b","raw_path":"éexample.com-b"}}
+{"call": "uri.parse(\"///a@\")", "answer": {"path":"///a@","raw_path":"///a@"}}
+{"call": "uri.parse(\"HTTP:é:%2\")", "answer": {"scheme":"http"}}
+{"call": "uri.parse(\"x://example.com#%41[::1]\")", "answer": {"fragment":"A[::1]","hostname":"example.com","scheme":"x"}}
+{"call": "uri.parse(\"!%25\")", "answer": {"path":"!%","raw_path":"!%25"}}
+{"call": "uri.parse(\"?x=1?x=1&u@/\")", "answer": {"raw_query":"x=1?x=1\u0026u@/"}}
+{"call": "uri.parse(\"/%41\")", "answer": {"path":"/A","raw_path":"/%41"}}
+{"call": "uri.parse(\")@a@\")", "answer": {"path":")@a@","raw_path":")@a@"}}
+{"call": "uri.parse(\"http:///b c>/%2F]\")", "answer": {"path":"/b c\u003e//]","raw_path":"/b c\u003e/%2F]","scheme":"http"}}
+{"call": "uri.parse(\"/ahttp:u:p@[::1%25eth0]\")", "answer": {"path":"/ahttp:u:p@[::1%eth0]","raw_path":"/ahttp:u:p@[::1%25eth0]"}}
+{"call": "uri.parse(\"/b c[1.2.3.4]u:p@#%41\")", "answer": {"fragment":"A","path":"/b c[1.2.3.4]u:p@","raw_path":"/b c[1.2.3.4]u:p@"}}
+{"call": "uri.parse(\"@_[1.2.3.4]\")", "answer": {"path":"@_[1.2.3.4]","raw_path":"@_[1.2.3.4]"}}
+{"call": "uri.parse(\"http://>_/u@\")", "answer": {"hostname":"\u003e_","path":"/u@","raw_path":"/u@","scheme":"http"}}
+{"call": "uri.parse(\"x://.@/\\\"\")", "answer": {"path":"/\"","raw_path":"/\"","scheme":"x"}}
+{"call": "uri.parse(\"mailto::\\\\/%2F\")", "answer": {"scheme":"mailto"}}
+{"call": "uri.parse(\"x:///%41\\\\\")", "answer": {"path":"/A\\","raw_path":"/%41\\","scheme":"x"}}
+{"call": "uri.parse(\"https://@-=é\")", "answer": {"hostname":"-=é","scheme":"https"}}
+{"call": "uri.parse(\"HTTP://,>///%2F\")", "answer": {"hostname":",\u003e","path":"////","raw_path":"///%2F","scheme":"http"}}
+{"call": "uri.parse(\"x://<語///\")", "answer": {"hostname":"\u003c語","path":"///","raw_path":"///","scheme":"x"}}
+{"call": "uri.parse(\"b:8a\\\"\")", "answer": {"scheme":"b"}}
+{"call": "uri.parse(\"x:///%2F//;%C3%A9\")", "answer": {"path":"////;é","raw_path":"/%2F//;%C3%A9","scheme":"x"}}
+{"call": "uri.parse(\"https://#f#g/%2F\")", "answer": {"fragment":"f#g//","scheme":"https"}}
+{"call": "uri.parse(\"https://%C3%A9*EXAMPLE.com\")", "answer": {"hostname":"é*EXAMPLE.com","scheme":"https"}}
+{"call": "uri.parse(\"HTTP:%$\")", "answer": {"scheme":"http"}}
+{"call": "uri.parse(\"http://#%41>/a\")", "answer": {"fragment":"A\u003e/a","scheme":"http"}}
+{"call": "uri.parse(\"x://[::1%25eth0]/b c@?x=1\")", "answer": {"hostname":"::1%eth0","path":"/b c@","raw_path":"/b c@","raw_query":"x=1","scheme":"x"}}
+{"call": "uri.parse(\"x://;@\")", "answer": {"scheme":"x"}}
+{"call": "uri.parse(\"=u@\")", "answer": {"path":"=u@","raw_path":"=u@"}}
+{"call": "uri.parse(\"////\\\"\")", "answer": {"path":"////\"","raw_path":"////\""}}
+{"call": "uri.parse(\",~</%41\")", "answer": {"path":",~\u003c/A","raw_path":",~\u003c/%41"}}
+{"call": "uri.parse(\"https://#f@%25EXAMPLE.com\")", "answer": {"fragment":"f@%EXAMPLE.com","scheme":"https"}}
+{"call": "uri.parse(\"%2(example.com~\")"}
+{"call": "uri.parse(\"//^%e9//\")"}
+{"call": "uri.parse(\"[::1]&..\")"}
+{"call": "uri.parse(\"%25~a+b:)@\")"}
+{"call": "uri.parse(\"<:80/?x=1%e9\")"}
+{"call": "uri.parse(\"//#%zz/%zz\")"}
+{"call": "uri.parse(\"//^é%2?x=1\")"}
+{"call": "uri.parse(\"/a[::1%eth0]0#f:80\")"}
+{"call": "uri.parse(\"HTTP://<, a\")"}
+{"call": "uri.parse(\"https://*\\\\\")"}
+{"call": "uri.parse(\"x:////example.com\")"}
+{"call": "uri.parse(\"HTTP://[::1%eth0]%2[::1]%2\")"}
+{"call": "uri.parse(\"//:80(\")"}
+{"call": "uri.parse(\"!/%41/%41\\u0000\")"}
+{"call": "uri.parse(\"file:\\u0000_~\")"}
+{"call": "uri.parse(\"x://`|\")"}
+{"call": "uri.parse(\"\\u0000(\")"}
+{"call": "uri.parse(\"b*@\")"}
+{"call": "uri.parse(\"https://| \")"}
+{"call": "uri.parse(\"https://`%.\")"}
+{"call": "uri.parse(\"HTTP://=a.example[::1%eth0]/a\")"}
+{"call": "uri.parse(\".[::1%eth0]EXAMPLE.com.//\")"}
+{"call": "uri.parse(\"x://?x=1#f#%zz\")"}
+{"call": "uri.parse(\"b[::ffff:1.2.3.4][::1%25eth0]#f#g[::1]\")"}
+{"call": "uri.parse(\"HTTP:///%2F\\t:80-\")"}
+{"call": "uri.parse(\"https://?x=1)/\")"}
+{"call": "uri.parse(\"http://;[::1%25eth0]=/%2F\")"}
+{"call": "uri.parse(\")1a:\\\\[::1%eth0]1a:\")"}
+{"call": "uri.parse(\"//%2\\\\!\")"}
+{"call": "uri.parse(\"HTTP://\\\\%2\\n\")"}
+{"call": "uri.parse(\":///:\")"}
+{"call": "uri.parse(\"//:8a?\")"}
+{"call": "uri.parse(\"!u:p@file:#f#g\")"}
+{"call": "uri.parse(\"http://b\\\\0\")"}
+{"call": "uri.parse(\":[::1%25eth0];\")"}
+{"call": "uri.parse(\"~::file::EXAMPLE.com\")"}
+{"call": "uri.parse(\" <[1.2.3.4]%$\")"}
+{"call": "uri.parse(\"file:[\")"}
+{"call": "uri.parse(\"\\\\<'HTTP:\")"}
+{"call": "uri.parse(\"..#%zz=\")"}
+{"call": "uri.parse(\"%2mailto:#%zz:8a}\")"}
+{"call": "uri.parse(\":$語....\")"}
+{"call": "uri.parse(\"HTTP://語::\\t%C3%A9\")"}
+{"call": "uri.parse(\"HTTP://<\\\\\")"}
+{"call": "uri.parse(\"HTTP://%25`::!\")"}
+{"call": "uri.parse(\"HTTP://..[::1%25eth0][::1%25eth0]\")"}
+{"call": "uri.parse(\"-a+b:#%zz\")"}
+{"call": "uri.parse(\"x://%C3%A9%>.\")"}
+{"call": "uri.parse(\"~%2!\")"}
+{"call": "uri.parse(\"HTTP://^\")"}
+{"call": "uri.parse(\"//[)\")"}
+{"call": "uri.parse(\"//\\\\,\")"}
+{"call": "uri.parse(\"<%25u:p@\")"}
+{"call": "uri.parse(\"http:///%zz[::1%eth0]\")"}
+{"call": "uri.parse(\"HTTP://:8a)\")"}
+{"call": "uri.parse(\"):8a/a\")"}
+{"call": "uri.parse(\"0'\\u0000///\")"}
+{"call": "uri.parse(\"[::ffff:1.2.3.4];1a:file:{\")"}
+{"call": "uri.parse(\"HTTP://#%zzb//^\")"}
+{"call": "uri.parse(\"//:80 :80\")"}
+{"call": "uri.parse(\"//%2[::ffff:1.2.3.4]\")"}
+{"call": "uri.parse(\"'mailto:\")"}
+{"call": "uri.parse(\"x://%25[::1][\")"}
+{"call": "uri.parse(\"http://|,\")"}
+{"call": "uri.parse(\"x://[::1%eth0][::1%25eth0]/%2F\")"}
+{"call": "uri.parse(\"{>mailto:{/%2F\")"}
+{"call": "uri.parse(\"http://EXAMPLE.comu@#%zz%C3%A9\")"}
+{"call": "uri.parse(\"\\\"/a[::1%25eth0]\")"}
+{"call": "uri.parse(\"[:\")"}
+{"call": "uri.parse(\"語+%\")"}
+{"call": "uri.is_valid(\"https://:80/%2F.\\t\")", "answer": false}
+{"call": "uri.is_valid(\":@\")", "answer": false}
+{"call": "uri.is_valid(\"@:/%2F\")", "answer": false}
+{"call": "uri.is_valid(\"HTTP://:80\")", "answer": true}
+{"call": "uri.is_valid(\"x:///a@\")", "answer": true}
+{"call": "uri.is_valid(\"+[::1%eth0]}\")", "answer": false}
+{"call": "uri.is_valid(\"/%41/a?a?b\")", "answer": true}
+{"call": "uri.is_valid(\"-#f#g@~\\t\")", "answer": true}
+{"call": "uri.is_valid(\"-#%41:\")", "answer": true}
+{"call": "uri.is_valid(\"///%2F%:[::1\")", "answer": false}
+{"call": "uri.is_valid(\"'\\\"!1a:\")", "answer": false}
+{"call": "uri.is_valid(\"é~\")", "answer": true}
+{"call": "uri.is_valid(\"%#%41#f?a?b{\")", "answer": false}
+{"call": "uri.is_valid(\"http://#f#g?#f#g[\")", "answer": true}
+{"call": "uri.is_valid(\"http://u:p@\")", "answer": true}
+{"call": "uri.is_valid(\" \")", "answer": true}
+{"call": "uri.is_valid(\">,[::1%25eth0]:example.com\")", "answer": false}
+{"call": "uri.is_valid(\"&`mailto:u:p@\")", "answer": false}
+{"call": "uri.is_valid(\"]?x=1\")", "answer": true}
+{"call": "uri.is_valid(\"http://~0@\\t\")", "answer": false}
+{"call": "uri.is_valid(\"HTTP://///0\")", "answer": true}
+{"call": "uri.is_valid(\"[::ffff:1.2.3.4]~\\n\")", "answer": false}
+{"call": "uri.is_valid(\"https:///%zz;%e9\")", "answer": false}
+{"call": "uri.is_valid(\"語a0]#\")", "answer": true}
+{"call": "uri.is_valid(\"HTTP://;/b c\")", "answer": false}
+{"call": "uri.is_valid(\"x://*#f&\\n\")", "answer": true}
+{"call": "uri.is_valid(\"mailto:%2\")", "answer": true}
+{"call": "uri.is_valid(\"HTTP://EXAMPLE.com-\\t//\")", "answer": false}
+{"call": "uri.is_valid(\"http:1a:[[::1\")", "answer": true}
+{"call": "uri.is_valid(\"1a:#.#%zz\")", "answer": false}
+{"call": "uri.is_valid(\"語a+b:/a&\\\\\")", "answer": false}
+{"call": "uri.is_valid(\"HTTP:a\")", "answer": true}
+{"call": "uri.is_valid(\"HTTP://>##%zz{\")", "answer": false}
+{"call": "uri.is_valid(\"https:///+\")", "answer": true}
+{"call": "uri.is_valid(\"a+b:u:p@[?x=1b\")", "answer": true}
+{"call": "uri.is_valid(\"example.com?a?b\")", "answer": true}
+{"call": "uri.is_valid(\"HTTP://,-\")", "answer": true}
+{"call": "uri.is_valid(\"http://:~\")", "answer": false}
+{"call": "uri.is_valid(\"$example.com\")", "answer": true}
+{"call": "uri.is_valid(\"%25::<[::ffff:1.2.3.4]1a:\")", "answer": false}
+{"call": "uri.parse(\"https://%25\")", "answer": {"hostname":"%","scheme":"https"}}
+{"call": "uri.is_valid(\"https://%25\")", "answer": true}
+{"call": "uri.parse(\"//,[a_\")"}
+{"call": "uri.is_valid(\"//,[a_\")", "answer": false}
+{"call": "uri.parse(\"x://*\\\"\")", "answer": {"hostname":"*\"","scheme":"x"}}
+{"call": "uri.is_valid(\"x://*\\\"\")", "answer": true}

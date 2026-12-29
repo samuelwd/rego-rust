@@ -1,0 +1,9 @@
+{
+ "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEC3ei7rRGcWRH8T4AiHCZ/FC4XRvk\nBWX/67anzxRFR/zVt2zI5oKhkhEBW2TMyvMocRQo1tNLqEt+MppzR44lEg==\n-----END PUBLIC KEY-----\n",
+ "files": {
+  "data.json": "{\"app\":{\"n\":[1.0,1e2],\"users\":[\"ann\",\"b\"]}}\n",
+  "in/app/a.rego": "package app\n\nallow if input.user in data.app.users\n",
+  ".signatures.json": "{\n \"signatures\": [\n  \"eyJhbGciOiJFUzI1NiIsImtpZCI6ImRlZmF1bHQiLCJ0eXAiOiJKV1QifQ.eyJmaWxlcyI6W3sibmFtZSI6ImluL2FwcC9hLnJlZ28iLCJoYXNoIjoiZjgxNDQ2YTE0YmYxZjI5YjExMGQ2MjE0Y2ZiODZkMzAzNjM5N2JlYzQzODVjYTY2Yzc0NmU0Mzc5Y2IxZWNhZiIsImFsZ29yaXRobSI6IlNIQS0yNTYifSx7Im5hbWUiOiJkYXRhLmpzb24iLCJoYXNoIjoiMDY4NmRkMDcxNGZlZGQyNTJmM2Y4ZjUwMzIzMTRlYTU4YTE4NDliN2JkYWEzZmJjY2IxYjUwNDEzZjg3MDg4MCIsImFsZ29yaXRobSI6IlNIQS0yNTYifSx7Im5hbWUiOiIubWFuaWZlc3QiLCJoYXNoIjoiMmQzZThhODFkYzVmMDRjOGMxNzRlYWQ0NWRkODg2MGIyM2I0OTFhMDA3MWNkNDYxYjJmMWIzMTI3MzkzYmIxNyIsImFsZ29yaXRobSI6IlNIQS0yNTYifV0sImtleWlkIjoiZGVmYXVsdCJ9.PidJt7YnQOamgz8vr2nCeRG4LJDiwQDoElMgOHWLAT1oItJLiWa_MkukzsHTU1GcGWqRAuXUOzvc4d_Wf8J9sA\"\n ],\n \"plugin\": \"_default\"\n}",
+  ".manifest": "{\"revision\":\"r1\",\"roots\":[\"app\"],\"rego_version\":1}\n"
+ }
+}

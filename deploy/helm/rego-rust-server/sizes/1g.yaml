@@ -1,0 +1,10 @@
+# For pods with 1 GiB of memory (docs/deployment.md, "Sizes"):
+#   helm install ... --values deploy/helm/rego-rust-server/sizes/1g.yaml
+settings:
+  threads: 1
+  data-bytes: 67108864
+  long-call-bytes: 67108864
+resources:
+  limits:
+    cpu: "1"
+    memory: 1Gi

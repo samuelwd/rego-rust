@@ -1,0 +1,95 @@
+{
+ "version": 2,
+ "logging": {
+  "prod": true,
+  "log_level": "warn"
+ },
+ "directory": {
+  "db_path": "/db/t.db",
+  "request_timeout": "5s"
+ },
+ "remote_directory": {
+  "address": "0.0.0.0:9292",
+  "insecure": true
+ },
+ "jwt": {
+  "acceptable_time_skew_seconds": 5
+ },
+ "api": {
+  "health": {
+   "listen_address": "0.0.0.0:9494"
+  },
+  "services": {
+   "model": {
+    "grpc": {
+     "listen_address": "0.0.0.0:9292",
+     "certs": {}
+    },
+    "gateway": {
+     "listen_address": "0.0.0.0:9393",
+     "http": true
+    }
+   },
+   "reader": {
+    "grpc": {
+     "listen_address": "0.0.0.0:9292",
+     "certs": {}
+    },
+    "gateway": {
+     "listen_address": "0.0.0.0:9393",
+     "http": true
+    },
+    "needs": [
+     "model"
+    ]
+   },
+   "writer": {
+    "grpc": {
+     "listen_address": "0.0.0.0:9292",
+     "certs": {}
+    },
+    "gateway": {
+     "listen_address": "0.0.0.0:9393",
+     "http": true
+    },
+    "needs": [
+     "model"
+    ]
+   },
+   "importer": {
+    "grpc": {
+     "listen_address": "0.0.0.0:9292",
+     "certs": {}
+    },
+    "gateway": {
+     "listen_address": "0.0.0.0:9393",
+     "http": true
+    },
+    "needs": [
+     "model"
+    ]
+   },
+   "exporter": {
+    "grpc": {
+     "listen_address": "0.0.0.0:9292",
+     "certs": {}
+    },
+    "gateway": {
+     "listen_address": "0.0.0.0:9393",
+     "http": true
+    },
+    "needs": [
+     "model"
+    ]
+   }
+  }
+ },
+ "opa": {
+  "instance_id": "-",
+  "local_bundles": {
+   "paths": [],
+   "skip_verification": true
+  },
+  "config": {}
+ }
+}

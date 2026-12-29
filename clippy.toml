@@ -1,0 +1,3 @@
+# A value's lookup tables are made when they are wanted, and say nothing about
+# the value: its order, equality and hash do not see them.
+ignore-interior-mutability = ["rego_rust::lookup::Lookups"]

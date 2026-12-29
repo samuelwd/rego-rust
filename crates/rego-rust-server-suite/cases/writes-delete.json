@@ -1,0 +1,668 @@
+[
+  {
+    "name": "delete",
+    "about": "A document, twice.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#delete-a-document",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/delete",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": "storage_not_found_error: document does not exist"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/delete"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-missing",
+    "about": "Paths that nothing has.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#delete-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_unknown"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_unknown/x/y"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/kept/x"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-member",
+    "about": "A member, an item, and items that aren't there.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#delete-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/delete_member",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "a": {
+                "b": 1,
+                "c": 2
+              },
+              "l": [
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member/a/b"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member/l/1"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member/l/7"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/delete_member/l/7: array index out of range"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member/l/-"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/delete_member/l/-: array index must be integer"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member/l/x"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: /store/delete_member/l/x: array index must be integer"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/delete_member"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "a": {
+                  "c": 2
+                },
+                "l": [
+                  1,
+                  3
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_member"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-keeps-parent",
+    "about": "The object above a removed document stays.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/delete_parent/x",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_parent/x"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/delete_parent"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_parent"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-virtual",
+    "about": "A rule, a package of rules, and a name below a rule.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#delete-a-document",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/app/allow/x"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "resource_not_found",
+              "message": {
+                "$kind": "string",
+                "$seen": "storage_not_found_error: document does not exist"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/allow"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-mixed",
+    "about": "Data beside rules: only the data goes.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_rule": 3,
+                "inner": {
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/mixed",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "from_data": 1,
+              "inner": {
+                "from_data": 2
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/mixed"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "from_data": 1,
+                "from_rule": 3,
+                "inner": {
+                  "from_data": 2,
+                  "from_rule": 4
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-body",
+    "about": "A body of a DELETE has no effect.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/delete_body",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_body",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/delete_body"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "delete-if-none-match",
+    "about": "`If-None-Match` has no effect.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store/delete_none",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/v1/data/store/delete_none",
+          "headers": [
+            "If-None-Match: *"
+          ]
+        },
+        "answers": [
+          {
+            "status": 204
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/store/delete_none"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  }
+]

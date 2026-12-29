@@ -1,0 +1,4 @@
+{"alg":"ES256"}
+{"keyid":"main","iat":1790000000,"exp":1900000000,"nbf":1.5e9,"scope":"","iss":"x","files":[{"name":"data.json","hash":"00","algorithm":"SHA-512"},{"name":".manifest","hash":"","algorithm":"SHA-384"}]}
+data.json
+{"b":[1.0,"<\u2028\\u003c>"],"a":null}

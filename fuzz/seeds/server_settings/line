@@ -1,0 +1,7 @@
+--policies=/p
+--data-writes
+--socket-mode=660
+--listen=unix:/s
+--network-host=a.example:443
+--network-private=10.0.0.0/8
+--default-decision=app/allow

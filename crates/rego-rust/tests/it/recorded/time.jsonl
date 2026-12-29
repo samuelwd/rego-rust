@@ -1,0 +1,739 @@
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"UTC\\\"]\"), 12, -400, 40)", "answer": -669772800000000001}
+{"call": "time.add_date(json.unmarshal(\"1347443386584951401\"), 12, -23, 40)", "answer": 1669024186584951401}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 40, 22, -1)", "answer": 1320019200000000000}
+{"call": "time.add_date(json.unmarshal(\"0\"), 40, 5, 40)", "answer": 1278806400000000000}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"America/New_York\\\"]\"), 294, -13, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Africa/Casablanca\\\"]\"), 0, -13, 1)", "answer": -34128000000000000}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"\\\", \\\"RFC1123Z\\\"]\"), 33, -400, 12)", "answer": 9213954436854775807}
+{"call": "time.add_date(json.unmarshal(\"[1027410620770448735, \\\"Africa/Casablanca\\\"]\"), 0, -13, -13)", "answer": 992159420770448735}
+{"call": "time.add_date(json.unmarshal(\"[1794382902839034510, \\\"Africa/Casablanca\\\"]\"), -400, 7, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"America/Bogota\\\"]\"), 1, 1, 1)", "answer": 34300800000000001}
+{"call": "time.add_date(json.unmarshal(\"1105420575429752137\"), -173, 12, -6)", "answer": -4322918624570247863}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 12, -400, 0)", "answer": 1036911600000000000}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), 0, 40, 0)", "answer": 1815202800000000000}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"\\\", \\\"RFC1123Z\\\"]\"), 0, -1, -1)", "answer": 1697235200123456789}
+{"call": "time.add_date(json.unmarshal(\"[1280694438056649015, \\\"\\\"]\"), 1, -1, 12)", "answer": 1310588838056649015}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"UTC\\\"]\"), 1, -400, 0)", "answer": 679529600123456789}
+{"call": "time.add_date(json.unmarshal(\"1165411390175240478\"), 0, -400, 0)", "answer": 113491390175240478}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), 1, 0, 0)", "answer": 31535999999999999}
+{"call": "time.add_date(json.unmarshal(\"1700000000123456789\"), -400, 1, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1642712464065806961, \\\"\\\"]\"), 1, 12, -400)", "answer": 1671224464065806961}
+{"call": "time.add_date(json.unmarshal(\"[1756170027543204929, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), -400, 12, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\"]\"), 9, -1, 1)", "answer": 1981494800123456789}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), 1, 40, -236)", "answer": 116207999999999999}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), -400, -400, 12)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), 12, 0, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), 0, 12, 40)", "answer": 1745046000000000000}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Asia/Kathmandu\\\"]\"), -13, 12, 14)", "answer": -377481599999999999}
+{"call": "time.add_date(json.unmarshal(\"[1612471414772686836, \\\"Pacific/Apia\\\"]\"), -13, -13, 40)", "answer": 1171489414772686836}
+{"call": "time.add_date(json.unmarshal(\"[1091215703657121108, \\\"America/Bogota\\\"]\"), -1, -13, -13)", "answer": 1024342103657121108}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), 1, -400, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"America/Bogota\\\"]\"), 1, 0, -13)", "answer": 1760400000000000000}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"), 0, -1, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[5008405402238668856, \\\"\\\", \\\"RFC1123Z\\\"]\"), -1, 12, 1)", "answer": 5008491802238668856}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), 0, 154, 40)", "answer": 408412800000000000}
+{"call": "time.add_date(json.unmarshal(\"0\"), -400, 126, 12)"}
+{"call": "time.add_date(json.unmarshal(\"[3789457621654513277, \\\"Africa/Casablanca\\\"]\"), -13, 21, 37)", "answer": 3437550421654513277}
+{"call": "time.add_date(json.unmarshal(\"1700000000123456789\"), 1, -13, -13)", "answer": 1696198400123456789}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Africa/Casablanca\\\"]\"), 1, 24, -400)", "answer": 60134400000000000}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"America/New_York\\\"]\"), 40, -400, 23)", "answer": 212367600000000001}
+{"call": "time.add_date(json.unmarshal(\"[1391990866629372509, \\\"UTC\\\"]\"), -400, 28, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), 1, 1, 1)", "answer": 1734300800123456789}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 40, -7, 40)", "answer": 2957410800000000000}
+{"call": "time.add_date(json.unmarshal(\"[1137045702698469381, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), -13, 1, 8)", "answer": 730188102698469381}
+{"call": "time.add_date(json.unmarshal(\"[1542335827692292787, \\\"Asia/Kathmandu\\\"]\"), -13, 1, -13)", "answer": 1133577427692292787}
+{"call": "time.add_date(json.unmarshal(\"[-8098302833981261572, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), 0, 12, 12)", "answer": -8065730033981261572}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Europe/Dublin\\\"]\"), 0, 12, -13)", "answer": 1740466800000000000}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), -180, 0, 1)", "answer": -5680103678999999999}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 1, 12, -400)", "answer": 1738566000000000000}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\"]\"), 0, 0, 0)", "answer": -9223372036854775808}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), -1, 40, 1)", "answer": -9149672836854775808}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Asia/Kathmandu\\\"]\"), -400, 0, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[1252798435815394231, \\\"America/New_York\\\"]\"), 9, 40, -13)", "answer": 1640910835815394231}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Pacific/Apia\\\"]\"), -400, -23, 12)"}
+{"call": "time.add_date(json.unmarshal(\"1087155347672423562\"), -400, -1, -400)"}
+{"call": "time.add_date(json.unmarshal(\"1528136901383853432\"), -1, -26, -400)", "answer": 1393612101383853432}
+{"call": "time.add_date(json.unmarshal(\"[1703082422080145226, \\\"America/New_York\\\"]\"), 0, 1, 40)", "answer": 1709216822080145226}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), 12, -400, -1)", "answer": -673315200000000000}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), -13, -13, 12)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), -400, 1, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1642112371838897262, \\\"Pacific/Apia\\\"]\"), -1, -400, -1)", "answer": 558569971838897262}
+{"call": "time.add_date(json.unmarshal(\"[1756787826215701085, \\\"America/Bogota\\\"]\"), 151, -1, -400)", "answer": 6484682226215701085}
+{"call": "time.add_date(json.unmarshal(\"2346501745644245613\"), 12, 0, -13)", "answer": 2724069745644245613}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), -13, -10, 0)", "answer": 1293408000000000000}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"), 0, -1, -400)"}
+{"call": "time.add_date(json.unmarshal(\"1700000000123456789\"), -13, 1, -1)", "answer": 1292278400123456789}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\"]\"), 40, 12, -1)", "answer": 2993840000123456789}
+{"call": "time.add_date(json.unmarshal(\"[1684643092902329880, \\\"Australia/Lord_Howe\\\"]\"), 12, -1, 0)", "answer": 2060742292902329880}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), -21, 0, -13)", "answer": 1046156400000000000}
+{"call": "time.add_date(json.unmarshal(\"0\"), 40, 0, 40)", "answer": 1265760000000000000}
+{"call": "time.add_date(json.unmarshal(\"1180282838573166572\"), 69, 0, -400)", "answer": 3323262038573166572}
+{"call": "time.add_date(json.unmarshal(\"[1499968003832417747, \\\"Europe/Berlin\\\"]\"), 12, -24, 12)", "answer": 1816537603832417747}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"), -29, -14, -1)", "answer": 758185200000000000}
+{"call": "time.add_date(json.unmarshal(\"1175429275434930139\"), -1, -13, 0)", "answer": 1109678875434930139}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), 40, 0, 1)", "answer": 1262390400000000001}
+{"call": "time.add_date(json.unmarshal(\"[-5864495447560722877, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), 40, -1, 12)", "answer": -4603919447560722877}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"America/Bogota\\\"]\"), 40, 40, -16)", "answer": 1366070400000000000}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), -3, -1, 12)", "answer": 1613973600000000000}
+{"call": "time.add_date(json.unmarshal(\"1475256508796189306\"), 40, -400, 1)", "answer": 1685554108796189306}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), 1, -13, 0)", "answer": -2678399999999999}
+{"call": "time.add_date(json.unmarshal(\"1700000000123456789\"), 1, -400, 25)", "answer": 681689600123456789}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), -13, 1, 12)", "answer": 1323388800000000000}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), 0, 1, 27)", "answer": 1734998400000000000}
+{"call": "time.add_date(json.unmarshal(\"[-9020467037894252736, \\\"Pacific/Apia\\\"]\"), -31, -1, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\"]\"), 0, 1, 1)", "answer": 1702678400123456789}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), 26, 0, -1)", "answer": -8403090436854775808}
+{"call": "time.add_date(json.unmarshal(\"-3738892974217651153\"), -1, -13, -13)", "answer": -3805680174217651153}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), -400, 40, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"), 12, -400, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), 1, 1, -13)", "answer": 1743145200000000000}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Asia/Kathmandu\\\"]\"), 40, -400, 1)", "answer": 210470400000000000}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), 40, -400, -1)", "answer": 210297600000000000}
+{"call": "time.add_date(json.unmarshal(\"1449332490116741582\"), 40, 12, 0)", "answer": 2743258890116741582}
+{"call": "time.add_date(json.unmarshal(\"-1\"), -400, -13, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Africa/Casablanca\\\"]\"), -1, -1, -50)", "answer": 1691452800000000000}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"\\\"]\"), -400, 12, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"), 12, 80, 1)", "answer": 2289075200123456789}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), 1, 12, -1)", "answer": 1773039600000000000}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), 1, 1, 1)", "answer": 1764288000000000000}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), 1, 24, 12)", "answer": 1825632000000000000}
+{"call": "time.add_date(json.unmarshal(\"[1519382047346657444, \\\"Asia/Kathmandu\\\"]\"), -13, -233, 10)", "answer": 497184547346657444}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 1, 12, 12)", "answer": 64108799999999999}
+{"call": "time.add_date(json.unmarshal(\"-6811384047386385265\"), -13, 1, 40)", "answer": -7215736047386385265}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"\\\"]\"), -1, -13, 48)", "answer": -61689600000000000}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Europe/Dublin\\\"]\"), -400, -13, 0)"}
+{"call": "time.add_date(json.unmarshal(\"1623875972447069858\"), 12, -13, -10)", "answer": 1967488772447069858}
+{"call": "time.add_date(json.unmarshal(\"[1752119548440753909, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), -13, 0, 1)", "answer": 1341978748440753909}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"America/Bogota\\\"]\"), -400, 17, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"\\\"]\"), -1, 12, -400)", "answer": 1695427200000000000}
+{"call": "time.add_date(json.unmarshal(\"[6669558304481952732, \\\"Europe/Berlin\\\"]\"), -400, -13, 0)", "answer": -5987346503518047268}
+{"call": "time.add_date(json.unmarshal(\"9223372036854775807\"), -400, 93, 40)", "answer": -3151267963145224193}
+{"call": "time.add_date(json.unmarshal(\"9223372036854775807\"), 12, 0, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Pacific/Apia\\\"]\"), -1, -13, 40)", "answer": -62294399999999999}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), 1, 1, -1)"}
+{"call": "time.add_date(json.unmarshal(\"1\"), 23, 0, 0)", "answer": 725846400000000001}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Africa/Casablanca\\\"]\"), 12, 0, 40)", "answer": 382147199999999999}
+{"call": "time.add_date(json.unmarshal(\"-2942443305475153752\"), -13, 1, 12)", "answer": -3349041705475153752}
+{"call": "time.add_date(json.unmarshal(\"[1547185283065610264, \\\"\\\"]\"), -294, -174, 12)", "answer": -8187243516934389736}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), -13, -1, -13)", "answer": 1315958400000000000}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Pacific/Apia\\\"]\"), 12, -270, -13)", "answer": -332553600000000000}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"America/Bogota\\\"]\"), 40, -13, -13)", "answer": 1227052799999999999}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), 1, -400, -400)", "answer": 675043200000000000}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 0, 12, -1)", "answer": 1731536000123456789}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), -400, 18, -6)", "answer": -3352578347145224193}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"\\\"]\"), 12, 12, 12)", "answer": -8812108036854775808}
+{"call": "time.add_date(json.unmarshal(\"[1791627457217425977, \\\"Australia/Lord_Howe\\\"]\"), 40, 1, 40)", "answer": 3060065857217425977}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), 0, 0, -1)", "answer": 1709967600000000000}
+{"call": "time.add_date(json.unmarshal(\"[1644732998267256014, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), 8, 40, -400)", "answer": 1967696198267256014}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), 1, 0, -13)", "answer": 1740466800000000000}
+{"call": "time.add_date(json.unmarshal(\"[-1705323471719747495, \\\"Europe/Berlin\\\"]\"), -13, 1, -23)", "answer": -2114859471719747495}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Pacific/Apia\\\"]\"), 40, -1, 1)", "answer": 1259798400000000000}
+{"call": "time.add_date(json.unmarshal(\"1669205949861631007\"), 40, -400, -1)", "answer": 1879417149861631007}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\"]\"), 28, -274, 1)", "answer": 1863209600123456789}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), 40, -13, 40)", "answer": 2961532800000000000}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), 1, 198, 99)", "answer": -8662722436854775808}
+{"call": "time.add_date(json.unmarshal(\"1259159327883037156\"), 12, -400, -400)", "answer": 551284127883037156}
+{"call": "time.add_date(json.unmarshal(\"0\"), -13, 1, -18)", "answer": -409104000000000000}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), 296, -1, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Pacific/Apia\\\"]\"), 0, -400, 285)", "answer": 8196162436854775807}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Asia/Kathmandu\\\"]\"), -400, 40, -17)"}
+{"call": "time.add_date(json.unmarshal(\"[5642428868503103569, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 246, 28, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Africa/Casablanca\\\"]\"), 40, 0, -27)", "answer": 2989962000000000000}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"America/New_York\\\"]\"), -1, -1, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[1253125177496011392, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), -13, 280, -1)", "answer": 1579112377496011392}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"), 1, 28, -400)", "answer": 1780642800000000000}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Africa/Casablanca\\\"]\"), 256, 40, 0)", "answer": 8183721599999999999}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"America/New_York\\\"]\"), 40, 72, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Australia/Lord_Howe\\\"]\"), -87, -22, 0)", "answer": -1093363200000000000}
+{"call": "time.add_date(json.unmarshal(\"[1763590976307859596, \\\"America/Bogota\\\"]\"), -400, 12, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1303840139491478311, \\\"\\\"]\"), -13, 40, 40)", "answer": 1002304139491478311}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"\\\", \\\"RFC1123Z\\\"]\"), 40, 1, -1)", "answer": -7958648836854775808}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"America/New_York\\\"]\"), -400, -1, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), -1, 40, 27)", "answer": 1775861000123456789}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"), -240, 40, 9)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), -1, -111, 40)"}
+{"call": "time.add_date(json.unmarshal(\"-3111380279004021291\"), 40, 40, -1)", "answer": -1743927479004021291}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"America/New_York\\\"]\"), -13, -400, 1)", "answer": 237849200123456789}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), 116, -400, -45)", "answer": 2604873600000000000}
+{"call": "time.add_date(json.unmarshal(\"461790125725273141\"), -7, -255, -47)", "answer": -433832274274726859}
+{"call": "time.add_date(json.unmarshal(\"[-3455910672596523967, \\\"Asia/Kathmandu\\\"]\"), -13, 40, -15)", "answer": -3762285072596523967}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"\\\"]\"), -13, 12, 0)", "answer": 1331362800000000000}
+{"call": "time.add_date(json.unmarshal(\"9223372036854775807\"), 12, -4611686018427387904, 23)"}
+{"call": "time.add_date(json.unmarshal(\"[1307715840303693020, \\\"America/New_York\\\"]\"), 584554049253, 4611686018427387904, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), -4611686018427387904, 1, -13)", "answer": 1701454976123456789}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"), 1, -4611686018427387904, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Europe/Dublin\\\"]\"), 263, 18446744073709551, 162)"}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), 0, -584554049254, 25)"}
+{"call": "time.add_date(json.unmarshal(\"[1511601936437159081, \\\"America/New_York\\\"]\"), -400, 9223372036854775807, 28)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), -400, 9223372036854775807, 1000000000000)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 279, -400, 18446744073709551)"}
+{"call": "time.add_date(json.unmarshal(\"9223372036854775807\"), 584554049253, -400, -74)", "answer": 8138162820854775807}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\"]\"), 18446744073709551, 0, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Europe/Berlin\\\"]\"), -11, 0, 584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"[1442615013382451169, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), -166, 18446744073709551, 287)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"), 12, 584554049253, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), 2147483648, 0, 83)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 1, -1000000000000, 14)"}
+{"call": "time.add_date(json.unmarshal(\"1198419822680686088\"), 13, 40, 9223372036854775807)", "answer": 1713795822680686088}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Europe/Dublin\\\"]\"), 1, 1, 18446744073709551)"}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), -400, 4611686018427387904, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), 1, 4611686018427387904, -1000000000000)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 40, 18446744073709551, 4611686018427387904)"}
+{"call": "time.add_date(json.unmarshal(\"[1453079709552642904, \\\"Europe/Dublin\\\"]\"), 40, 12, 584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), 9223372036854775807, 1, -400)", "answer": 9159916420854775807}
+{"call": "time.add_date(json.unmarshal(\"9223372036854775807\"), -1, 292277022399, 18446744073709551)"}
+{"call": "time.add_date(json.unmarshal(\"[2122422004577757173, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), -29, -1, 9223372036854775807)", "answer": 1204508404577757173}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Pacific/Apia\\\"]\"), 9223372036854775807, -400, 40)", "answer": 650035584000000000}
+{"call": "time.add_date(json.unmarshal(\"0\"), 18446744073709551, -13, -206)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"\\\"]\"), -584554049254, 0, -1)", "answer": -4716416000000001}
+{"call": "time.add_date(json.unmarshal(\"[1326322796718942415, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 1000000000000, -289, 11)"}
+{"call": "time.add_date(json.unmarshal(\"1\"), 18446744073709551, 282, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"America/New_York\\\"]\"), -584554049254, 0, 9223372036854775807)", "answer": -4716416000000001}
+{"call": "time.add_date(json.unmarshal(\"[1749890557128779026, \\\"UTC\\\"]\"), -13, 584554049253, -188)"}
+{"call": "time.add_date(json.unmarshal(\"[3485116514118887424, \\\"Europe/Berlin\\\"]\"), -13, 40, 2147483648)"}
+{"call": "time.add_date(json.unmarshal(\"0\"), -13, 1000000000000, 12)"}
+{"call": "time.add_date(json.unmarshal(\"[1453475722325389721, \\\"\\\"]\"), 40, -1, 584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), 275, 2147483648, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Australia/Lord_Howe\\\"]\"), -9223372036854775808, -400, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[1178464750339673062, \\\"Asia/Kathmandu\\\"]\"), -400, 18446744073709551, -9223372036854775808)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), -9223372036854775808, 4611686018427387904, -26)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 1000000000000, -1000000000000, -1)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Europe/Dublin\\\"]\"), 12, 12, 4611686018427387904)"}
+{"call": "time.add_date(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"), 1000000000000, -400, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Asia/Kathmandu\\\"]\"), -13, 40, 18446744073709551)"}
+{"call": "time.add_date(json.unmarshal(\"[6356480646102789845, \\\"America/New_York\\\"]\"), 1, 1, 2147483648)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\"]\"), -13, 1, 2147483648)"}
+{"call": "time.add_date(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), 584554049254, -400, 0)", "answer": 662860784000000000}
+{"call": "time.add_date(json.unmarshal(\"-1\"), -1000000000000, 4611686018427387904, 10)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Asia/Kathmandu\\\"]\"), -127, -4611686018427387904, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[1791853943394906783, \\\"America/New_York\\\"]\"), -13, -400, 584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), 1000000000000, 1, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"UTC\\\"]\"), 15, -182400159874519100, -105)"}
+{"call": "time.add_date(json.unmarshal(\"-1\"), -1, 2147483648, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 139, -9223372036854775808, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"), -584554049254, 584554049254, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"America/Bogota\\\"]\"), 0, 584554049254, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[1742082218244258075, \\\"\\\"]\"), 292277022399, -400, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"UTC\\\"]\"), 7, -4611686018427387904, 0)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\"]\"), 12, 40, 584554049253)"}
+{"call": "time.add_date(json.unmarshal(\"[6226791005203691817, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), 12, -1, 4611686018427387904)", "answer": 6602803805203691817}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Europe/Dublin\\\"]\"), -400, 9223372036854775807, 9223372036854775807)"}
+{"call": "time.add_date(json.unmarshal(\"1\"), -4611686018427387904, -13, -584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"-9223372036854775808\"), -13, 0, 18446744073709551)"}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), 40, -5, 9223372036854775807)", "answer": 2978985600000000000}
+{"call": "time.add_date(json.unmarshal(\"[1677623480219314762, \\\"Europe/Berlin\\\"]\"), -13, 12, -584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"[1, \\\"Asia/Kathmandu\\\"]\"), 2147483648, 1, -400)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Pacific/Apia\\\"]\"), -400, 8462662720998852054, 1)"}
+{"call": "time.add_date(json.unmarshal(\"[4115099990890977872, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), 2147483648, -9223372036854775808, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[-4978225572902446880, \\\"Pacific/Apia\\\"]\"), -1000000000000, -1, 40)"}
+{"call": "time.add_date(json.unmarshal(\"[1729987200000000000, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), 258, 292277022399, -584554049254)"}
+{"call": "time.add_date(json.unmarshal(\"[1362707225019952228, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 40, -1364427088570354482, -9223372036854775808)"}
+{"call": "time.add_date(json.unmarshal(\"[1176464746950175990, \\\"America/Bogota\\\"]\"), 24, 40, -8117572226573239739)"}
+{"call": "time.add_date(json.unmarshal(\"[1659397112875384590, \\\"Asia/Kathmandu\\\"]\"), -400, -584554049254, -188)"}
+{"call": "time.add_date(json.unmarshal(\"1710054000000000000\"), -4611686018427387904, -1000000000000, 0)"}
+{"call": "time.add_date(json.unmarshal(\"1729987200000000000\"), -1, -21, 924980677720672502)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), 0, -1000000000000, 12)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"), 0, 4611686018427387904, -233)"}
+{"call": "time.add_date(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\"]\"), 40, -1000000000000, -13)"}
+{"call": "time.add_date(json.unmarshal(\"[-6790373032807302118, \\\"Australia/Lord_Howe\\\"]\"), 5, 18446744073709551, 177)"}
+{"call": "time.add_date(json.unmarshal(\"[9223372036854775807, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), -1, -400, -7237319073452189972)"}
+{"call": "time.add_date(json.unmarshal(\"[-1, \\\"\\\"]\"), 0, 18446744073709551, 1)"}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1371149168258062568, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"))", "answer": [43,5,12,18,46,8]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"), json.unmarshal(\"[-2705164898516415996, \\\"America/New_York\\\"]\"))", "answer": [378,0,0,18,28,55]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [237,5,15,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"UTC\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"Europe/Berlin\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"UTC\\\"]\"), json.unmarshal(\"[1272386735696790951, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [13,6,17,5,27,45]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"))", "answer": [0,3,25,8,46,40]}
+{"call": "time.diff(json.unmarshal(\"1\"), json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": [292,3,9,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"UTC\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [54,2,9,7,0,1]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[1, \\\"Europe/Dublin\\\"]\"))", "answer": [0,0,0,0,0,1]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"-1\"))", "answer": [54,2,10,7,0,1]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[-1, \\\"Pacific/Apia\\\"]\"))", "answer": [0,0,0,0,0,1]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"Australia/Lord_Howe\\\"]\"), json.unmarshal(\"1208934332749594928\"))", "answer": [330,7,2,6,46,29]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"America/New_York\\\"]\"), json.unmarshal(\"[-1, \\\"\\\"]\"))", "answer": [0,0,0,0,0,1]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"UTC\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Africa/Casablanca\\\"]\"))", "answer": [347,1,5,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[0, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [53,10,13,23,13,20]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/New_York\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"))", "answer": [346,5,19,7,43,19]}
+{"call": "time.diff(json.unmarshal(\"[1010833077418749307, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"1\"))", "answer": [32,0,11,11,12,57]}
+{"call": "time.diff(json.unmarshal(\"1680328387128327425\"), json.unmarshal(\"1\"))", "answer": [53,3,0,5,53,7]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"America/Bogota\\\"]\"))", "answer": [238,4,27,2,33,56]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"))", "answer": [53,10,13,22,13,20]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"1355686973759172052\"))", "answer": [42,11,15,19,42,54]}
+{"call": "time.diff(json.unmarshal(\"[1308251096352692718, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"1308519574238271782\"))", "answer": [0,0,3,2,34,38]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"\\\"]\"), json.unmarshal(\"[1750927987243162443, \\\"\\\"]\"))", "answer": [55,5,25,8,53,8]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/New_York\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [346,5,19,7,43,19]}
+{"call": "time.diff(json.unmarshal(\"[1370246042468366456, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": [248,10,8,15,53,14]}
+{"call": "time.diff(json.unmarshal(\"9223372036854775807\"), json.unmarshal(\"[1369164417516312586, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [248,10,21,4,20,19]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[5479331241039028123, \\\"Pacific/Apia\\\"]\"))", "answer": [119,9,5,6,14,1]}
+{"call": "time.diff(json.unmarshal(\"1093370591755112774\"), json.unmarshal(\"[0, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [34,7,23,18,3,11]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"1700000000123456789\"))", "answer": [53,10,13,21,13,21]}
+{"call": "time.diff(json.unmarshal(\"1\"), json.unmarshal(\"-9223372036854775808\"))", "answer": [292,3,9,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[1421654792370914565, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1588115133192411447, \\\"Africa/Casablanca\\\"]\"))", "answer": [5,3,9,14,59,1]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"1710054000000000000\"))", "answer": [54,2,9,7,0,1]}
+{"call": "time.diff(json.unmarshal(\"1154359522203009014\"), json.unmarshal(\"1070712932863740950\"))", "answer": [2,7,25,3,9,50]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"[1224467608892375077, \\\"Africa/Casablanca\\\"]\"))", "answer": [253,5,22,21,53,48]}
+{"call": "time.diff(json.unmarshal(\"[-8546532294179460785, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[7645866797166301207, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"))", "answer": [513,1,12,1,5,8]}
+{"call": "time.diff(json.unmarshal(\"1422635040294853565\"), json.unmarshal(\"[0, \\\"Europe/Dublin\\\"]\"))", "answer": [45,0,29,16,24,0]}
+{"call": "time.diff(json.unmarshal(\"1\"), json.unmarshal(\"[1543085359362824394, \\\"Pacific/Apia\\\"]\"))", "answer": [48,10,23,18,49,19]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[1027144823938758068, \\\"Africa/Casablanca\\\"]\"))", "answer": [32,6,19,6,15,23]}
+{"call": "time.diff(json.unmarshal(\"-9223372036854775808\"), json.unmarshal(\"-1\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1465295263993797214, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"America/New_York\\\"]\"))", "answer": [7,9,2,20,32,17]}
+{"call": "time.diff(json.unmarshal(\"1520277250420947014\"), json.unmarshal(\"[9223372036854775807, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"))", "answer": [244,1,6,4,33,6]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1169765917140348790, \\\"America/Bogota\\\"]\"))", "answer": [37,0,24,23,58,37]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"0\"))", "answer": [292,3,10,0,17,37]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"America/Bogota\\\"]\"), json.unmarshal(\"-9223372036854775808\"))", "answer": [346,1,23,21,56,53]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"1729987200000000000\"))", "answer": [347,1,6,0,43,19]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [346,5,19,6,47,17]}
+{"call": "time.diff(json.unmarshal(\"[1384468770445969719, \\\"\\\"]\"), json.unmarshal(\"7969034004517711574\"))", "answer": [208,7,28,5,53,54]}
+{"call": "time.diff(json.unmarshal(\"1\"), json.unmarshal(\"[-9223372036854775808, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"))", "answer": [292,3,9,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[1714504460086546133, \\\"Australia/Lord_Howe\\\"]\"), json.unmarshal(\"[2587711436164529394, \\\"Asia/Kathmandu\\\"]\"))", "answer": [27,8,0,13,59,36]}
+{"call": "time.diff(json.unmarshal(\"[-82607542608963452, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"))", "answer": [294,10,22,2,49,39]}
+{"call": "time.diff(json.unmarshal(\"[1327696225770960779, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"))", "answer": [11,9,18,2,42,55]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[-1, \\\"Europe/Berlin\\\"]\"))", "answer": [54,2,9,7,15,1]}
+{"call": "time.diff(json.unmarshal(\"1710054000000000000\"), json.unmarshal(\"[1561024501695863246, \\\"Asia/Kathmandu\\\"]\"))", "answer": [4,8,19,21,4,59]}
+{"call": "time.diff(json.unmarshal(\"0\"), json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [53,10,13,22,13,20]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1, \\\"UTC\\\"]\"))", "answer": [0,0,0,0,0,1]}
+{"call": "time.diff(json.unmarshal(\"1729987200000000000\"), json.unmarshal(\"[0, \\\"\\\"]\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"America/Bogota\\\"]\"), json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1424138367750325195, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [9,0,21,5,0,33]}
+{"call": "time.diff(json.unmarshal(\"9223372036854775807\"), json.unmarshal(\"[9223372036854775807, \\\"Asia/Kathmandu\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"America/Bogota\\\"]\"), json.unmarshal(\"[1786836035659705908, \\\"Asia/Kathmandu\\\"]\"))", "answer": [348,10,24,23,4,8]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/New_York\\\"]\"), json.unmarshal(\"5721024445712636901\"))", "answer": [127,1,7,6,27,25]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"9223372036854775807\"))", "answer": [238,1,1,16,47,16]}
+{"call": "time.diff(json.unmarshal(\"[5899730841052996203, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"1294367389103226112\"))", "answer": [145,11,7,19,37,32]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[-1, \\\"Pacific/Apia\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1588308850502977588, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"-1\"))", "answer": [50,4,0,5,9,11]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"America/New_York\\\"]\"))", "answer": [292,3,10,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"[-1, \\\"America/Bogota\\\"]\"))", "answer": [292,3,11,0,17,36]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1729987200000000000, \\\"Asia/Kathmandu\\\"]\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"), json.unmarshal(\"[1156853214478330038, \\\"Europe/Berlin\\\"]\"))", "answer": [255,7,13,11,40,22]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"America/New_York\\\"]\"))", "answer": [346,1,23,22,27,33]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1016384606293123888, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [21,11,23,14,56,34]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Europe/Berlin\\\"]\"), json.unmarshal(\"[1374842340278530226, \\\"UTC\\\"]\"))", "answer": [11,3,0,11,21,0]}
+{"call": "time.diff(json.unmarshal(\"9223372036854775807\"), json.unmarshal(\"[-1, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [292,3,10,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"1737255254658597024\"), json.unmarshal(\"[1495407193189323264, \\\"\\\"]\"))", "answer": [7,7,28,4,1,1]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Europe/Berlin\\\"]\"), json.unmarshal(\"[1615253534904776958, \\\"Pacific/Apia\\\"]\"))", "answer": [3,7,17,23,27,46]}
+{"call": "time.diff(json.unmarshal(\"1729987200000000000\"), json.unmarshal(\"1710054000000000000\"))", "answer": [0,7,16,17,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Australia/Lord_Howe\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": [238,1,1,16,17,16]}
+{"call": "time.diff(json.unmarshal(\"1710054000000000000\"), json.unmarshal(\"[1291159668707679312, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [13,3,9,7,32,12]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"UTC\\\"]\"), json.unmarshal(\"[-1, \\\"America/Bogota\\\"]\"))", "answer": [54,2,9,7,0,1]}
+{"call": "time.diff(json.unmarshal(\"1729987200000000000\"), json.unmarshal(\"0\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"America/New_York\\\"]\"), json.unmarshal(\"-2178139452394477093\"))", "answer": [122,10,21,20,57,33]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"1710054000000000000\"))", "answer": [0,7,16,17,0,0]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[-1, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"1\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"\\\"]\"), json.unmarshal(\"[1340112765669059435, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [334,8,28,13,20,2]}
+{"call": "time.diff(json.unmarshal(\"0\"), json.unmarshal(\"1729987200000000000\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"1710054000000000000\"), json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\"]\"))", "answer": [0,3,25,8,46,40]}
+{"call": "time.diff(json.unmarshal(\"-9223372036854775808\"), json.unmarshal(\"[-1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"\\\"]\"), json.unmarshal(\"[1206090846659049680, \\\"America/New_York\\\"]\"))", "answer": [254,0,21,14,33,10]}
+{"call": "time.diff(json.unmarshal(\"[2148254513826315938, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[1, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [68,0,28,1,21,53]}
+{"call": "time.diff(json.unmarshal(\"-9223372036854775808\"), json.unmarshal(\"0\"))", "answer": [292,3,9,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"), json.unmarshal(\"[1, \\\"Pacific/Apia\\\"]\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"America/New_York\\\"]\"), json.unmarshal(\"[1160376046996495553, \\\"UTC\\\"]\"))", "answer": [36,9,8,7,40,46]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [53,10,13,22,13,20]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [584,6,20,23,38,17]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[1468727263242738940, \\\"Pacific/Apia\\\"]\"))", "answer": [46,6,16,3,47,43]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"\\\"]\"), json.unmarshal(\"-7229790872974593909\"))", "answer": [283,11,3,3,14,33]}
+{"call": "time.diff(json.unmarshal(\"9223372036854775807\"), json.unmarshal(\"[-7664872071044305917, \\\"Africa/Casablanca\\\"]\"))", "answer": [535,2,1,18,55,8]}
+{"call": "time.diff(json.unmarshal(\"[1326670829937456402, \\\"Europe/Berlin\\\"]\"), json.unmarshal(\"[1380454176509005139, \\\"Asia/Kathmandu\\\"]\"))", "answer": [1,8,13,12,49,7]}
+{"call": "time.diff(json.unmarshal(\"[1653350752846283925, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"))", "answer": [344,8,2,23,53,9]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [292,3,11,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"1700000000123456789\"), json.unmarshal(\"[-1, \\\"UTC\\\"]\"))", "answer": [53,10,13,22,13,21]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Pacific/Apia\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"-9223372036854775808\"))", "answer": [584,6,21,0,1,29]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[-1494640824470399667, \\\"Europe/Dublin\\\"]\"))", "answer": [102,2,5,3,0,25]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\"]\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [0,7,16,17,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[1, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [54,2,9,7,15,0]}
+{"call": "time.diff(json.unmarshal(\"1729987200000000000\"), json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": [0,7,16,17,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1489100742636843063, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"Australia/Lord_Howe\\\", \\\"RFC1123Z\\\"]\"))", "answer": [245,1,2,0,41,34]}
+{"call": "time.diff(json.unmarshal(\"[1405374410531197758, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"[7505533688858068249, \\\"Africa/Casablanca\\\"]\"))", "answer": [193,3,20,16,41,18]}
+{"call": "time.diff(json.unmarshal(\"1056520963825800813\"), json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [20,4,19,16,10,37]}
+{"call": "time.diff(json.unmarshal(\"[3580704236761967448, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[1657542590207176981, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [60,11,8,19,34,6]}
+{"call": "time.diff(json.unmarshal(\"[1435437640888119158, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"))", "answer": [246,9,14,3,6,36]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"Africa/Casablanca\\\"]\"), json.unmarshal(\"[1601432913054666332, \\\"Africa/Casablanca\\\"]\"))", "answer": [50,8,29,3,28,33]}
+{"call": "time.diff(json.unmarshal(\"1331676630904478130\"), json.unmarshal(\"1639230745773695920\"))", "answer": [9,8,28,15,41,55]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"UTC\\\"]\"), json.unmarshal(\"3736638409933598680\"))", "answer": [118,4,28,3,6,49]}
+{"call": "time.diff(json.unmarshal(\"1710054000000000000\"), json.unmarshal(\"-1\"))", "answer": [54,2,9,7,0,1]}
+{"call": "time.diff(json.unmarshal(\"[1187002589486337165, \\\"America/New_York\\\"]\"), json.unmarshal(\"[0, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [37,7,12,11,56,29]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[1696786029934826498, \\\"UTC\\\"]\"))", "answer": [1,0,18,6,32,51]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"America/Bogota\\\"]\"), json.unmarshal(\"[1729987200000000000, \\\"Asia/Kathmandu\\\"]\"))", "answer": [54,9,26,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [53,10,13,23,13,20]}
+{"call": "time.diff(json.unmarshal(\"1\"), json.unmarshal(\"[1617287398588547928, \\\"Asia/Kathmandu\\\"]\"))", "answer": [51,3,0,14,29,58]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[8942920941468746239, \\\"UTC\\\"]\"))", "answer": [575,8,2,1,54,59]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1, \\\"Europe/Berlin\\\"]\"))", "answer": [54,9,26,1,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1764354853098939842, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[0, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [55,10,27,19,34,13]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/Bogota\\\"]\"), json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"America/Bogota\\\"]\"), json.unmarshal(\"1436550172815993424\"))", "answer": [45,6,9,17,42,52]}
+{"call": "time.diff(json.unmarshal(\"[1729987200000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[-3797497965939311928, \\\"America/New_York\\\", \\\"RFC1123Z\\\"]\"))", "answer": [175,1,27,12,29,2]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1112386829286840320, \\\"Europe/Berlin\\\"]\"))", "answer": [18,11,8,10,39,31]}
+{"call": "time.diff(json.unmarshal(\"[1, \\\"UTC\\\"]\"), json.unmarshal(\"[1700000000123456789, \\\"Pacific/Apia\\\"]\"))", "answer": [53,10,13,22,13,20]}
+{"call": "time.diff(json.unmarshal(\"1700000000123456789\"), json.unmarshal(\"1700000000123456789\"))", "answer": [0,0,0,0,0,0]}
+{"call": "time.diff(json.unmarshal(\"[1244718108784368923, \\\"Pacific/Apia\\\"]\"), json.unmarshal(\"[-9223372036854775808, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [331,8,19,11,16,1]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"9223372036854775807\"))", "answer": [238,4,27,1,33,56]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Europe/Dublin\\\"]\"), json.unmarshal(\"[0, \\\"Europe/Dublin\\\"]\"))", "answer": [54,2,9,6,0,0]}
+{"call": "time.diff(json.unmarshal(\"1729987200000000000\"), json.unmarshal(\"1700000000123456789\"))", "answer": [0,11,12,1,46,40]}
+{"call": "time.diff(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Dublin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1729987200000000000, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"))", "answer": [347,1,6,1,12,38]}
+{"call": "time.diff(json.unmarshal(\"[0, \\\"UTC\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[9223372036854775807, \\\"Europe/Dublin\\\"]\"))", "answer": [292,3,10,23,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"UTC\\\"]\"), json.unmarshal(\"-9223372036854775808\"))", "answer": [346,5,19,6,47,17]}
+{"call": "time.diff(json.unmarshal(\"[4394982931569529531, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"-1\"))", "answer": [139,3,8,21,35,32]}
+{"call": "time.diff(json.unmarshal(\"1637642727373519523\"), json.unmarshal(\"[-9223372036854775808, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [344,2,2,4,32,44]}
+{"call": "time.diff(json.unmarshal(\"-1\"), json.unmarshal(\"9223372036854775807\"))", "answer": [292,3,10,23,47,17]}
+{"call": "time.diff(json.unmarshal(\"1710054000000000000\"), json.unmarshal(\"[1729987200000000000, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [0,7,16,17,0,0]}
+{"call": "time.diff(json.unmarshal(\"[9223372036854775807, \\\"Asia/Kathmandu\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"1710054000000000000\"))", "answer": [238,1,1,16,47,16]}
+{"call": "time.diff(json.unmarshal(\"[1710054000000000000, \\\"Asia/Kathmandu\\\"]\"), json.unmarshal(\"[-1, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [54,2,9,7,15,1]}
+{"call": "time.diff(json.unmarshal(\"[1700000000123456789, \\\"Australia/Lord_Howe\\\"]\"), json.unmarshal(\"[-1, \\\"\\\"]\"))", "answer": [53,10,13,23,13,21]}
+{"call": "time.diff(json.unmarshal(\"[-1, \\\"\\\", \\\"RFC1123Z\\\"]\"), json.unmarshal(\"[1729987200000000000, \\\"UTC\\\"]\"))", "answer": [54,9,26,0,0,1]}
+{"call": "time.date(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [1677,9,21]}
+{"call": "time.clock(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [1,6,11]}
+{"call": "time.weekday(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[-9223372036854775808, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Tue, 21 Sep 1677 01:06:11 +0053"}
+{"call": "time.date(json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"))", "answer": [2262,4,11]}
+{"call": "time.clock(json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"))", "answer": [23,47,16]}
+{"call": "time.weekday(json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"[9223372036854775807, \\\"Africa/Casablanca\\\"]\"))", "answer": "2262-04-11T23:47:16.854775807Z"}
+{"call": "time.date(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [9,59,59]}
+{"call": "time.weekday(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"[-1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "1970-01-01T09:59:59.999999999+10:00"}
+{"call": "time.date(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"))", "answer": [2024,3,10]}
+{"call": "time.clock(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"))", "answer": [20,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"[1710054000000000000, \\\"Pacific/Apia\\\"]\"))", "answer": "2024-03-10T20:00:00+13:00"}
+{"call": "time.date(json.unmarshal(\"[1729987200000000000, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [2024,10,27]}
+{"call": "time.clock(json.unmarshal(\"[1729987200000000000, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [0,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1729987200000000000, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"[1729987200000000000, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Sun, 27 Oct 2024 00:00:00 +0000"}
+{"call": "time.date(json.unmarshal(\"[1319739451663857580, \\\"Asia/Kathmandu\\\"]\"))", "answer": [2011,10,28]}
+{"call": "time.clock(json.unmarshal(\"[1319739451663857580, \\\"Asia/Kathmandu\\\"]\"))", "answer": [0,2,31]}
+{"call": "time.weekday(json.unmarshal(\"[1319739451663857580, \\\"Asia/Kathmandu\\\"]\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"[1319739451663857580, \\\"Asia/Kathmandu\\\"]\"))", "answer": "2011-10-28T00:02:31.66385758+05:45"}
+{"call": "time.date(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": [1677,9,21]}
+{"call": "time.clock(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": [12,45,47]}
+{"call": "time.weekday(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[-9223372036854775808, \\\"Pacific/Apia\\\"]\"))", "answer": "1677-09-21T12:45:47.145224192+12:33"}
+{"call": "time.date(json.unmarshal(\"[1040391329810865112, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [2002,12,20]}
+{"call": "time.clock(json.unmarshal(\"[1040391329810865112, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": [14,35,29]}
+{"call": "time.weekday(json.unmarshal(\"[1040391329810865112, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"[1040391329810865112, \\\"Europe/Berlin\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Fri, 20 Dec 2002 14:35:29 +0100"}
+{"call": "time.date(json.unmarshal(\"[1630833935700527383, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [2021,9,5]}
+{"call": "time.clock(json.unmarshal(\"[1630833935700527383, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": [9,25,35]}
+{"call": "time.weekday(json.unmarshal(\"[1630833935700527383, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"[1630833935700527383, \\\"\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Sun, 05 Sep 2021 09:25:35 +0000"}
+{"call": "time.date(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": [2024,3,10]}
+{"call": "time.clock(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": [7,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"[1710054000000000000, \\\"Africa/Casablanca\\\"]\"))", "answer": "2024-03-10T07:00:00Z"}
+{"call": "time.date(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [2023,11,14]}
+{"call": "time.clock(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": [23,13,20]}
+{"call": "time.weekday(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[1700000000123456789, \\\"Africa/Casablanca\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Tue, 14 Nov 2023 23:13:20 +0100"}
+{"call": "time.date(json.unmarshal(\"1599987788975399378\"))", "answer": [2020,9,13]}
+{"call": "time.clock(json.unmarshal(\"1599987788975399378\"))", "answer": [9,3,8]}
+{"call": "time.weekday(json.unmarshal(\"1599987788975399378\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"1599987788975399378\"))", "answer": "2020-09-13T09:03:08.975399378Z"}
+{"call": "time.date(json.unmarshal(\"9223372036854775807\"))", "answer": [2262,4,11]}
+{"call": "time.clock(json.unmarshal(\"9223372036854775807\"))", "answer": [23,47,16]}
+{"call": "time.weekday(json.unmarshal(\"9223372036854775807\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"9223372036854775807\"))", "answer": "2262-04-11T23:47:16.854775807Z"}
+{"call": "time.date(json.unmarshal(\"-9223372036854775808\"))", "answer": [1677,9,21]}
+{"call": "time.clock(json.unmarshal(\"-9223372036854775808\"))", "answer": [0,12,43]}
+{"call": "time.weekday(json.unmarshal(\"-9223372036854775808\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"-9223372036854775808\"))", "answer": "1677-09-21T00:12:43.145224192Z"}
+{"call": "time.date(json.unmarshal(\"9223372036854775807\"))", "answer": [2262,4,11]}
+{"call": "time.clock(json.unmarshal(\"9223372036854775807\"))", "answer": [23,47,16]}
+{"call": "time.weekday(json.unmarshal(\"9223372036854775807\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"9223372036854775807\"))", "answer": "2262-04-11T23:47:16.854775807Z"}
+{"call": "time.date(json.unmarshal(\"[1064441941411846502, \\\"Africa/Casablanca\\\"]\"))", "answer": [2003,9,24]}
+{"call": "time.clock(json.unmarshal(\"[1064441941411846502, \\\"Africa/Casablanca\\\"]\"))", "answer": [22,19,1]}
+{"call": "time.weekday(json.unmarshal(\"[1064441941411846502, \\\"Africa/Casablanca\\\"]\"))", "answer": "Wednesday"}
+{"call": "time.format(json.unmarshal(\"[1064441941411846502, \\\"Africa/Casablanca\\\"]\"))", "answer": "2003-09-24T22:19:01.411846502Z"}
+{"call": "time.date(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": [2262,4,11]}
+{"call": "time.clock(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": [23,47,16]}
+{"call": "time.weekday(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"[9223372036854775807, \\\"UTC\\\"]\"))", "answer": "2262-04-11T23:47:16.854775807Z"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [10,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"[0, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "1970-01-01T10:00:00+10:00"}
+{"call": "time.date(json.unmarshal(\"1710054000000000000\"))", "answer": [2024,3,10]}
+{"call": "time.clock(json.unmarshal(\"1710054000000000000\"))", "answer": [7,0,0]}
+{"call": "time.weekday(json.unmarshal(\"1710054000000000000\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"1710054000000000000\"))", "answer": "2024-03-10T07:00:00Z"}
+{"call": "time.date(json.unmarshal(\"2255604695643302022\"))", "answer": [2041,6,23]}
+{"call": "time.clock(json.unmarshal(\"2255604695643302022\"))", "answer": [12,51,35]}
+{"call": "time.weekday(json.unmarshal(\"2255604695643302022\"))", "answer": "Sunday"}
+{"call": "time.format(json.unmarshal(\"2255604695643302022\"))", "answer": "2041-06-23T12:51:35.643302022Z"}
+{"call": "time.date(json.unmarshal(\"[1, \\\"\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"[1, \\\"\\\"]\"))", "answer": [0,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1, \\\"\\\"]\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"[1, \\\"\\\"]\"))", "answer": "1970-01-01T00:00:00.000000001Z"}
+{"call": "time.date(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"))", "answer": [1677,9,21]}
+{"call": "time.clock(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"))", "answer": [5,53,59]}
+{"call": "time.weekday(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[-9223372036854775808, \\\"Asia/Kathmandu\\\"]\"))", "answer": "1677-09-21T05:53:59.145224192+05:41"}
+{"call": "time.date(json.unmarshal(\"[5948618380141637969, \\\"Pacific/Apia\\\"]\"))", "answer": [2158,7,4]}
+{"call": "time.clock(json.unmarshal(\"[5948618380141637969, \\\"Pacific/Apia\\\"]\"))", "answer": [6,59,40]}
+{"call": "time.weekday(json.unmarshal(\"[5948618380141637969, \\\"Pacific/Apia\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[5948618380141637969, \\\"Pacific/Apia\\\"]\"))", "answer": "2158-07-04T06:59:40.141637969+13:00"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"UTC\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"[0, \\\"UTC\\\"]\"))", "answer": [0,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[0, \\\"UTC\\\"]\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"[0, \\\"UTC\\\"]\"))", "answer": "1970-01-01T00:00:00Z"}
+{"call": "time.date(json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"))", "answer": [2024,10,26]}
+{"call": "time.clock(json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"))", "answer": [20,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"))", "answer": "Saturday"}
+{"call": "time.format(json.unmarshal(\"[1729987200000000000, \\\"America/New_York\\\"]\"))", "answer": "2024-10-26T20:00:00-04:00"}
+{"call": "time.date(json.unmarshal(\"[1409671387012580748, \\\"UTC\\\"]\"))", "answer": [2014,9,2]}
+{"call": "time.clock(json.unmarshal(\"[1409671387012580748, \\\"UTC\\\"]\"))", "answer": [15,23,7]}
+{"call": "time.weekday(json.unmarshal(\"[1409671387012580748, \\\"UTC\\\"]\"))", "answer": "Tuesday"}
+{"call": "time.format(json.unmarshal(\"[1409671387012580748, \\\"UTC\\\"]\"))", "answer": "2014-09-02T15:23:07.012580748Z"}
+{"call": "time.date(json.unmarshal(\"[1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"[1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": [10,0,0]}
+{"call": "time.weekday(json.unmarshal(\"[1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"[1, \\\"Australia/Lord_Howe\\\"]\"))", "answer": "1970-01-01T10:00:00.000000001+10:00"}
+{"call": "time.date(json.unmarshal(\"[1162405312359734196, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [2006,11,1]}
+{"call": "time.clock(json.unmarshal(\"[1162405312359734196, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": [13,21,52]}
+{"call": "time.weekday(json.unmarshal(\"[1162405312359734196, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Wednesday"}
+{"call": "time.format(json.unmarshal(\"[1162405312359734196, \\\"America/Bogota\\\", \\\"RFC1123Z\\\"]\"))", "answer": "Wed, 01 Nov 2006 13:21:52 -0500"}
+{"call": "time.date(json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\"]\"))", "answer": [2262,4,11]}
+{"call": "time.clock(json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\"]\"))", "answer": [18,47,16]}
+{"call": "time.weekday(json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\"]\"))", "answer": "Friday"}
+{"call": "time.format(json.unmarshal(\"[9223372036854775807, \\\"America/Bogota\\\"]\"))", "answer": "2262-04-11T18:47:16.854775807-05:00"}
+{"call": "time.date(json.unmarshal(\"0\"))", "answer": [1970,1,1]}
+{"call": "time.clock(json.unmarshal(\"0\"))", "answer": [0,0,0]}
+{"call": "time.weekday(json.unmarshal(\"0\"))", "answer": "Thursday"}
+{"call": "time.format(json.unmarshal(\"0\"))", "answer": "1970-01-01T00:00:00Z"}
+{"call": "time.date(json.unmarshal(\"[0]\"))", "answer": [1970,1,1]}
+{"call": "time.format(json.unmarshal(\"[0]\"))", "answer": "1970-01-01T00:00:00Z"}
+{"call": "time.date(json.unmarshal(\"[]\"))"}
+{"call": "time.format(json.unmarshal(\"[]\"))"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"UTC\\\", \\\"2006\\\", 4, 5]\"))", "answer": [1970,1,1]}
+{"call": "time.format(json.unmarshal(\"[0, \\\"UTC\\\", \\\"2006\\\", 4, 5]\"))", "answer": "1970"}
+{"call": "time.date(json.unmarshal(\"[\\\"a\\\"]\"))"}
+{"call": "time.format(json.unmarshal(\"[\\\"a\\\"]\"))"}
+{"call": "time.date(json.unmarshal(\"[0, 1]\"))"}
+{"call": "time.format(json.unmarshal(\"[0, 1]\"))"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"UTC\\\", 1]\"))"}
+{"call": "time.format(json.unmarshal(\"[0, \\\"UTC\\\", 1]\"))"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"Nowhere/x\\\"]\"))"}
+{"call": "time.format(json.unmarshal(\"[0, \\\"Nowhere/x\\\"]\"))"}
+{"call": "time.date(json.unmarshal(\"1.0\"))", "answer": [1970,1,1]}
+{"call": "time.format(json.unmarshal(\"1.0\"))", "answer": "1970-01-01T00:00:00.000000001Z"}
+{"call": "time.date(json.unmarshal(\"1.5\"))"}
+{"call": "time.format(json.unmarshal(\"1.5\"))"}
+{"call": "time.date(json.unmarshal(\"1e18\"))", "answer": [2001,9,9]}
+{"call": "time.format(json.unmarshal(\"1e18\"))", "answer": "2001-09-09T01:46:40Z"}
+{"call": "time.date(json.unmarshal(\"1e19\"))"}
+{"call": "time.format(json.unmarshal(\"1e19\"))"}
+{"call": "time.date(json.unmarshal(\"[1e3, null]\"))"}
+{"call": "time.format(json.unmarshal(\"[1e3, null]\"))"}
+{"call": "time.date(json.unmarshal(\"null\"))"}
+{"call": "time.format(json.unmarshal(\"null\"))"}
+{"call": "time.date(json.unmarshal(\"[0, \\\"UTC\\\", \\\"\\\"]\"))", "answer": [1970,1,1]}
+{"call": "time.format(json.unmarshal(\"[0, \\\"UTC\\\", \\\"\\\"]\"))", "answer": "1970-01-01T00:00:00Z"}
+{"call": "time.parse_duration_ns(\"0\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"+0\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"-0\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"1\")"}
+{"call": "time.parse_duration_ns(\"1s\")", "answer": 1000000000}
+{"call": "time.parse_duration_ns(\"-1.5h\")", "answer": -5400000000000}
+{"call": "time.parse_duration_ns(\"1h15m30.918s\")", "answer": 4530918000000}
+{"call": "time.parse_duration_ns(\".5s\")", "answer": 500000000}
+{"call": "time.parse_duration_ns(\"5.s\")", "answer": 5000000000}
+{"call": "time.parse_duration_ns(\".s\")"}
+{"call": "time.parse_duration_ns(\"1.5.5s\")"}
+{"call": "time.parse_duration_ns(\"1d\")", "answer": 86400000000000}
+{"call": "time.parse_duration_ns(\"1.5d\")", "answer": 129600000000000}
+{"call": "time.parse_duration_ns(\"-2w3d\")", "answer": -1468800000000000}
+{"call": "time.parse_duration_ns(\"1y\")", "answer": 31536000000000000}
+{"call": "time.parse_duration_ns(\"1y1ns\")", "answer": 31536000000000001}
+{"call": "time.parse_duration_ns(\"1d12h\")", "answer": 129600000000000}
+{"call": "time.parse_duration_ns(\"1D\")"}
+{"call": "time.parse_duration_ns(\"1µs\")", "answer": 1000}
+{"call": "time.parse_duration_ns(\"1μs\")", "answer": 1000}
+{"call": "time.parse_duration_ns(\"1dµs\")"}
+{"call": "time.parse_duration_ns(\"1d1μs\")"}
+{"call": "time.parse_duration_ns(\"1dus\")"}
+{"call": "time.parse_duration_ns(\"2µs1d\")", "answer": 86400000002000}
+{"call": "time.parse_duration_ns(\"1d5\")"}
+{"call": "time.parse_duration_ns(\"1d.5s\")", "answer": 86400500000000}
+{"call": "time.parse_duration_ns(\"d\")"}
+{"call": "time.parse_duration_ns(\"+1d\")", "answer": 86400000000000}
+{"call": "time.parse_duration_ns(\"--1d\")"}
+{"call": "time.parse_duration_ns(\"1 d\")"}
+{"call": "time.parse_duration_ns(\"000000000000000000000000001s\")", "answer": 1000000000}
+{"call": "time.parse_duration_ns(\"0.0000000000000000000000000001h\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"0.3333333333333333333h\")", "answer": 1200000000000}
+{"call": "time.parse_duration_ns(\"0.1h\")", "answer": 360000000000}
+{"call": "time.parse_duration_ns(\"0.7m\")", "answer": 42000000000}
+{"call": "time.parse_duration_ns(\"1.1s\")", "answer": 1100000000}
+{"call": "time.parse_duration_ns(\"9223372036854775807ns\")", "answer": 9223372036854775807}
+{"call": "time.parse_duration_ns(\"9223372036854775808ns\")"}
+{"call": "time.parse_duration_ns(\"-9223372036854775808ns\")", "answer": -9223372036854775808}
+{"call": "time.parse_duration_ns(\"-9223372036854775809ns\")"}
+{"call": "time.parse_duration_ns(\"2562047h47m16.854775807s\")", "answer": 9223372036854775807}
+{"call": "time.parse_duration_ns(\"2562047h47m16.854775808s\")"}
+{"call": "time.parse_duration_ns(\"106751d\")", "answer": 9223286400000000000}
+{"call": "time.parse_duration_ns(\"106752d\")"}
+{"call": "time.parse_duration_ns(\"292y\")", "answer": 9208512000000000000}
+{"call": "time.parse_duration_ns(\"293y\")"}
+{"call": "time.parse_duration_ns(\"1e3d\")"}
+{"call": "time.parse_duration_ns(\"1.2.3d\")"}
+{"call": "time.parse_duration_ns(\"1.2.3s1d\")"}
+{"call": "time.parse_duration_ns(\"3.3ms\")", "answer": 3300000}
+{"call": "time.parse_duration_ns(\"0.1us\")", "answer": 100}
+{"call": "time.parse_duration_ns(\"0.9ns\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"1x\")"}
+{"call": "time.parse_duration_ns(\"1dx\")"}
+{"call": "time.parse_duration_ns(\"1day\")"}
+{"call": "time.parse_duration_ns(\"\")"}
+{"call": "time.parse_duration_ns(\"s\")"}
+{"call": "time.parse_duration_ns(\"1.0000000000000001d\")", "answer": 86400000000000}
+{"call": "time.parse_duration_ns(\"0.00001d\")", "answer": 864000000}
+{"call": "time.parse_duration_ns(\"0.000000001w\")", "answer": 604800}
+{"call": "time.parse_duration_ns(\"100000000000000000000000d\")"}
+{"call": "time.parse_duration_ns(\"1m1m\")", "answer": 120000000000}
+{"call": "time.parse_duration_ns(\"1s1h\")", "answer": 3601000000000}
+{"call": "time.parse_duration_ns(\"é\")"}
+{"call": "time.parse_duration_ns(\"1dé\")"}
+{"call": "time.parse_duration_ns(\"848w752.28041576066m\")", "answer": 512915536824945639}
+{"call": "time.parse_duration_ns(\"+390.0ns227.8ms\")", "answer": 227800390}
+{"call": "time.parse_duration_ns(\"+3.2177826236ms0.7ms.32866ms\")", "answer": 4246442}
+{"call": "time.parse_duration_ns(\"922.71156590666s2.9641362221ms872h\")", "answer": 3140122714530042}
+{"call": "time.parse_duration_ns(\".90460us\")", "answer": 904}
+{"call": "time.parse_duration_ns(\"+972.61255h\")", "answer": 3501405180000000}
+{"call": "time.parse_duration_ns(\"+820w\")", "answer": 495936000000000000}
+{"call": "time.parse_duration_ns(\"+594ns\")", "answer": 594}
+{"call": "time.parse_duration_ns(\"+.14721y0.978d\")", "answer": 4726913760000000}
+{"call": "time.parse_duration_ns(\"+.13138s2.452692m889ns\")", "answer": 147292900889}
+{"call": "time.parse_duration_ns(\"-.80027d444m\")", "answer": -95783328000000}
+{"call": "time.parse_duration_ns(\"237y0.05571357ms808.490949132883d\")", "answer": 7543885618005136797}
+{"call": "time.parse_duration_ns(\"-8.9d\")", "answer": -768960000000000}
+{"call": "time.parse_duration_ns(\"+153ns\")", "answer": 153}
+{"call": "time.parse_duration_ns(\"-477.59975066m0.799ns825y\")"}
+{"call": "time.parse_duration_ns(\"-1.722w803y7.0617414w\")"}
+{"call": "time.parse_duration_ns(\"-0.2137238y\")", "answer": -6739993756800000}
+{"call": "time.parse_duration_ns(\"+419d.54770m\")", "answer": 36201632862000000}
+{"call": "time.parse_duration_ns(\"+0.1459ms.86540h\")", "answer": 3115440145900}
+{"call": "time.parse_duration_ns(\"377s\")", "answer": 377000000000}
+{"call": "time.parse_duration_ns(\"+963m\")", "answer": 57780000000000}
+{"call": "time.parse_duration_ns(\"-0.456835us8.29ms220.050324us\")", "answer": -8510506}
+{"call": "time.parse_duration_ns(\"-2.9354771474d\")", "answer": -253625225535360}
+{"call": "time.parse_duration_ns(\"0.2h0.3214408967s\")", "answer": 720321440896}
+{"call": "time.parse_duration_ns(\"+.85139y6.98846780273s780m\")", "answer": 26896242028467798}
+{"call": "time.parse_duration_ns(\"-977m.90640us985d\")", "answer": -85162620000000906}
+{"call": "time.parse_duration_ns(\".22668ns.62963s127ms\")", "answer": 756630000}
+{"call": "time.parse_duration_ns(\"747ns327us\")", "answer": 327747}
+{"call": "time.parse_duration_ns(\"+1.1117w\")", "answer": 672356159999999}
+{"call": "time.parse_duration_ns(\"-.42360ms\")", "answer": -423600}
+{"call": "time.parse_duration_ns(\"+23.7902962d0.252749736893us.87119ms\")", "answer": 2055481592551442}
+{"call": "time.parse_duration_ns(\"-.96346s10h0.81600d\")", "answer": -106503363460000}
+{"call": "time.parse_duration_ns(\"-688.29404m\")", "answer": -41297642400000}
+{"call": "time.parse_duration_ns(\"580h\")", "answer": 2088000000000000}
+{"call": "time.parse_duration_ns(\"-.22582ns0.3327847h.44417y\")", "answer": -14008543144920000}
+{"call": "time.parse_duration_ns(\"+667d\")", "answer": 57628800000000000}
+{"call": "time.parse_duration_ns(\"+410m\")", "answer": 24600000000000}
+{"call": "time.parse_duration_ns(\"+798.394552y47h\")"}
+{"call": "time.parse_duration_ns(\"+44ns\")", "answer": 44}
+{"call": "time.parse_duration_ns(\"-0.64802326829h222ns283ns\")", "answer": -2332883766349}
+{"call": "time.parse_duration_ns(\".7305w133s.10011w\")", "answer": 502485928000000}
+{"call": "time.parse_duration_ns(\"-.99585s\")", "answer": -995850000}
+{"call": "time.parse_duration_ns(\"-3.71708680ms.14868ns\")", "answer": -3717086}
+{"call": "time.parse_duration_ns(\"-549ns218.492358577682s\")", "answer": -218492359126}
+{"call": "time.parse_duration_ns(\"+0.70756879ms517.1w263s\")", "answer": 312742343000707568}
+{"call": "time.parse_duration_ns(\"+.39893h\")", "answer": 1436148000000}
+{"call": "time.parse_duration_ns(\"-.28293ns\")", "answer": 0}
+{"call": "time.parse_duration_ns(\"-324us.5125us537.85840341y\")"}
+{"call": "time.parse_duration_ns(\"+1.0406s.56227d.71110y\")", "answer": 22473830768600000}
+{"call": "time.parse_duration_ns(\"+.27172h\")", "answer": 978192000000}
+{"call": "time.parse_duration_ns(\"+820h0.013915283ns\")", "answer": 2952000000000000}
+{"call": "time.parse_duration_ns(\"851m.50228y120ns\")", "answer": 15890962080000120}
+{"call": "time.parse_duration_ns(\"636d\")", "answer": 54950400000000000}
+{"call": "time.parse_duration_ns(\"-359ms611w.72069w\")", "answer": -369968673671000000}
+{"call": "time.parse_duration_ns(\"-.85505w\")", "answer": -517134240000000}
+{"call": "time.parse_duration_ns(\"+226.9813m\")", "answer": 13618878000000}
+{"call": "time.parse_duration_ns(\"323m\")", "answer": 19380000000000}
+{"call": "time.parse_duration_ns(\"+.83336us\")", "answer": 833}
+{"call": "time.parse_duration_ns(\".48401y0.8400y158.5501671us\")", "answer": 41753979360158550}
+{"call": "time.parse_duration_ns(\"-9.87664y0.843117504293ns583ns\")", "answer": -311469719040000583}
+{"call": "time.parse_duration_ns(\"194s\")", "answer": 194000000000}
+{"call": "time.parse_duration_ns(\"+381.9390d133ms\")", "answer": 32999529733000000}
+{"call": "time.parse_duration_ns(\"972d380.8ns\")", "answer": 83980800000000380}
+{"call": "time.parse_duration_ns(\"-392.36d.99492h968us\")", "answer": -33903485712968000}
+{"call": "time.parse_duration_ns(\"+.67543w.2927us\")", "answer": 408500064000292}
+{"call": "time.parse_duration_ns(\"-0.1779m.33053us\")", "answer": -10674000330}
+{"call": "time.parse_duration_ns(\".96721h167ms\")", "answer": 3482123000000}
+{"call": "time.parse_duration_ns(\"+.83074s754y.48693ns\")"}
+{"call": "time.parse_duration_ns(\"-168h\")", "answer": -604800000000000}
+{"call": "time.parse_duration_ns(\"-717s1.007ns\")", "answer": -717000000001}
+{"call": "time.parse_duration_ns(\"-8.98us\")", "answer": -8980}
+{"call": "time.parse_duration_ns(\"772.520h\")", "answer": 2781072000000000}
+{"call": "time.parse_duration_ns(\"+178y\")", "answer": 5613408000000000000}
+{"call": "time.parse_duration_ns(\"+.92701d937ms\")", "answer": 80094601000000}
+{"call": "time.parse_duration_ns(\"+8.3434ms912y.87331d\")"}
+{"call": "time.parse_duration_ns(\"+.90901ms0.642395h.89088s\")", "answer": 2313513789010}
+{"call": "time.parse_duration_ns(\"793.4979ns\")", "answer": 793}
+{"call": "time.parse_duration_ns(\"+.28491m.66679s0.129219279140us\")", "answer": 17761390129}
+{"call": "time.parse_duration_ns(\".65219us34m\")", "answer": 2040000000652}
+{"call": "time.parse_duration_ns(\"-19s\")", "answer": -19000000000}
+{"call": "time.parse_duration_ns(\"+0.71ms2.068234291262ms113ns\")", "answer": 2778347}
+{"call": "time.parse_duration_ns(\"-.97231ns350d7.74506441w\")", "answer": -34924214955168000}
+{"call": "time.parse_duration_ns(\"+869.49ns509.35d\")", "answer": 44007840000000872}
+{"call": "time.parse_duration_ns(\"+680.342465391y658.597637533w\")"}
+{"call": "time.parse_duration_ns(\"-1.7567362174ms\")", "answer": -1756736}
+{"call": "time.parse_duration_ns(\"-7.8698168731ms463.52069557680y\")"}
+{"call": "time.parse_duration_ns(\"0.124974544793us9.94d327s\")", "answer": 859143000000124}
+{"call": "time.parse_duration_ns(\"+.9960us404.1536us\")", "answer": 405149}
+{"call": "time.parse_duration_ns(\"0.27849842583h.86781ms\")", "answer": 1002595200798}
+{"call": "time.parse_duration_ns(\"+.66574w\")", "answer": 402639552000000}
+{"call": "time.parse_duration_ns(\".49545d94.842ms0.67973030745s\")", "answer": 42807654572307}
+{"call": "time.parse_duration_ns(\"-.32817us.72752h\")", "answer": -2619072000328}
+{"call": "time.parse_duration_ns(\"+527.14d.41378y\")", "answer": 58593862080000000}
+{"call": "time.parse_duration_ns(\"-.77032us338m\")", "answer": -20280000000770}
+{"call": "time.parse_duration_ns(\"-738us2.52021w\")", "answer": -1524223008738000}
+{"call": "time.parse_duration_ns(\"+.25619h7.755947917ns\")", "answer": 922284000007}
+{"call": "time.parse_duration_ns(\"72ns0.21869316265h\")", "answer": 787295385612}
+{"call": "time.parse_duration_ns(\"0.94m381ns\")", "answer": 56400000381}
+{"call": "time.parse_duration_ns(\"+265.99101ns.37915ns\")", "answer": 265}
+{"call": "time.parse_duration_ns(\"-3.7082681774w\")", "answer": -2242760593691520}
+{"call": "time.parse_duration_ns(\"+967h\")", "answer": 3481200000000000}
+{"call": "time.parse_duration_ns(\"+7.9142631y\")", "answer": 249584201121600000}
+{"call": "time.parse_duration_ns(\"+.1679d62.2877566992y778ms\")", "answer": 1964321202603971200}
+{"call": "time.parse_duration_ns(\"-220d.81392us\")", "answer": -19008000000000813}
+{"call": "time.parse_duration_ns(\"+194us\")", "answer": 194000}
+{"call": "time.parse_duration_ns(\"-787.645965w390m0.5215239589s\")", "answer": -476391680153523958}
+{"call": "time.parse_duration_ns(\"+2.35612094h4.95508250482ns\")", "answer": 8482035384004}
+{"call": "time.parse_duration_ns(\"6.54111d401ns.3223us\")", "answer": 565151904000723}
+{"call": "time.parse_duration_ns(\"+374h188w\")", "answer": 115048800000000000}
+{"call": "time.parse_duration_ns(\".91202h.77506s64w\")", "answer": 38710484047060000}
+{"call": "time.parse_duration_ns(\".60234s.11556m.71335m\")", "answer": 50336940000}
+{"call": "time.parse_duration_ns(\".52389w\")", "answer": 316848672000000}
+{"call": "time.parse_duration_ns(\"-977m\")", "answer": -58620000000000}
+{"call": "time.parse_duration_ns(\"394.11204851h\")", "answer": 1418803374636000}
+{"call": "time.parse_duration_ns(\"+.14522us0.7575s\")", "answer": 757500145}
+{"call": "time.parse_duration_ns(\"-8.8992413596us.54961w674m\")", "answer": -372844128008899}
+{"call": "time.parse_duration_ns(\"-0.831934785966h917y9.2d\")"}
+{"call": "time.parse_duration_ns(\"-8.597h197.61515h\")", "answer": -742363740000000}
+{"call": "time.parse_duration_ns(\"-871s.25010s\")", "answer": -871250100000}
+{"call": "time.parse_duration_ns(\"-.60770y\")", "answer": -19164427200000000}
+{"call": "units.parse(\"1e1000000\")"}
+{"call": "units.parse_bytes(\"1e1000000\")"}
+{"call": "units.parse(\"1e0000003\")"}
+{"call": "units.parse_bytes(\"1e0000003\")"}
+{"call": "units.parse(\"1E3\")", "answer": 1000}
+{"call": "units.parse_bytes(\"1E3\")", "answer": 1000}
+{"call": "units.parse(\"1e\")", "answer": 1000000000000000000}
+{"call": "units.parse_bytes(\"1e\")", "answer": 1000000000000000000}
+{"call": "units.parse(\"1e+\")"}
+{"call": "units.parse_bytes(\"1e+\")"}
+{"call": "units.parse(\"0e5\")", "answer": 0}
+{"call": "units.parse_bytes(\"0e5\")", "answer": 0}
+{"call": "units.parse(\"1e5K\")", "answer": 100000000}
+{"call": "units.parse_bytes(\"1e5K\")", "answer": 100000000}
+{"call": "units.parse(\"1e-3G\")", "answer": 1000000}
+{"call": "units.parse_bytes(\"1e-3G\")", "answer": 999999}

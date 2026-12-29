@@ -1,0 +1,373 @@
+[
+  {
+    "name": "default-allow",
+    "about": "`POST /` answers with `data.system.main`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-a-simple-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": true,
+              "user": "alice"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "bob"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": false,
+              "user": "bob"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-undefined",
+    "about": "An undefined default decision is status 404.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-a-simple-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document undefined: data.system.main"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "other": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document undefined: data.system.main"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-no-body",
+    "about": "No body.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/"
+        },
+        "answers": [
+          {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "undefined_document",
+              "message": "document undefined: data.system.main"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-exact-bytes",
+    "about": "The bytes of an answer, and `pretty`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-a-simple-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{\"allow\":true,\"user\":\"alice\"}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/?pretty=true",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{\n  \"allow\": true,\n  \"user\": \"alice\"\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-malformed",
+    "about": "A body that isn't JSON.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-a-simple-query",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "unexpected parse error for input: body contains malformed input document: unexpected EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-yaml-gzip",
+    "about": "YAML, and a compressed body.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "user: alice"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": true,
+              "user": "alice"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "gzip": "{\"user\":\"alice\"}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": true,
+              "user": "alice"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-get",
+    "about": "`GET /` is a page for people.",
+    "source": "seen",
+    "kind": "documents",
+    "varying": {
+      "": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "any_body": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-other-methods",
+    "about": "Other methods of `/`.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": 1
+          }
+        },
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, POST",
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "Method Not Allowed\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/"
+        },
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, POST",
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "Method Not Allowed\n"
+          }
+        ]
+      }
+    ]
+  }
+]

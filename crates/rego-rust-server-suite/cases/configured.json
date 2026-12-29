@@ -1,0 +1,849 @@
+[
+  {
+    "name": "limit-body",
+    "about": "Bodies of 1,000 and of 1,001 bytes, with a limit of 1,000.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "by-design",
+    "why": "Decision logs aren't in the first version.",
+    "allow": "lacking",
+    "may_lack": [
+      "/decision_id"
+    ],
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 988,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1001 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "limit-body-chunked",
+    "about": "The same in chunks, without a declared length.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "by-design",
+    "why": "Decision logs aren't in the first version.",
+    "allow": "lacking",
+    "may_lack": [
+      "/decision_id"
+    ],
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 988,
+              "after": "\"}"
+            }
+          },
+          "chunked": true
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          },
+          "chunked": true
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "limit-body-other-routes",
+    "about": "The limit on other routes.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "exact",
+    "server": "configured",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1001 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1001 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1001 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "target": "/v1/data/store",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "filled": {
+              "before": "{\"input\":\"",
+              "unit": "a",
+              "times": 989,
+              "after": "\"}"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1001 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "PATCH",
+          "target": "/v1/data",
+          "headers": [
+            "Content-Type: application/json-patch+json"
+          ],
+          "body": {
+            "text": "[                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ]"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: 1002 bytes exceeds limit of 1000 bytes (server.decoding.max_length)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "limit-gzip",
+    "about": "A compressed body that grows past 2,000 bytes.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "by-design",
+    "why": "Decision logs aren't in the first version.",
+    "allow": "lacking",
+    "may_lack": [
+      "/decision_id"
+    ],
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "hex": "1f8b08000000000002ffab56cacc2b282d51b2524a1c05a360148c8251300a46c190044ab50079ad4218d0070000"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "hex": "1f8b08000000000002ffab56cacc2b282d51b2524a1c05a360148c8251300a46c1d0044ab5003b1b889ad1070000"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "request body too large: decompressed size exceeds limit of 2000 bytes (server.decoding.gzip.max_length)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "limit-gzip-declared",
+    "about": "A compressed body whose last four bytes say it is larger than it is.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "hex": "1f8b08000000000000ff010b00f4ff7b22696e707574223a317d563576b8ffff0000"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "could not decompress the body: gzip: invalid checksum"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "decision-id",
+    "about": "With decision logs on, an answer names its decision.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#get-a-document-with-input",
+    "kind": "by-design",
+    "why": "Decision logs aren't in the first version.",
+    "allow": "lacking",
+    "may_lack": [
+      "/decision_id"
+    ],
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/data/app/short"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/unknown",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "decision-id-warning",
+    "about": "A decision with a warning.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "Decision logs aren't in the first version.",
+    "allow": "lacking",
+    "may_lack": [
+      "/decision_id"
+    ],
+    "server": "configured",
+    "varying": {
+      "/decision_id": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "decision_id": {
+                "$kind": "string"
+              },
+              "result": "short",
+              "warning": {
+                "code": "api_usage_warning",
+                "message": "'input' key missing from the request"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "decision-id-error",
+    "about": "An evaluation error has no name of its decision.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "server": "configured",
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/data/app/decision",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "error",
+                "values": [
+                  1,
+                  2
+                ]
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_conflict_error",
+                  "location": {
+                    "col": 1,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "configured/app.rego"
+                    },
+                    "row": 5
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "rule data.app.decision produced conflicting values:\n  1 at configured/app.rego:5\n  2 at configured/app.rego:5"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "decision-id-others",
+    "about": "Other routes have none.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/app/short",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": "short"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "default-decision",
+    "about": "`default_decision` names another rule for `POST /`.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "alice"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": true
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "user": "bob"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "allow": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gzip-lower-minimum",
+    "about": "Answers of more and less than the configured 50 bytes.",
+    "source": "https://www.openpolicyagent.org/docs/configuration",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/app/long",
+          "headers": [
+            "Content-Type: application/json",
+            "Accept-Encoding: gzip"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-encoding": "gzip",
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v0/data/app/short",
+          "headers": [
+            "Content-Type: application/json",
+            "Accept-Encoding: gzip"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": "short"
+          }
+        ]
+      }
+    ]
+  }
+]

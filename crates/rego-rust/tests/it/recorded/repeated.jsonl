@@ -1,0 +1,29 @@
+{"policy": "s(x) := acme.next(x)\np if s(1) == s(1)", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np if not s(1) == s(1)", "answer": "undefined"}
+{"policy": "s(x) := acme.next(x)\np := [s(1) == s(1), s(1) == s(1.0), s(1) == s(1e0), s(1) == s(2)]", "answer": "[true, true, true, false]"}
+{"policy": "s(x) := acme.next(x)\ng(x) := s(x)\nh(x) := g(x)\np := [h(1) == h(1), h(1) == s(1)]", "answer": "[true, true]"}
+{"policy": "s(x) := y if { false; y := 1 } else := acme.next(x)\np := s(1) == s(1)", "answer": "true"}
+{"policy": "default s(_) := 1\ns(x) := acme.next(x) if x == 2\np := [s(2) == s(2), s(3)]", "answer": "[true, 1]"}
+{"policy": "s(x) := acme.next(x)\np := count({y | some i in [1, 2, 3]; i > 0; y := s(5)})", "answer": "1"}
+{"policy": "s(x) := acme.next(x)\np if every i in [1, 2, 3] { i > 0; s(5) == s(5) }", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np := {\"a\": s(1), \"b\": s(1)}.a == s(1)", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np := count({s(1), s(1), s(2)})", "answer": "2"}
+{"policy": "s(x, y) := acme.next([x, y])\np := [s(1, 2) == s(1, 2), s(1, 2) == s(2, 1)]", "answer": "[true, false]"}
+{"policy": "p := acme.next(1) == acme.next(1)", "answer": "false"}
+{"policy": "r := acme.next(1)\np := [r == r, count({r, r})]", "answer": "[true, 1]"}
+{"policy": "r := acme.next(1)\ns(_) := r\np := [s(1) == s(1), s(1) == s(2), s(1) == r]", "answer": "[true, true, true]"}
+{"policy": "r := acme.next(1)\ns(x) := y if y := r with input as x\np := [s(1) == s(1), s(1) == s(2), s(1) == r]", "answer": "[true, false, false]"}
+{"policy": "s(x) := acme.next(x)\ne := s(1) == s(1)\np := x if x := e with input.a as 1", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np := x == s(1) if x := s(1) with input.a as 1", "answer": "false"}
+{"policy": "s(x) := acme.next(x)\np := x == y if { x := s(1) with input.a as 1; y := s(1) with input.a as 1 }", "answer": "false"}
+{"policy": "c := [count([1]), count([1])]\ns(x) := acme.next(x)\np := x[0] == x[1] if x := c with count as s", "answer": "true"}
+{"policy": "f(x) := count(x)\nc := [f([1]), f([1])]\ns(x) := acme.next(x)\np := x[0] == x[1] if x := c with count as s", "answer": "true"}
+{"policy": "r := acme.next(1)\ns(_) := r\nc := [count([1]), count([1])]\np := x[0] == x[1] if x := c with count as s", "answer": "true"}
+{"policy": "s contains acme.next(1)\np := [s == s, count({x | some x in s; x in s})]", "answer": "[true, 1]"}
+{"policy": "s[k] := acme.next(k) if some k in [1, 2]\np := [s == s, s[1] == s[1], count({x | some i in [1, 2]; i > 0; x := s[1]})]", "answer": "[true, true, 1]"}
+{"policy": "s[k] contains acme.next(k) if some k in [1, 2]\np := [s == s, s[1] == s[1]]", "answer": "[true, true]"}
+{"policy": "f(x) := false if x > 0\nf(x) := y if { x < 0; y := acme.next(x) }\np := [f(1), f(1), f(-1) == f(-1)]", "answer": "[false, false, true]"}
+{"policy": "f(x) := y if { x < 0; y := acme.next(x) }\np := [x | x := f(1)]", "answer": "[]"}
+{"policy": "s(x) := acme.next(x)\nf(x) := s(x) if s(x) == s(x)\np := f(1) == s(1)", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np if { x := s(1); y := s(1); x == y; not x != y }", "answer": "true"}
+{"policy": "s(x) := acme.next(x)\np if { some y in [s(1)]; y == s(1) }", "answer": "true"}

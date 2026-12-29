@@ -1,0 +1,1321 @@
+[
+  {
+    "name": "query-get",
+    "about": "A query with one variable.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%20data.base.list%5Bi%5D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "i": 0,
+                  "x": 1
+                },
+                {
+                  "i": 1,
+                  "x": 2
+                },
+                {
+                  "i": 2,
+                  "x": [
+                    3,
+                    4
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-true",
+    "about": "A query without variables: an empty object for each solution.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=data.base.number%20%3D%3D%201"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {}
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=data.base.list%5B_%5D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {},
+                {},
+                {}
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-false",
+    "about": "An expression that is false still counts as a solution. One that is undefined doesn't: an answer without `result`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=data.base.number%20%3D%3D%202"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {}
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=data.unknown"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-value",
+    "about": "An expression that is false.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=data.base.no"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {}
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-missing",
+    "about": "No `q`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "wording": [
+      "/message",
+      "/errors/*/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "missing parameter 'q'"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q="
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "cannot evaluate empty query"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-syntax",
+    "about": "A query that can't be parsed.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/details"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_parse_error",
+                  "details": {
+                    "$kind": "object",
+                    "$seen": {
+                      "idx": 3,
+                      "line": "x :="
+                    }
+                  },
+                  "location": {
+                    "col": 4,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "unexpected eof token"
+                  }
+                },
+                {
+                  "code": "rego_parse_error",
+                  "details": {
+                    "$kind": "object",
+                    "$seen": {
+                      "idx": 3,
+                      "line": "x :="
+                    }
+                  },
+                  "location": {
+                    "col": 4,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "unexpected eof token: expected rule value term (e.g., x := <VALUE> { ... })"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while parsing query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-unsafe",
+    "about": "A query with an unsafe variable.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "varying": {
+      "/errors/*/message": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3E%201"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_unsafe_var_error",
+                  "location": {
+                    "col": 1,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string"
+                  }
+                },
+                {
+                  "code": "rego_unsafe_var_error",
+                  "location": {
+                    "col": 1,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while compiling query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-type",
+    "about": "A query with a type error.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/details"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=1%20%2B%20%22a%22"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_type_error",
+                  "details": {
+                    "$kind": "object",
+                    "$seen": {
+                      "have": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        null
+                      ],
+                      "want": {
+                        "args": [
+                          {
+                            "name": "x",
+                            "type": "number"
+                          },
+                          {
+                            "name": "y",
+                            "type": "number"
+                          },
+                          {
+                            "description": "the sum of `x` and `y`",
+                            "name": "z",
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "location": {
+                    "col": 1,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "plus: invalid argument(s)"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while compiling query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-undefined-function",
+    "about": "A query that calls an unknown function.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/errors/*/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=f%281%29"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_type_error",
+                  "location": {
+                    "col": 1,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "undefined function f"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while compiling query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-several",
+    "about": "Several expressions and variables.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=some%20k%2C%20v%20in%20%7B%22a%22%3A%201%2C%20%22b%22%3A%202%7D%3B%20w%20%3A%3D%20v%20%2A%202"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "k": "a",
+                  "v": 1,
+                  "w": 2
+                },
+                {
+                  "k": "b",
+                  "v": 2,
+                  "w": 4
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-get-sets",
+    "about": "A set as a value.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%20%7B3%2C%201%2C%202%7D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": [
+                    1,
+                    2,
+                    3
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post",
+    "about": "A query with an input.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              },
+              "query": "input.user == \"alice\"; x := input.user"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": "alice"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-rules",
+    "about": "A query that uses rules.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              },
+              "query": "data.app.allow"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {}
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "bob"
+              },
+              "query": "data.app.allow = x"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-missing",
+    "about": "A body without `query`.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message",
+      "/errors/*/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "cannot evaluate empty query"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": ""
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "cannot evaluate empty query"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "error(s) occurred while decoding request: EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-types",
+    "about": "A `query` that is no string.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": 1
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "error(s) occurred while decoding request: json: cannot unmarshal number into Go struct field QueryRequestV1.query of type string"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-malformed",
+    "about": "A body that isn't JSON.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "error(s) occurred while decoding request: unexpected EOF"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-comment",
+    "about": "A query of only a comment, and one of two lines.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message",
+      "/errors/*/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "# nothing"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "message": {
+                "$kind": "string",
+                "$seen": "cannot evaluate empty query"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "x := 1\ny := 2"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": 1,
+                  "y": 2
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-conflict",
+    "about": "An evaluation error in a query.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "by-design",
+    "why": "The documentation doesn't mention `stack_trace`.",
+    "allow": "lacking",
+    "may_lack": [
+      "/errors/*/stack_trace"
+    ],
+    "varying": {
+      "/errors/*/stack_trace": []
+    },
+    "wording": [
+      "/errors/*/message",
+      "/errors/*/location/file"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "a": 1,
+                "b": 2
+              },
+              "query": "data.errors.complete"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "internal_error",
+              "errors": [
+                {
+                  "code": "eval_conflict_error",
+                  "location": {
+                    "col": 1,
+                    "file": {
+                      "$kind": "string",
+                      "$seen": "main/errors.rego"
+                    },
+                    "row": 5
+                  },
+                  "message": {
+                    "$kind": "string",
+                    "$seen": "rule data.errors.complete produced conflicting values:\n  1 at main/errors.rego:3\n  2 at main/errors.rego:5"
+                  },
+                  "stack_trace": {
+                    "$kind": "array"
+                  }
+                }
+              ],
+              "message": "error(s) occurred while evaluating query"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-strict",
+    "about": "A failing built-in function in a query is undefined, whatever `strict-builtin-errors` says.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%20to_number%28%22a%22%29"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%20to_number%28%22a%22%29&strict-builtin-errors"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-pretty",
+    "about": "The bytes of an answer, and `pretty`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%201"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{\"result\":[{\"x\":1}]}\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%201&pretty"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{\n  \"result\": [\n    {\n      \"x\": 1\n    }\n  ]\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-metrics",
+    "about": "`metrics` with a query.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "by-design",
+    "why": "What a server measures is its own.",
+    "allow": "lacking",
+    "may_lack": [
+      "/metrics"
+    ],
+    "varying": {
+      "/metrics": [
+        "timer_rego_query_eval_ns"
+      ]
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%201&metrics"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "metrics": {
+                "$has": {
+                  "timer_rego_query_eval_ns": {
+                    "$kind": "number"
+                  }
+                },
+                "$kind": "object"
+              },
+              "result": [
+                {
+                  "x": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-explain",
+    "about": "`explain` with a query.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#execute-an-ad-hoc-query",
+    "kind": "by-design",
+    "why": "Tracing isn't in the first version. A server without it leaves the explanation out.",
+    "allow": "lacking",
+    "may_lack": [
+      "/explanation"
+    ],
+    "varying": {
+      "/explanation": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%201&explain=full"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "explanation": {
+                "$kind": "array"
+              },
+              "result": [
+                {
+                  "x": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-post-gzip",
+    "about": "A query in a compressed body.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json",
+            "Content-Encoding: gzip"
+          ],
+          "body": {
+            "gzip": "{\"query\":\"x := 1\"}"
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-yaml",
+    "about": "A query in a YAML body is refused.",
+    "source": "seen",
+    "kind": "exact",
+    "wording": [
+      "/message"
+    ],
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/yaml"
+          ],
+          "body": {
+            "text": "query: \"x := 1\""
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": {
+                "$kind": "string",
+                "$seen": "error(s) occurred while decoding request: invalid character 'q' looking for beginning of value"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-unsafe-builtins",
+    "about": "`http.send` in a query, with a request that fails before the network.",
+    "source": "seen",
+    "kind": "documents",
+    "varying": {
+      "/result": []
+    },
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "x := http.send({})"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "errors": [
+                {
+                  "code": "rego_type_error",
+                  "location": {
+                    "col": 6,
+                    "file": "",
+                    "row": 1
+                  },
+                  "message": "unsafe built-in function calls in expression: http.send"
+                }
+              ],
+              "message": "error(s) occurred while compiling query"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/query",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "x := opa.runtime()"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": {
+                "$kind": "array"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-gzip",
+    "about": "A long answer of a query is never compressed.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=x%20%3A%3D%20data.long",
+          "headers": [
+            "Accept-Encoding: gzip"
+          ]
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "x": "line 0 line 1 line 2 line 3 line 4 line 5 line 6 line 7 line 8 line 9 line 10 line 11 line 12 line 13 line 14 line 15 line 16 line 17 line 18 line 19 line 20 line 21 line 22 line 23 line 24 line 25 line 26 line 27 line 28 line 29 line 30 line 31 line 32 line 33 line 34 line 35 line 36 line 37 line 38 line 39 line 40 line 41 line 42 line 43 line 44 line 45 line 46 line 47 line 48 line 49 line 50 line 51 line 52 line 53 line 54 line 55 line 56 line 57 line 58 line 59 line 60 line 61 line 62 line 63 line 64 line 65 line 66 line 67 line 68 line 69 line 70 line 71 line 72 line 73 line 74 line 75 line 76 line 77 line 78 line 79 line 80 line 81 line 82 line 83 line 84 line 85 line 86 line 87 line 88 line 89 line 90 line 91 line 92 line 93 line 94 line 95 line 96 line 97 line 98 line 99 line 100 line 101 line 102 line 103 line 104 line 105 line 106 line 107 line 108 line 109 line 110 line 111 line 112 line 113 line 114 line 115 line 116 line 117 line 118 line 119 line 120 line 121 line 122 line 123 line 124 line 125 line 126 line 127 line 128 line 129 line 130 line 131 line 132 line 133 line 134 line 135 line 136 line 137 line 138 line 139 line 140 line 141 line 142 line 143 line 144 line 145 line 146 line 147 line 148 line 149 line 150 line 151 line 152 line 153 line 154 line 155 line 156 line 157 line 158 line 159 line 160 line 161 line 162 line 163 line 164 line 165 line 166 line 167 line 168 line 169 line 170 line 171 line 172 line 173 line 174 line 175 line 176 line 177 line 178 line 179 line 180 line 181 line 182 line 183 line 184 line 185 line 186 line 187 line 188 line 189 line 190 line 191 line 192 line 193 line 194 line 195 line 196 line 197 line 198 line 199 line 200 line 201 line 202 line 203 line 204 line 205 line 206 line 207 line 208 line 209 line 210 line 211 line 212 line 213 line 214 line 215 line 216 line 217 line 218 line 219 line 220 line 221 line 222 line 223 line 224 line 225 line 226 line 227 line 228 line 229 line 230 line 231 line 232 line 233 line 234 line 235 line 236 line 237 line 238 line 239 line 240 line 241 line 242 line 243 line 244 line 245 line 246 line 247 line 248 line 249 line 250 line 251 line 252 line 253 line 254 line 255 line 256 line 257 line 258 line 259 line 260 line 261 line 262 line 263 line 264 line 265 line 266 line 267 line 268 line 269 line 270 line 271 line 272 line 273 line 274 line 275 line 276 line 277 line 278 line 279 line 280 line 281 line 282 line 283 line 284 line 285 line 286 line 287 line 288 line 289 line 290 line 291 line 292 line 293 line 294 line 295 line 296 line 297 line 298 line 299"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "query-repeated-variable",
+    "about": "An answer with a variable that begins with an underscore, and one of a wildcard.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/v1/query?q=_x%20%3A%3D%201%3B%20%5B_%2C%20y%5D%20%3A%3D%20%5B2%2C%203%5D"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "result": [
+                {
+                  "_x": 1,
+                  "y": 3
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

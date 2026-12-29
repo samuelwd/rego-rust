@@ -1,0 +1,67 @@
+[package]
+name = "rego-rust"
+version = "0.1.0"
+edition.workspace = true
+license = "Apache-2.0"
+repository = "https://github.com/samuelwd/rego-rust"
+rust-version.workspace = true
+description = "Rego v1 policy engine, compatible with Open Policy Agent (OPA) 1.22.2"
+readme = "../../README.md"
+keywords = ["rego", "opa", "policy", "authorization"]
+categories = ["authentication", "parser-implementations"]
+
+[package.metadata.docs.rs]
+features = ["network"]
+
+[lints]
+workspace = true
+
+[features]
+default = ["crypto", "graphql", "json-schema"]
+# Tokens, certificates, keys and AWS signatures. It brings aws-lc-rs, which is
+# C and assembly. Without it these functions are refused when a policy is loaded.
+crypto = ["dep:aws-lc-rs", "dep:der", "dep:zeroize"]
+# `graphql.*`. Without it a policy that calls one is refused at load.
+graphql = ["dep:apollo-compiler"]
+# `json.match_schema` and `json.verify_schema`, in the same way.
+json-schema = []
+# `http.send` and `net.lookup_ip_addr`, for a host that turns them on.
+network = ["dep:rustls", "dep:rustls-native-certs", "dep:ureq"]
+# What this repository's tests and measurements need and no caller should: an
+# engine without its index, loops without lookups, and what both hold. It can
+# change in any release.
+unstable = []
+
+# Each dependency's reason is in docs/dependencies.md.
+[dependencies]
+aho-corasick = "1.1.5"
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"], optional = true }
+apollo-compiler = { version = "1.34.0", optional = true }
+base64 = "0.23.1"
+der = { version = "0.8.3", default-features = false, optional = true }
+hmac = "0.13.0"
+jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
+md-5 = "0.11.0"
+# The search in strings that are not UTF-8. `regex` brings it already.
+memchr = "2.8.4"
+num-bigint = "0.5.1"
+num-integer = "0.1.47"
+num-traits = "0.2.19"
+regex = "1.13.2"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
+rustls-native-certs = { version = "0.8.5", optional = true }
+saphyr-parser = "0.4.1"
+# Part of serde_json: it reads into our own values with it, with none between.
+serde_core = "1.0.230"
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "unbounded_depth"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+stacker = "0.1.25"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"], optional = true }
+zeroize = { version = "1.9.2", optional = true }
+
+[dev-dependencies]
+# Without the default features, or no test could run without them.
+rego-rust = { path = ".", default-features = false, features = ["unstable"] }
+# Makes the certificates of the tests' own servers.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }

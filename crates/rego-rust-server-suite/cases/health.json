@@ -1,0 +1,433 @@
+[
+  {
+    "name": "health",
+    "about": "The server is healthy.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#health-api",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-exact-bytes",
+    "about": "The bytes of the answer.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#health-api",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-bundles",
+    "about": "`bundles` and `plugins` without either configured.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#health-api",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?bundles=true"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?plugins"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?plugins&exclude-plugin=status"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?bundles=true&plugins=true&exclude-plugin=a&exclude-plugin=b"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-pretty",
+    "about": "`pretty` with the health answer.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?pretty"
+        },
+        "exact_bytes": true,
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{}\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-unknown-parameter",
+    "about": "A parameter that OPA doesn't know.",
+    "source": "seen",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health?unknown=1"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-post",
+    "about": "Other methods.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "The answer is one of OPA's HTTP library. Another server gives the same status in its own words.",
+    "allow": "status",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/health",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD",
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "Method Not Allowed\n"
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 405
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "DELETE",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD",
+              "content-type": "text/plain; charset=utf-8",
+              "x-content-type-options": "nosniff"
+            },
+            "text": "Method Not Allowed\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-trailing-slash",
+    "about": "A slash at the end.",
+    "source": "seen",
+    "kind": "by-design",
+    "why": "A server without redirects refuses such a path. It never answers for another one.",
+    "allow": "refusal",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/"
+        },
+        "answers": [
+          {
+            "status": 301,
+            "headers": {
+              "content-type": "text/html; charset=utf-8",
+              "location": "/health"
+            },
+            "text": "<a href=\"/health\">Moved Permanently</a>.\n\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-rules-missing",
+    "about": "`/health/live` and `/health/ready` without rules for them.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#custom-health-checks",
+    "kind": "exact",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/live"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.live) was undefined"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/ready"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.ready) was undefined"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-rules",
+    "about": "Health rules of the policies in `data.system.health`.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#custom-health-checks",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/live"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/ready"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/never"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.never) was undefined"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-rules-values",
+    "about": "Health rules that are objects, strings and unknown.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/states"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.states) returned unexpected value"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/text"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.text) returned unexpected value"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health/unknown"
+        },
+        "answers": [
+          {
+            "status": 500,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {
+              "error": "health check (data.system.health.unknown) was undefined"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "health-configured",
+    "about": "`/health` beside health rules.",
+    "source": "seen",
+    "kind": "exact",
+    "server": "configured",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "target": "/health"
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "json": {}
+          }
+        ]
+      }
+    ]
+  }
+]

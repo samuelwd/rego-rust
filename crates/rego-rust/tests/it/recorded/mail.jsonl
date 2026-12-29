@@ -1,0 +1,13 @@
+{"call": "json.match_schema({\"a\": \"a@[1.2.3.4]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"a@[::1]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"a@[1::1]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"a@[IPv6:1::1]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"<a@[1::1]>\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"a@[1.2.3]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"=?utf-8?q?a?= <a@b>\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"=?x-foo?q?a?= <a@b>\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"a@[ipv6:1::1]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [false, [{"desc": "Does not match format 'email'", "error": "a: Does not match format 'email'", "field": "a", "type": "format"}]]}
+{"call": "json.match_schema({\"a\": \"a@[IPv6:1.2.3.4]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"a@[::ffff:1.2.3.4]\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x =?x-foo?q?a?= <a@b>\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"=?x-foo?z?a?= <a@b>\"}, {\"properties\": {\"a\": {\"format\": \"email\"}}})", "answer": [true, []]}

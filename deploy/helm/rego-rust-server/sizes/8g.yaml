@@ -1,0 +1,16 @@
+# For pods with 8 GiB of memory (docs/deployment.md, "Sizes"):
+#   helm install ... --values deploy/helm/rego-rust-server/sizes/8g.yaml
+settings:
+  threads: 8
+  connections: 512
+  queue: 512
+  buffer-bytes: 134217728
+  data-bytes: 1073741824
+  long-call-bytes: 1879048192
+resources:
+  requests:
+    cpu: "1"
+    memory: 1Gi
+  limits:
+    cpu: "8"
+    memory: 8Gi

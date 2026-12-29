@@ -1,0 +1,314 @@
+{{- include "server.check" . -}}
+{{- $values := .Values -}}
+{{- $bundles := $values.policies.bundles -}}
+{{- $auditBytes := include "server.auditBytes" . | int64 -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "server.name" . }}
+  labels:
+    {{- include "server.labels" . | nindent 4 }}
+spec:
+  {{- if not $values.autoscaling.enabled }}
+  replicas: {{ $values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "server.selector" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "server.labels" . | nindent 8 }}
+        {{- with $values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if or $values.podAnnotations $values.audit.config }}
+      annotations:
+        {{- if $values.audit.config }}
+        # The server reads it when it starts, so a change needs new pods.
+        checksum/audit: {{ toJson $values.audit.config | sha256sum }}
+        {{- end }}
+        {{- with $values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Can read the mounted Secrets.
+        fsGroup: 65532
+        # Otherwise a volume that is mounted again gets files that the group can write, and the
+        # server refuses its spools and saved bundles.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Longer than the server needs to stop.
+      terminationGracePeriodSeconds: {{ add (index $values.settings "shutdown-delay") (index $values.settings "shutdown-timeout") (max 5 (index $values.settings "shutdown-timeout")) 5 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "server.selector" . | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: server
+          image: {{ include "server.image" . | quote }}
+          imagePullPolicy: {{ $values.image.pullPolicy }}
+          env:
+            {{- if $values.tls.secret }}
+            - name: REGO_SERVER_TLS_CERT
+              value: /tls/tls.crt
+            - name: REGO_SERVER_TLS_KEY
+              value: /tls/tls.key
+            {{- else }}
+            - name: REGO_SERVER_INSECURE_LISTEN
+              value: "true"
+            {{- end }}
+            {{- if $values.tls.clientCASecret }}
+            - name: REGO_SERVER_CLIENT_CA
+              value: /client-ca/ca.crt
+            {{- end }}
+            {{- if $values.tokens.secret }}
+            - name: REGO_SERVER_TOKENS
+              value: /tokens/tokens
+            {{- end }}
+            {{- with $bundles.service }}
+            - name: REGO_SERVER_BUNDLE_SERVICE
+              value: {{ . | quote }}
+            - name: REGO_SERVER_BUNDLE_DOWNLOAD
+              value: {{ include "server.pairs" (dict "pairs" $bundles.downloads "folder" "") | quote }}
+            {{- end }}
+            {{- if $bundles.tokenSecret }}
+            - name: REGO_SERVER_BUNDLE_TOKEN
+              value: /bundle-token/token
+            {{- end }}
+            {{- if $bundles.certSecret }}
+            - name: REGO_SERVER_BUNDLE_CERT
+              value: /bundle-cert/tls.crt
+            - name: REGO_SERVER_BUNDLE_CERT_KEY
+              value: /bundle-cert/tls.key
+            {{- end }}
+            {{- if $bundles.caConfigMap }}
+            - name: REGO_SERVER_BUNDLE_CA
+              value: /bundle-ca/ca.crt
+            {{- end }}
+            {{- if $bundles.persistVolume }}
+            - name: REGO_SERVER_BUNDLE_PERSIST
+              # The server makes this folder for itself alone. The volume's own can be open to all.
+              value: /saved/bundles
+            {{- end }}
+            {{- if $bundles.keysConfigMap }}
+            - name: REGO_SERVER_BUNDLE_VERIFY_KEY
+              value: {{ include "server.pairs" (dict "pairs" $bundles.keys "folder" "/bundle-keys/") | quote }}
+            {{- end }}
+            {{- if $values.metrics.enabled }}
+            - name: REGO_SERVER_METRICS_LISTEN
+              value: 0.0.0.0:8383
+            {{- end }}
+            {{- if $values.audit.config }}
+            - name: REGO_SERVER_AUDIT_CONFIG
+              value: /audit/config/audit.json
+            {{- end }}
+            {{- range $name, $value := $values.settings }}
+            - name: REGO_SERVER_{{ $name | upper | replace "-" "_" }}
+              value: {{ if kindIs "float64" $value }}{{ $value | int64 | quote }}{{ else }}{{ $value | quote }}{{ end }}
+            {{- end }}
+          ports:
+            - name: decisions
+              containerPort: 8181
+            {{- if $values.metrics.enabled }}
+            - name: metrics
+              containerPort: 8383
+            {{- end }}
+          # These ask the listener for monitoring, also if it's only on the loopback address of the pod.
+          # While a bundle service, or a receiver of the audit log with on_full "stop", is down,
+          # the pod isn't ready. A restart wouldn't help, so the others ask only if it's live.
+          startupProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, live]
+            periodSeconds: 2
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, ready]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [/rego-rust-server, --health-check, live]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            # Whole folders: a file that is mounted with subPath never changes.
+            - name: policies
+              mountPath: /policies
+              readOnly: true
+            {{- if $bundles.tokenSecret }}
+            - name: bundle-token
+              mountPath: /bundle-token
+              readOnly: true
+            {{- end }}
+            {{- if $bundles.certSecret }}
+            - name: bundle-cert
+              mountPath: /bundle-cert
+              readOnly: true
+            {{- end }}
+            {{- if $bundles.caConfigMap }}
+            - name: bundle-ca
+              mountPath: /bundle-ca
+              readOnly: true
+            {{- end }}
+            {{- if $bundles.keysConfigMap }}
+            - name: bundle-keys
+              mountPath: /bundle-keys
+              readOnly: true
+            {{- end }}
+            {{- if $bundles.persistVolume }}
+            - name: saved
+              mountPath: /saved
+            {{- end }}
+            {{- if $values.tls.secret }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+            {{- if $values.tls.clientCASecret }}
+            - name: client-ca
+              mountPath: /client-ca
+              readOnly: true
+            {{- end }}
+            {{- if $values.tokens.secret }}
+            - name: tokens
+              mountPath: /tokens
+              readOnly: true
+            {{- end }}
+            {{- if $values.audit.config }}
+            - name: audit-config
+              mountPath: /audit/config
+              readOnly: true
+            {{- end }}
+            {{- if $values.audit.secret }}
+            - name: audit-secrets
+              mountPath: /audit/secrets
+              readOnly: true
+            {{- end }}
+            {{- if or $values.audit.volume $auditBytes }}
+            - name: audit-data
+              mountPath: /audit/data
+            {{- end }}
+      volumes:
+        - name: policies
+          {{- if $values.policies.configMap }}
+          configMap:
+            name: {{ $values.policies.configMap }}
+          {{- else if $values.policies.volume }}
+          {{- toYaml $values.policies.volume | nindent 10 }}
+          {{- else }}
+          # The bundles have everything.
+          emptyDir: {}
+          {{- end }}
+        {{- with $bundles.tokenSecret }}
+        - name: bundle-token
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+        {{- with $bundles.certSecret }}
+        - name: bundle-cert
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+        {{- with $bundles.caConfigMap }}
+        - name: bundle-ca
+          configMap:
+            name: {{ . }}
+        {{- end }}
+        {{- with $bundles.keysConfigMap }}
+        - name: bundle-keys
+          configMap:
+            name: {{ . }}
+        {{- end }}
+        {{- with $bundles.persistVolume }}
+        - name: saved
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $values.tls.secret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+        {{- with $values.tls.clientCASecret }}
+        - name: client-ca
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
+        {{- with $values.tokens.secret }}
+        - name: tokens
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if $values.audit.config }}
+        - name: audit-config
+          configMap:
+            name: {{ include "server.name" . }}-audit
+        {{- end }}
+        {{- with $values.audit.secret }}
+        - name: audit-secrets
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if $values.audit.volume }}
+        - name: audit-data
+          {{- toYaml $values.audit.volume | nindent 10 }}
+        {{- else if $auditBytes }}
+        # A pod that writes more is evicted, so this is an eighth more than audit.config allows.
+        - name: audit-data
+          emptyDir:
+            sizeLimit: {{ $auditBytes }}
+        {{- end }}
+      {{- with $values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

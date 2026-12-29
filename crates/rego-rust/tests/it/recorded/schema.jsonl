@@ -1,0 +1,634 @@
+{"call": "json.verify_schema({\"title\": null})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: title"]}
+{"call": "json.verify_schema({\"title\": 1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: title"]}
+{"call": "json.verify_schema({\"title\": 1.5, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: title"]}
+{"call": "json.verify_schema({\"title\": [], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: title"]}
+{"call": "json.verify_schema({\"title\": [\"a\", \"a\"]})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: title"]}
+{"call": "json.verify_schema({\"description\": null, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: description"]}
+{"call": "json.verify_schema({\"description\": 1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: description"]}
+{"call": "json.verify_schema({\"description\": 1.5, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: description"]}
+{"call": "json.verify_schema({\"description\": {}})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: description"]}
+{"call": "json.verify_schema({\"description\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: description"]}
+{"call": "json.verify_schema({\"$id\": null, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $id"]}
+{"call": "json.verify_schema({\"$id\": 1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $id"]}
+{"call": "json.verify_schema({\"$id\": \"x\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"$id\": {}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"$id\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $id"]}
+{"call": "json.verify_schema({\"id\": null, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"id\": -1})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: id"]}
+{"call": "json.verify_schema({\"id\": \"x\", \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"id\": {}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"id\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"$schema\": 1.5})", "answer": [false, "jsonschema: $schema must be of type string"]}
+{"call": "json.verify_schema({\"$ref\": null, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $ref"]}
+{"call": "json.verify_schema({\"$ref\": 1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $ref"]}
+{"call": "json.verify_schema({\"$ref\": \"x\"})", "answer": [false, "jsonschema: Reference /x must be canonical"]}
+{"call": "json.verify_schema({\"$ref\": {}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $ref"]}
+{"call": "json.verify_schema({\"$ref\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: $ref"]}
+{"call": "json.verify_schema({\"type\": null, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: type, given: string/Array Of Strings"]}
+{"call": "json.verify_schema({\"type\": -1})", "answer": [false, "jsonschema: Invalid type. Expected: type, given: string/Array Of Strings"]}
+{"call": "json.verify_schema({\"type\": \"x\", \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: has a primitive type that is NOT VALID -- given: /x/ Expected valid values are:[array boolean integer number null object string]"]}
+{"call": "json.verify_schema({\"type\": {}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: type, given: string/Array Of Strings"]}
+{"call": "json.verify_schema({\"type\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: has a primitive type that is NOT VALID -- given: /a/ Expected valid values are:[array boolean integer number null object string]"]}
+{"call": "json.verify_schema({\"properties\": true})", "answer": [false, "jsonschema: Properties must be of type object"]}
+{"call": "json.verify_schema({\"properties\": -1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Properties must be of type object"]}
+{"call": "json.verify_schema({\"properties\": \"x\", \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Properties must be of type object"]}
+{"call": "json.verify_schema({\"properties\": {}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"properties\": {\"a\": 1}})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"additionalProperties\": true, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"additionalProperties\": -1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalProperties"]}
+{"call": "json.verify_schema({\"additionalProperties\": \"x\", \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalProperties"]}
+{"call": "json.verify_schema({\"additionalProperties\": [1]})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalProperties"]}
+{"call": "json.verify_schema({\"additionalProperties\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"patternProperties\": true, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"patternProperties\": -1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"patternProperties\": []})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"patternProperties\": [1], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"patternProperties\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"propertyNames\": true, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"propertyNames\": 1.5})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"propertyNames\": [], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"propertyNames\": [1], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema, given: patternProperties"]}
+{"call": "json.verify_schema({\"propertyNames\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"dependencies\": 1})", "answer": [false, "jsonschema: dependencies must be of type object"]}
+{"call": "json.verify_schema({\"dependencies\": 1.5, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: dependencies must be of type object"]}
+{"call": "json.verify_schema({\"dependencies\": [], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: dependencies must be of type object"]}
+{"call": "json.verify_schema({\"dependencies\": [1], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: dependencies must be of type object"]}
+{"call": "json.verify_schema({\"items\": null})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema/Array Of Schemas, given: items"]}
+{"call": "json.verify_schema({\"items\": 1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema/Array Of Schemas, given: items"]}
+{"call": "json.verify_schema({\"items\": 1.5, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema/Array Of Schemas, given: items"]}
+{"call": "json.verify_schema({\"items\": [], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"items\": [\"a\", \"a\"]})", "answer": [false, "jsonschema: Invalid type. Expected: Valid Schema/Array Of Schemas, given: items"]}
+{"call": "json.verify_schema({\"additionalItems\": null, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalItems"]}
+{"call": "json.verify_schema({\"additionalItems\": 1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalItems"]}
+{"call": "json.verify_schema({\"additionalItems\": 1.5, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalItems"]}
+{"call": "json.verify_schema({\"additionalItems\": {}})", "answer": [true, null]}
+{"call": "json.verify_schema({\"additionalItems\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/Valid Schema, given: additionalItems"]}
+{"call": "json.verify_schema({\"multipleOf\": null, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Number, given: multipleOf"]}
+{"call": "json.verify_schema({\"multipleOf\": 1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"multipleOf\": \"x\"})", "answer": [false, "jsonschema: Invalid type. Expected: Number, given: multipleOf"]}
+{"call": "json.verify_schema({\"multipleOf\": {}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Number, given: multipleOf"]}
+{"call": "json.verify_schema({\"multipleOf\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Number, given: multipleOf"]}
+{"call": "json.verify_schema({\"minimum\": null, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: minimum must be of a Number"]}
+{"call": "json.verify_schema({\"minimum\": -1})", "answer": [true, null]}
+{"call": "json.verify_schema({\"minimum\": \"x\", \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: minimum must be of a Number"]}
+{"call": "json.verify_schema({\"minimum\": {}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: minimum must be of a Number"]}
+{"call": "json.verify_schema({\"minimum\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: minimum must be of a Number"]}
+{"call": "json.verify_schema({\"maximum\": true})", "answer": [false, "jsonschema: maximum must be of a Number"]}
+{"call": "json.verify_schema({\"maximum\": -1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"maximum\": \"x\", \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: maximum must be of a Number"]}
+{"call": "json.verify_schema({\"maximum\": {}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: maximum must be of a Number"]}
+{"call": "json.verify_schema({\"maximum\": {\"a\": 1}})", "answer": [false, "jsonschema: maximum must be of a Number"]}
+{"call": "json.verify_schema({\"exclusiveMinimum\": true, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: exclusiveMinimum cannot be used without minimum"]}
+{"call": "json.verify_schema({\"exclusiveMinimum\": -1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"exclusiveMinimum\": \"x\", \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: number, given: exclusiveMinimum"]}
+{"call": "json.verify_schema({\"exclusiveMinimum\": [1]})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/number, given: exclusiveMinimum"]}
+{"call": "json.verify_schema({\"exclusiveMinimum\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean, given: exclusiveMinimum"]}
+{"call": "json.verify_schema({\"exclusiveMaximum\": true, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: number, given: exclusiveMaximum"]}
+{"call": "json.verify_schema({\"exclusiveMaximum\": -1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"exclusiveMaximum\": []})", "answer": [false, "jsonschema: Invalid type. Expected: boolean/number, given: exclusiveMaximum"]}
+{"call": "json.verify_schema({\"exclusiveMaximum\": [1], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: boolean, given: exclusiveMaximum"]}
+{"call": "json.verify_schema({\"exclusiveMaximum\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: number, given: exclusiveMaximum"]}
+{"call": "json.verify_schema({\"minLength\": true, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"minLength\": 1.5})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"minLength\": [], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"minLength\": [1], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"minLength\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"maxLength\": 1})", "answer": [true, null]}
+{"call": "json.verify_schema({\"maxLength\": 1.5, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: maxLength must be of an integer"]}
+{"call": "json.verify_schema({\"maxLength\": [], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: maxLength must be of an integer"]}
+{"call": "json.verify_schema({\"maxLength\": [1], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: maxLength must be of an integer"]}
+{"call": "json.verify_schema({\"pattern\": null})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: pattern"]}
+{"call": "json.verify_schema({\"pattern\": 1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: pattern"]}
+{"call": "json.verify_schema({\"pattern\": 1.5, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: pattern"]}
+{"call": "json.verify_schema({\"pattern\": [], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: pattern"]}
+{"call": "json.verify_schema({\"pattern\": [\"a\", \"a\"]})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: pattern"]}
+{"call": "json.verify_schema({\"format\": null, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: format"]}
+{"call": "json.verify_schema({\"format\": 1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: format"]}
+{"call": "json.verify_schema({\"format\": 1.5, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: format"]}
+{"call": "json.verify_schema({\"format\": {}})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: format"]}
+{"call": "json.verify_schema({\"format\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: string, given: format"]}
+{"call": "json.verify_schema({\"minProperties\": null, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: minProperties must be of an integer"]}
+{"call": "json.verify_schema({\"minProperties\": 1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"minProperties\": \"x\"})", "answer": [false, "jsonschema: minProperties must be of an integer"]}
+{"call": "json.verify_schema({\"minProperties\": {}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: minProperties must be of an integer"]}
+{"call": "json.verify_schema({\"minProperties\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: minProperties must be of an integer"]}
+{"call": "json.verify_schema({\"maxProperties\": null, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: maxProperties must be of an integer"]}
+{"call": "json.verify_schema({\"maxProperties\": -1})", "answer": [false, "jsonschema: maxProperties must be greater than or equal to 0"]}
+{"call": "json.verify_schema({\"maxProperties\": \"x\", \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: maxProperties must be of an integer"]}
+{"call": "json.verify_schema({\"maxProperties\": {}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: maxProperties must be of an integer"]}
+{"call": "json.verify_schema({\"maxProperties\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: maxProperties must be of an integer"]}
+{"call": "json.verify_schema({\"required\": true})", "answer": [false, "jsonschema: required must be of an array"]}
+{"call": "json.verify_schema({\"required\": -1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: required must be of an array"]}
+{"call": "json.verify_schema({\"required\": \"x\", \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: required must be of an array"]}
+{"call": "json.verify_schema({\"required\": {}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: required must be of an array"]}
+{"call": "json.verify_schema({\"required\": {\"a\": 1}})", "answer": [false, "jsonschema: required must be of an array"]}
+{"call": "json.verify_schema({\"minItems\": true, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: minItems must be of an integer"]}
+{"call": "json.verify_schema({\"minItems\": -1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: minItems must be greater than or equal to 0"]}
+{"call": "json.verify_schema({\"minItems\": \"x\", \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: minItems must be of an integer"]}
+{"call": "json.verify_schema({\"minItems\": [1]})", "answer": [false, "jsonschema: minItems must be of an integer"]}
+{"call": "json.verify_schema({\"minItems\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: minItems must be of an integer"]}
+{"call": "json.verify_schema({\"maxItems\": true, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: maxItems must be of an integer"]}
+{"call": "json.verify_schema({\"maxItems\": -1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: maxItems must be greater than or equal to 0"]}
+{"call": "json.verify_schema({\"maxItems\": []})", "answer": [false, "jsonschema: maxItems must be of an integer"]}
+{"call": "json.verify_schema({\"maxItems\": [1], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: maxItems must be of an integer"]}
+{"call": "json.verify_schema({\"maxItems\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: maxItems must be of an integer"]}
+{"call": "json.verify_schema({\"uniqueItems\": true, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"uniqueItems\": 1.5})", "answer": [false, "jsonschema: uniqueItems must be of a boolean"]}
+{"call": "json.verify_schema({\"uniqueItems\": [], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: uniqueItems must be of a boolean"]}
+{"call": "json.verify_schema({\"uniqueItems\": [1], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: uniqueItems must be of a boolean"]}
+{"call": "json.verify_schema({\"uniqueItems\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: uniqueItems must be of a boolean"]}
+{"call": "json.verify_schema({\"contains\": 1})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"contains\": 1.5, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"contains\": [], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"contains\": [1], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"const\": null})", "answer": [true, null]}
+{"call": "json.verify_schema({\"const\": 1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"const\": 1.5, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"const\": [], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"const\": [\"a\", \"a\"]})", "answer": [true, null]}
+{"call": "json.verify_schema({\"enum\": null, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: enum must be of an array"]}
+{"call": "json.verify_schema({\"enum\": 1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: enum must be of an array"]}
+{"call": "json.verify_schema({\"enum\": 1.5, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: enum must be of an array"]}
+{"call": "json.verify_schema({\"enum\": {}})", "answer": [false, "jsonschema: enum must be of an array"]}
+{"call": "json.verify_schema({\"enum\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: enum items must be unique"]}
+{"call": "json.verify_schema({\"oneOf\": null, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: oneOf must be of an array"]}
+{"call": "json.verify_schema({\"oneOf\": 1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: oneOf must be of an array"]}
+{"call": "json.verify_schema({\"oneOf\": \"x\"})", "answer": [false, "jsonschema: oneOf must be of an array"]}
+{"call": "json.verify_schema({\"oneOf\": {}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: oneOf must be of an array"]}
+{"call": "json.verify_schema({\"oneOf\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"anyOf\": null, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: anyOf must be of an array"]}
+{"call": "json.verify_schema({\"anyOf\": -1})", "answer": [false, "jsonschema: anyOf must be of an array"]}
+{"call": "json.verify_schema({\"anyOf\": \"x\", \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: anyOf must be of an array"]}
+{"call": "json.verify_schema({\"anyOf\": {}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: anyOf must be of an array"]}
+{"call": "json.verify_schema({\"anyOf\": [\"a\", \"a\"], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"allOf\": true})", "answer": [false, "jsonschema: allOf must be of an array"]}
+{"call": "json.verify_schema({\"allOf\": -1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: allOf must be of an array"]}
+{"call": "json.verify_schema({\"allOf\": \"x\", \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: allOf must be of an array"]}
+{"call": "json.verify_schema({\"allOf\": {}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: allOf must be of an array"]}
+{"call": "json.verify_schema({\"allOf\": {\"a\": 1}})", "answer": [false, "jsonschema: allOf must be of an array"]}
+{"call": "json.verify_schema({\"not\": true, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Expected: Valid Schema, given: Invalid JSON"]}
+{"call": "json.verify_schema({\"not\": -1, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: not must be of an object"]}
+{"call": "json.verify_schema({\"not\": \"x\", \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: not must be of an object"]}
+{"call": "json.verify_schema({\"not\": [1]})", "answer": [false, "jsonschema: not must be of an object"]}
+{"call": "json.verify_schema({\"not\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"if\": true, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"if\": -1, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: if must be of an object"]}
+{"call": "json.verify_schema({\"if\": []})", "answer": [false, "jsonschema: if must be of an object"]}
+{"call": "json.verify_schema({\"if\": [1], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"if\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"then\": true, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"then\": 1.5})", "answer": [false, "jsonschema: then must be of an object"]}
+{"call": "json.verify_schema({\"then\": [], \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"then\": [1], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"then\": {\"a\": 1}, \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"else\": 1})", "answer": [false, "jsonschema: else must be of an object"]}
+{"call": "json.verify_schema({\"else\": 1.5, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"else\": [], \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [true, null]}
+{"call": "json.verify_schema({\"else\": [1], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: else must be of an object"]}
+{"call": "json.verify_schema({\"definitions\": null})", "answer": [false, "jsonschema: Invalid type. Expected: Array Of Schemas, given: definitions"]}
+{"call": "json.verify_schema({\"definitions\": 1, \"$schema\": \"http://json-schema.org/draft-04/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Array Of Schemas, given: definitions"]}
+{"call": "json.verify_schema({\"definitions\": 1.5, \"$schema\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, "jsonschema: Invalid type. Expected: Array Of Schemas, given: definitions"]}
+{"call": "json.verify_schema({\"definitions\": [], \"$schema\": \"http://json-schema.org/draft-07/schema\"})", "answer": [false, "jsonschema: Invalid type. Expected: Array Of Schemas, given: definitions"]}
+{"call": "json.verify_schema({\"definitions\": [\"a\", \"a\"]})", "answer": [false, "jsonschema: Invalid type. Expected: Array Of Schemas, given: definitions"]}
+{"call": "json.verify_schema(\"1\")", "answer": [false, "jsonschema: schema is invalid"]}
+{"call": "json.verify_schema({\"enum\": {1,2}})", "answer": [true, null]}
+{"call": "json.verify_schema({\"minLength\": 1.0})", "answer": [false, "jsonschema: minLength must be of an integer"]}
+{"call": "json.verify_schema({\"dependencies\": {\"a\": [1]}})", "answer": [false, "jsonschema: Dependency must be of type Schema Or Array Of Strings"]}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"#/definitions/x\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"#foo\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})", "answer": [true, []]}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"#/l/x\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"foo\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"//h/foo\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"%zz\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"a b\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"http://json-schema.org/draft-07/schema#/definitions/zz\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})"}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"#/a~0b\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})", "answer": [true, []]}
+{"call": "json.match_schema({\"p\": 5}, {\"properties\": {\"p\": {\"$ref\": \"#/definitions/b\"}}, \"definitions\": {\"a\": {\"type\": \"string\"}, \"b\": {\"$ref\": \"#/definitions/a\"}}, \"l\": [{\"type\": \"object\"}], \"s\": \"x\", \"a/b\": {}, \"a~b\": {}, \"a b\": {}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "p: Invalid type. Expected: string, given: integer", "field": "p", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"type\": \"string\"}}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "a: Invalid type. Expected: string, given: integer", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"type\": \"string\"})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: object", "error": "(Root): Invalid type. Expected: string, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"type\": [\"string\", \"null\"]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"type\": [\"string\", \"null\"]})", "answer": [false, [{"desc": "Invalid type. Expected: [string,null], given: object", "error": "(Root): Invalid type. Expected: [string,null], given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"type\": [\"string\", \"null\"]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"type\": \"integer\"})", "answer": [false, [{"desc": "Invalid type. Expected: integer, given: object", "error": "(Root): Invalid type. Expected: integer, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"type\": \"number\"})", "answer": [false, [{"desc": "Invalid type. Expected: number, given: object", "error": "(Root): Invalid type. Expected: number, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"type\": \"number\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"type\": \"array\"})", "answer": [false, [{"desc": "Invalid type. Expected: array, given: object", "error": "(Root): Invalid type. Expected: array, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"type\": \"array\"}}})", "answer": [false, [{"desc": "Invalid type. Expected: array, given: boolean", "error": "a: Invalid type. Expected: array, given: boolean", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({}, {\"type\": \"object\"})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"type\": \"object\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"type\": \"object\"})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"type\": \"boolean\"}}})", "answer": [false, [{"desc": "Invalid type. Expected: boolean, given: array", "error": "a: Invalid type. Expected: boolean, given: array", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"type\": \"boolean\"})", "answer": [false, [{"desc": "Invalid type. Expected: boolean, given: object", "error": "(Root): Invalid type. Expected: boolean, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"type\": \"null\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"type\": \"null\"})", "answer": [false, [{"desc": "Invalid type. Expected: null, given: object", "error": "(Root): Invalid type. Expected: null, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": true}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": false}})", "answer": [false, [{"desc": "False always fails validation", "error": "a: False always fails validation", "field": "a", "type": "false"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"minimum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"minimum\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"minimum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"minimum\": 1, \"exclusiveMinimum\": true})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"minimum\": 1, \"exclusiveMinimum\": true}}})", "answer": [false, [{"desc": "Must be greater than 1", "error": "a: Must be greater than 1", "field": "a", "type": "number_gt"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"exclusiveMinimum\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"maximum\": 1, \"exclusiveMaximum\": true})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"maximum\": 1, \"exclusiveMaximum\": true}}})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"exclusiveMaximum\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"exclusiveMaximum\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"maximum\": 1000000}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"maximum\": 1000000})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"minimum\": 1000000}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"minimum\": 1000000})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"properties\": {\"a\": {\"minimum\": 1e-05, \"maximum\": 0.5}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"minimum\": 1e-05, \"maximum\": 0.5})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"multipleOf\": 2}}})", "answer": [false, [{"desc": "Must be a multiple of 2", "error": "a: Must be a multiple of 2", "field": "a", "type": "multiple_of"}]]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"multipleOf\": 2})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"multipleOf\": 0.1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"multipleOf\": 0.1})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"multipleOf\": 0.1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"multipleOf\": 1.25})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"multipleOf\": 1.25}}})", "answer": [false, [{"desc": "Must be a multiple of 1.25", "error": "a: Must be a multiple of 1.25", "field": "a", "type": "multiple_of"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"minLength\": 4})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"minLength\": 4}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"maxLength\": 2})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"maxLength\": 2}}})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"pattern\": \"^a\"})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"pattern\": \"^a\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"pattern\": \"^a\"})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"pattern\": \"^b\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"pattern\": \"^b\"})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"const\": 1}}})", "answer": [false, [{"desc": "a does not match: 1", "error": "a: a does not match: 1", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"const\": 1})", "answer": [false, [{"desc": "(Root) does not match: 1", "error": "(Root): (Root) does not match: 1", "field": "(Root)", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"properties\": {\"a\": {\"const\": 1.0}}})", "answer": [false, [{"desc": "a does not match: 1", "error": "a: a does not match: 1", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": true}, {\"const\": 1.0})", "answer": [false, [{"desc": "(Root) does not match: 1", "error": "(Root): (Root) does not match: 1", "field": "(Root)", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"const\": \"x\"}}})", "answer": [false, [{"desc": "a does not match: \"x\"", "error": "a: a does not match: \"x\"", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"const\": \"x\"})", "answer": [false, [{"desc": "(Root) does not match: \"x\"", "error": "(Root): (Root) does not match: \"x\"", "field": "(Root)", "type": "const"}]]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"const\": {\"b\": 1, \"c\": 2}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"const\": {\"b\": 1, \"c\": 2}})", "answer": [false, [{"desc": "(Root) does not match: {\"b\":1,\"c\":2}", "error": "(Root): (Root) does not match: {\"b\":1,\"c\":2}", "field": "(Root)", "type": "const"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"const\": {\"b\": 1, \"c\": 2}}}})", "answer": [false, [{"desc": "a does not match: {\"b\":1,\"c\":2}", "error": "a: a does not match: {\"b\":1,\"c\":2}", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": null}, {\"enum\": [\"x\", 1, null]})", "answer": [false, [{"desc": "(Root) must be one of the following: \"x\", 1, null", "error": "(Root): (Root) must be one of the following: \"x\", 1, null", "field": "(Root)", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"enum\": [\"x\", 1, null]}}})", "answer": [false, [{"desc": "a must be one of the following: \"x\", 1, null", "error": "a: a must be one of the following: \"x\", 1, null", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"enum\": []})", "answer": [false, [{"desc": "(Root) must be one of the following: ", "error": "(Root): (Root) must be one of the following: ", "field": "(Root)", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"enum\": []}}})", "answer": [false, [{"desc": "a must be one of the following: ", "error": "a: a must be one of the following: ", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"enum\": [\"<&>\", 1e+30, 1e-07, 0.1]})", "answer": [false, [{"desc": "(Root) must be one of the following: \"\\u003c\\u0026\\u003e\", 1e+30, 1e-7, 0.1", "error": "(Root): (Root) must be one of the following: \"\\u003c\\u0026\\u003e\", 1e+30, 1e-7, 0.1", "field": "(Root)", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"enum\": [\"<&>\", 1e+30, 1e-07, 0.1]}}})", "answer": [false, [{"desc": "a must be one of the following: \"\\u003c\\u0026\\u003e\", 1e+30, 1e-7, 0.1", "error": "a: a must be one of the following: \"\\u003c\\u0026\\u003e\", 1e+30, 1e-7, 0.1", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({}, {\"items\": {\"type\": \"integer\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"items\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"items\": {\"type\": \"integer\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]}}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "a.1: Invalid type. Expected: string, given: integer", "field": "a.1", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"items\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": false})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": {\"type\": \"string\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"minItems\": 6, \"maxItems\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"minItems\": 6, \"maxItems\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"uniqueItems\": true})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"contains\": {\"type\": \"string\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"contains\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"contains\": {\"type\": \"object\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"contains\": {\"type\": \"object\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"contains\": {\"minimum\": 50}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"contains\": {\"minimum\": 50}}}})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"minProperties\": 3})", "answer": [false, [{"desc": "Must have at least 3 properties", "error": "(Root): Must have at least 3 properties", "field": "(Root)", "type": "array_min_properties"}]]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"minProperties\": 3}}})", "answer": [false, [{"desc": "Must have at least 3 properties", "error": "a: Must have at least 3 properties", "field": "a", "type": "array_min_properties"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"minProperties\": 3})", "answer": [false, [{"desc": "Must have at least 3 properties", "error": "(Root): Must have at least 3 properties", "field": "(Root)", "type": "array_min_properties"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"maxProperties\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"maxProperties\": 1})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"required\": [\"b\", \"z\"]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"required\": [\"b\", \"z\"]})", "answer": [false, [{"desc": "b is required", "error": "(Root): b is required", "field": "(Root)", "type": "required"}, {"desc": "z is required", "error": "(Root): z is required", "field": "(Root)", "type": "required"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"properties\": {\"a\": {\"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"additionalProperties\": false})", "answer": [false, [{"desc": "Additional property a is not allowed", "error": "(Root): Additional property a is not allowed", "field": "(Root)", "type": "additional_property_not_allowed"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"additionalProperties\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"additionalProperties\": {\"type\": \"string\"}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: object", "error": "a: Invalid type. Expected: string, given: object", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"properties\": {\"b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"b\": {\"type\": \"string\"}}, \"additionalProperties\": false})", "answer": [false, [{"desc": "Additional property a is not allowed", "error": "(Root): Additional property a is not allowed", "field": "(Root)", "type": "additional_property_not_allowed"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"properties\": {\"b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"patternProperties\": {\"^b\": {\"type\": \"string\"}}, \"additionalProperties\": false})", "answer": [false, [{"desc": "Additional property a is not allowed", "error": "(Root): Additional property a is not allowed", "field": "(Root)", "type": "additional_property_not_allowed"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"patternProperties\": {\"^b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"propertyNames\": {\"maxLength\": 0}})", "answer": [false, [{"desc": "Property name of \"a\" does not match", "error": "(Root): Property name of \"a\" does not match", "field": "(Root)", "type": "invalid_property_name"}, {"desc": "String length must be less than or equal to 0", "error": "(Root): String length must be less than or equal to 0", "field": "(Root)", "type": "string_lte"}]]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"propertyNames\": {\"maxLength\": 0}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"propertyNames\": {\"pattern\": \"b\"}})", "answer": [false, [{"desc": "Property name of \"a\" does not match", "error": "(Root): Property name of \"a\" does not match", "field": "(Root)", "type": "invalid_property_name"}, {"desc": "Does not match pattern 'b'", "error": "(Root): Does not match pattern 'b'", "field": "(Root)", "type": "pattern"}]]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"propertyNames\": {\"pattern\": \"b\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({}, {\"dependencies\": {\"b\": [\"z\", \"c\"]}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"dependencies\": {\"b\": [\"z\", \"c\"]}}}})", "answer": [false, [{"desc": "Has a dependency on z", "error": "a: Has a dependency on z", "field": "a", "type": "missing_dependency"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"dependencies\": {\"b\": [\"z\", \"c\"]}})", "answer": [false, [{"desc": "Has a dependency on z", "error": "(Root): Has a dependency on z", "field": "(Root)", "type": "missing_dependency"}, {"desc": "Has a dependency on c", "error": "(Root): Has a dependency on c", "field": "(Root)", "type": "missing_dependency"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"dependencies\": {\"b\": {\"required\": [\"q\"]}}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"dependencies\": {\"b\": {\"required\": [\"q\"]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": null}, {\"properties\": {\"a\": {\"anyOf\": [{\"type\": \"string\"}, {\"type\": \"integer\"}]}}})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "a: Must validate at least one schema (anyOf)", "field": "a", "type": "number_any_of"}, {"desc": "Invalid type. Expected: string, given: null", "error": "a: Invalid type. Expected: string, given: null", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"anyOf\": [{\"type\": \"string\"}, {\"type\": \"integer\"}]})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "(Root): Must validate at least one schema (anyOf)", "field": "(Root)", "type": "number_any_of"}, {"desc": "Invalid type. Expected: string, given: object", "error": "(Root): Invalid type. Expected: string, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"properties\": {\"a\": {\"anyOf\": [{\"minimum\": 5}, {\"type\": \"object\", \"required\": [\"zz\"]}, {\"maximum\": -9}]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": true}, {\"anyOf\": [{\"minimum\": 5}, {\"type\": \"object\", \"required\": [\"zz\"]}, {\"maximum\": -9}]})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"properties\": {\"a\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"number\"}]}}})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "a: Must validate one and only one schema (oneOf)", "field": "a", "type": "number_one_of"}]]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"number\"}]})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "(Root): Must validate one and only one schema (oneOf)", "field": "(Root)", "type": "number_one_of"}, {"desc": "Invalid type. Expected: integer, given: object", "error": "(Root): Invalid type. Expected: integer, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({}, {\"properties\": {\"a\": {\"oneOf\": [{\"type\": \"string\"}, {\"required\": [\"zz\"]}, {\"type\": \"array\", \"minItems\": 9}]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"oneOf\": [{\"type\": \"string\"}, {\"required\": [\"zz\"]}, {\"type\": \"array\", \"minItems\": 9}]})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "(Root): Must validate one and only one schema (oneOf)", "field": "(Root)", "type": "number_one_of"}, {"desc": "zz is required", "error": "(Root): zz is required", "field": "(Root)", "type": "required"}]]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"properties\": {\"a\": {\"oneOf\": [{\"type\": \"string\"}, {\"required\": [\"zz\"]}, {\"type\": \"array\", \"minItems\": 9}]}}})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "a: Must validate one and only one schema (oneOf)", "field": "a", "type": "number_one_of"}]]}
+{"call": "json.match_schema({\"a\": null}, {\"allOf\": [{\"type\": \"integer\"}, {\"minimum\": 100}]})", "answer": [false, [{"desc": "Invalid type. Expected: integer, given: object", "error": "(Root): Invalid type. Expected: integer, given: object", "field": "(Root)", "type": "invalid_type"}, {"desc": "Must validate all the schemas (allOf)", "error": "(Root): Must validate all the schemas (allOf)", "field": "(Root)", "type": "number_all_of"}]]}
+{"call": "json.match_schema({\"a\": -3}, {\"properties\": {\"a\": {\"allOf\": [{\"type\": \"integer\"}, {\"minimum\": 100}]}}})", "answer": [false, [{"desc": "Must be greater than or equal to 100", "error": "a: Must be greater than or equal to 100", "field": "a", "type": "number_gte"}, {"desc": "Must validate all the schemas (allOf)", "error": "a: Must validate all the schemas (allOf)", "field": "a", "type": "number_all_of"}]]}
+{"call": "json.match_schema({\"a\": \"x\"}, {\"not\": {\"type\": \"integer\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1.5}, {\"properties\": {\"a\": {\"not\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"if\": {\"type\": \"integer\"}, \"then\": {\"minimum\": 10}, \"else\": {\"type\": \"string\"}})", "answer": [false, [{"desc": "Must validate \"else\" as \"if\" was not valid", "error": "(Root): Must validate \"else\" as \"if\" was not valid", "field": "(Root)", "type": "condition_else"}, {"desc": "Invalid type. Expected: string, given: object", "error": "(Root): Invalid type. Expected: string, given: object", "field": "(Root)", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": true}, {\"properties\": {\"a\": {\"if\": {\"type\": \"integer\"}, \"then\": {\"minimum\": 10}, \"else\": {\"type\": \"string\"}}}})", "answer": [false, [{"desc": "Must validate \"else\" as \"if\" was not valid", "error": "a: Must validate \"else\" as \"if\" was not valid", "field": "a", "type": "condition_else"}, {"desc": "Invalid type. Expected: string, given: boolean", "error": "a: Invalid type. Expected: string, given: boolean", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({}, {\"anyOf\": []})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": {\"b\": 1, \"c\": 2}}, {\"properties\": {\"a\": {\"anyOf\": []}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"b\": \"abc\", \"a\": \"abcd\\u00e9\"}, {\"anyOf\": []})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"properties\": {\"a\": {\"title\": \"t\", \"description\": \"d\", \"default\": 5}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": -3}, {\"title\": \"t\", \"description\": \"d\", \"default\": 5})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": false}})"}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"minimum\": 1, \"exclusiveMinimum\": true}}})", "answer": [false, [{"desc": "Must be greater than 1", "error": "a: Must be greater than 1", "field": "a", "type": "number_gt"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"exclusiveMinimum\": 1}}})"}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"exclusiveMaximum\": 1}}})"}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"maximum\": 1000000}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"minimum\": 1e-05, \"maximum\": 0.5}}})", "answer": [false, [{"desc": "Must be less than or equal to 0.5", "error": "a: Must be less than or equal to 0.5", "field": "a", "type": "number_lte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"multipleOf\": 2}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"multipleOf\": 1.25}}})", "answer": [false, [{"desc": "Must be a multiple of 1.25", "error": "a: Must be a multiple of 1.25", "field": "a", "type": "multiple_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"minLength\": 4}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"pattern\": \"^a\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"pattern\": \"^b\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"const\": 1.0}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"const\": \"x\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"enum\": [\"x\", 1, null]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"enum\": []}}})", "answer": [false, [{"desc": "a must be one of the following: ", "error": "a: a must be one of the following: ", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"items\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]}}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "a.1: Invalid type. Expected: string, given: integer", "field": "a.1", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"minItems\": 6, \"maxItems\": 1}}})", "answer": [false, [{"desc": "Array must have at least 6 items", "error": "a: Array must have at least 6 items", "field": "a", "type": "array_min_items"}, {"desc": "Array must have at most 1 items", "error": "a: Array must have at most 1 items", "field": "a", "type": "array_max_items"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"contains\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"contains\": {\"type\": \"object\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"minProperties\": 3}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"maxProperties\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"additionalProperties\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"patternProperties\": {\"^b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"propertyNames\": {\"maxLength\": 0}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"dependencies\": {\"b\": [\"z\", \"c\"]}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"dependencies\": {\"b\": {\"required\": [\"q\"]}}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"anyOf\": [{\"minimum\": 5}, {\"type\": \"object\", \"required\": [\"zz\"]}, {\"maximum\": -9}]}}})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "a: Must validate at least one schema (anyOf)", "field": "a", "type": "number_any_of"}, {"desc": "Must be greater than or equal to 5", "error": "a: Must be greater than or equal to 5", "field": "a", "type": "number_gte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"number\"}]}}})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "a: Must validate one and only one schema (oneOf)", "field": "a", "type": "number_one_of"}, {"desc": "Invalid type. Expected: integer, given: array", "error": "a: Invalid type. Expected: integer, given: array", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"allOf\": [{\"type\": \"integer\"}, {\"minimum\": 100}]}}})", "answer": [false, [{"desc": "Must be greater than or equal to 100", "error": "a: Must be greater than or equal to 100", "field": "a", "type": "number_gte"}, {"desc": "Must validate all the schemas (allOf)", "error": "a: Must validate all the schemas (allOf)", "field": "a", "type": "number_all_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"not\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"anyOf\": []}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-04/schema#\", \"properties\": {\"a\": {\"title\": \"t\", \"description\": \"d\", \"default\": 5}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": false}})", "answer": [false, [{"desc": "False always fails validation", "error": "a: False always fails validation", "field": "a", "type": "false"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"minimum\": 1, \"exclusiveMinimum\": true}}})"}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"exclusiveMinimum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"exclusiveMaximum\": 1}}})", "answer": [false, [{"desc": "Must be less than 1", "error": "a: Must be less than 1", "field": "a", "type": "number_lt"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"maximum\": 1000000}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"minimum\": 1e-05, \"maximum\": 0.5}}})", "answer": [false, [{"desc": "Must be less than or equal to 0.5", "error": "a: Must be less than or equal to 0.5", "field": "a", "type": "number_lte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"multipleOf\": 2}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"multipleOf\": 1.25}}})", "answer": [false, [{"desc": "Must be a multiple of 1.25", "error": "a: Must be a multiple of 1.25", "field": "a", "type": "multiple_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"minLength\": 4}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"pattern\": \"^a\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"pattern\": \"^b\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"const\": 1.0}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"const\": \"x\"}}})", "answer": [false, [{"desc": "a does not match: \"x\"", "error": "a: a does not match: \"x\"", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"enum\": [\"x\", 1, null]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"enum\": []}}})", "answer": [false, [{"desc": "a must be one of the following: ", "error": "a: a must be one of the following: ", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"items\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]}}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "a.1: Invalid type. Expected: string, given: integer", "field": "a.1", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"minItems\": 6, \"maxItems\": 1}}})", "answer": [false, [{"desc": "Array must have at least 6 items", "error": "a: Array must have at least 6 items", "field": "a", "type": "array_min_items"}, {"desc": "Array must have at most 1 items", "error": "a: Array must have at most 1 items", "field": "a", "type": "array_max_items"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"contains\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"contains\": {\"type\": \"object\"}}}})", "answer": [false, [{"desc": "At least one of the items must match", "error": "a: At least one of the items must match", "field": "a", "type": "contains"}, {"desc": "Invalid type. Expected: object, given: integer", "error": "a.0: Invalid type. Expected: object, given: integer", "field": "a.0", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"minProperties\": 3}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"maxProperties\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"additionalProperties\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"patternProperties\": {\"^b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"propertyNames\": {\"maxLength\": 0}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"dependencies\": {\"b\": [\"z\", \"c\"]}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"dependencies\": {\"b\": {\"required\": [\"q\"]}}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"anyOf\": [{\"minimum\": 5}, {\"type\": \"object\", \"required\": [\"zz\"]}, {\"maximum\": -9}]}}})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "a: Must validate at least one schema (anyOf)", "field": "a", "type": "number_any_of"}, {"desc": "Must be greater than or equal to 5", "error": "a: Must be greater than or equal to 5", "field": "a", "type": "number_gte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"number\"}]}}})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "a: Must validate one and only one schema (oneOf)", "field": "a", "type": "number_one_of"}, {"desc": "Invalid type. Expected: integer, given: array", "error": "a: Invalid type. Expected: integer, given: array", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"allOf\": [{\"type\": \"integer\"}, {\"minimum\": 100}]}}})", "answer": [false, [{"desc": "Must be greater than or equal to 100", "error": "a: Must be greater than or equal to 100", "field": "a", "type": "number_gte"}, {"desc": "Must validate all the schemas (allOf)", "error": "a: Must validate all the schemas (allOf)", "field": "a", "type": "number_all_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"not\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"anyOf\": []}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-06/schema#\", \"properties\": {\"a\": {\"title\": \"t\", \"description\": \"d\", \"default\": 5}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": false}})", "answer": [false, [{"desc": "False always fails validation", "error": "a: False always fails validation", "field": "a", "type": "false"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"minimum\": 1, \"exclusiveMinimum\": true}}})"}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"exclusiveMinimum\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"exclusiveMaximum\": 1}}})", "answer": [false, [{"desc": "Must be less than 1", "error": "a: Must be less than 1", "field": "a", "type": "number_lt"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"maximum\": 1000000}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"minimum\": 1e-05, \"maximum\": 0.5}}})", "answer": [false, [{"desc": "Must be less than or equal to 0.5", "error": "a: Must be less than or equal to 0.5", "field": "a", "type": "number_lte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"multipleOf\": 2}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"multipleOf\": 1.25}}})", "answer": [false, [{"desc": "Must be a multiple of 1.25", "error": "a: Must be a multiple of 1.25", "field": "a", "type": "multiple_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"minLength\": 4}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"pattern\": \"^a\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"pattern\": \"^b\"}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"const\": 1.0}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"const\": \"x\"}}})", "answer": [false, [{"desc": "a does not match: \"x\"", "error": "a: a does not match: \"x\"", "field": "a", "type": "const"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"enum\": [\"x\", 1, null]}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"enum\": []}}})", "answer": [false, [{"desc": "a must be one of the following: ", "error": "a: a must be one of the following: ", "field": "a", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"items\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}, {\"type\": \"string\"}]}}})", "answer": [false, [{"desc": "Invalid type. Expected: string, given: integer", "error": "a.1: Invalid type. Expected: string, given: integer", "field": "a.1", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"items\": [{\"type\": \"integer\"}], \"additionalItems\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"minItems\": 6, \"maxItems\": 1}}})", "answer": [false, [{"desc": "Array must have at least 6 items", "error": "a: Array must have at least 6 items", "field": "a", "type": "array_min_items"}, {"desc": "Array must have at most 1 items", "error": "a: Array must have at most 1 items", "field": "a", "type": "array_max_items"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"contains\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"contains\": {\"type\": \"object\"}}}})", "answer": [false, [{"desc": "At least one of the items must match", "error": "a: At least one of the items must match", "field": "a", "type": "contains"}, {"desc": "Invalid type. Expected: object, given: integer", "error": "a.0: Invalid type. Expected: object, given: integer", "field": "a.0", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"minProperties\": 3}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"maxProperties\": 1}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"additionalProperties\": {\"type\": \"string\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"patternProperties\": {\"^b\": {\"type\": \"string\"}}, \"additionalProperties\": false}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"propertyNames\": {\"maxLength\": 0}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"dependencies\": {\"b\": [\"z\", \"c\"]}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"dependencies\": {\"b\": {\"required\": [\"q\"]}}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"anyOf\": [{\"minimum\": 5}, {\"type\": \"object\", \"required\": [\"zz\"]}, {\"maximum\": -9}]}}})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "a: Must validate at least one schema (anyOf)", "field": "a", "type": "number_any_of"}, {"desc": "Must be greater than or equal to 5", "error": "a: Must be greater than or equal to 5", "field": "a", "type": "number_gte"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"oneOf\": [{\"type\": \"integer\"}, {\"type\": \"number\"}]}}})", "answer": [false, [{"desc": "Must validate one and only one schema (oneOf)", "error": "a: Must validate one and only one schema (oneOf)", "field": "a", "type": "number_one_of"}, {"desc": "Invalid type. Expected: integer, given: array", "error": "a: Invalid type. Expected: integer, given: array", "field": "a", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"allOf\": [{\"type\": \"integer\"}, {\"minimum\": 100}]}}})", "answer": [false, [{"desc": "Must be greater than or equal to 100", "error": "a: Must be greater than or equal to 100", "field": "a", "type": "number_gte"}, {"desc": "Must validate all the schemas (allOf)", "error": "a: Must validate all the schemas (allOf)", "field": "a", "type": "number_all_of"}]]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"not\": {\"type\": \"integer\"}}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": 1}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"anyOf\": []}}})", "answer": [true, []]}
+{"call": "json.match_schema({\"a\": [1, 2, \"x\", 2, 1.0]}, {\"$schema\": \"http://json-schema.org/draft-07/schema\", \"properties\": {\"a\": {\"title\": \"t\", \"description\": \"d\", \"default\": 5}}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"25:00:00\\\"]\"), {\"items\": {\"format\": \"time\"}})", "answer": [false, [{"desc": "Does not match format 'time'", "error": "0: Does not match format 'time'", "field": "0", "type": "format"}]]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"-a\\\"]\"), {\"items\": {\"format\": \"hostname\"}})", "answer": [false, [{"desc": "Does not match format 'hostname'", "error": "0: Does not match format 'hostname'", "field": "0", "type": "format"}]]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"<a@b>\\\"]\"), {\"items\": {\"format\": \"email\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"a@b(c(d))\\\"]\"), {\"items\": {\"format\": \"email\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"\\\\\\\"B\\\\\\\\\\\\\\\"b\\\\\\\" <a@b>\\\"]\"), {\"items\": {\"format\": \"email\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"::1\\\"]\"), {\"items\": {\"format\": \"ipv4\"}})", "answer": [false, [{"desc": "Does not match format 'ipv4'", "error": "0: Does not match format 'ipv4'", "field": "0", "type": "format"}]]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"urn:x\\\"]\"), {\"items\": {\"format\": \"uri\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"\\\"]\"), {\"items\": {\"format\": \"uri-reference\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"/a}b\\\"]\"), {\"items\": {\"format\": \"uri-template\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"\\\\\\\\Z\\\"]\"), {\"items\": {\"format\": \"regex\"}})", "answer": [false, [{"desc": "Does not match format 'regex'", "error": "0: Does not match format 'regex'", "field": "0", "type": "format"}]]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"/a\\\\n\\\"]\"), {\"items\": {\"format\": \"json-pointer\"}})", "answer": [true, []]}
+{"call": "json.match_schema(json.unmarshal(\"[\\\"10/a\\\"]\"), {\"items\": {\"format\": \"relative-json-pointer\"}})", "answer": [true, []]}
+{"call": "json.match_schema({\"n\": {\"v\": 1, \"n\": {\"v\": \"x\"}}}, {\"properties\": {\"n\": {\"$ref\": \"#\"}, \"v\": {\"type\": \"integer\"}}})", "answer": [false, [{"desc": "Invalid type. Expected: integer, given: string", "error": "n.n.v: Invalid type. Expected: integer, given: string", "field": "n.n.v", "type": "invalid_type"}]]}
+{"call": "json.match_schema({\"properties\": {\"a\": {\"type\": 5}}}, {\"$ref\": \"http://json-schema.org/draft-06/schema#\"})", "answer": [false, [{"desc": "Must validate at least one schema (anyOf)", "error": "properties.a.type: Must validate at least one schema (anyOf)", "field": "properties.a.type", "type": "number_any_of"}, {"desc": "properties.a.type must be one of the following: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\"", "error": "properties.a.type: properties.a.type must be one of the following: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\"", "field": "properties.a.type", "type": "enum"}]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [false,[{"desc":"Must be greater than 0","error":"a: Must be greater than 0","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 0e9223372036854775807}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 0e9223372036854775807}}})", "answer": [false,[{"desc":"Must be less than or equal to 0","error":"a: Must be less than or equal to 0","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 0e9223372036854775807}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 0e9223372036854775807}}})"}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0e9223372036854775807}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": [0, 5, 0e9223372036854775807]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[0,2] must be unique","error":"a: array items[0,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 0e9223372036854775807]})", "answer": [false,"jsonschema: enum items must be unique"]}
+{"call": "json.verify_schema({\"minItems\": 0e9223372036854775807})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [false,[{"desc":"Must be greater than 0","error":"a: Must be greater than 0","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 0.0e-9223372036854775807}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 0.0e-9223372036854775807}}})", "answer": [false,[{"desc":"Must be less than or equal to 0","error":"a: Must be less than or equal to 0","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 0.0e-9223372036854775807}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 0.0e-9223372036854775807}}})"}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0.0e-9223372036854775807}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": [0, 5, 0.0e-9223372036854775807]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[0,2] must be unique","error":"a: array items[0,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 0.0e-9223372036854775807]})", "answer": [false,"jsonschema: enum items must be unique"]}
+{"call": "json.verify_schema({\"minItems\": 0.0e-9223372036854775807})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [false,[{"desc":"Must be greater than 0","error":"a: Must be greater than 0","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [false,[{"desc":"a must be one of the following: 0, 5","error":"a: a must be one of the following: 0, 5","field":"a","type":"enum"}]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": -0e5}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": -0e5}}})", "answer": [false,[{"desc":"Must be less than or equal to 0","error":"a: Must be less than or equal to 0","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": -0e5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": -0e5}}})"}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": -0e5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": [0, 5, -0e5]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [true,[]]}
+{"call": "json.verify_schema({\"enum\": [0, -0e5]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": -0e5})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [false,[{"desc":"Must be less than or equal to 5","error":"a: Must be less than or equal to 5","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [false,[{"desc":"Must be less than 5","error":"a: Must be less than 5","field":"a","type":"number_lt"}]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1e400}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 1e400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 1e400}}})", "answer": [false,[{"desc":"Must be greater than or equal to 1e+400","error":"a: Must be greater than or equal to 1e+400","field":"a","type":"number_gte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 1e400}}})", "answer": [false,[{"desc":"Must be a multiple of 1e+400","error":"a: Must be a multiple of 1e+400","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 1e400}}})", "answer": [false,[{"desc":"Must be greater than 1e+400","error":"a: Must be greater than 1e+400","field":"a","type":"number_gt"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 1e400]})", "answer": [false,"jsonschema: json: cannot unmarshal number 1e400 into Go value of type float64"]}
+{"call": "json.verify_schema({\"minItems\": 1e400})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [false,[{"desc":"Must be a multiple of 2.5","error":"a: Must be a multiple of 2.5","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [false,[{"desc":"Must be a multiple of 1e-400","error":"a: Must be a multiple of 1e-400","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [false,[{"desc":"Invalid type. Expected: integer, given: number","error":"a: Invalid type. Expected: integer, given: number","field":"a","type":"invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 1.5e-400}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 1.5e-400}}})", "answer": [false,[{"desc":"Must be less than or equal to 1.5e-400","error":"a: Must be less than or equal to 1.5e-400","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 1.5e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 1.5e-400}}})", "answer": [false,[{"desc":"Must be a multiple of 1.5e-400","error":"a: Must be a multiple of 1.5e-400","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 1.5e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": [0, 5, 1.5e-400]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[0,2] must be unique","error":"a: array items[0,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 1.5e-400]})", "answer": [false,"jsonschema: enum items must be unique"]}
+{"call": "json.verify_schema({\"minItems\": 1.5e-400})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [false,[{"desc":"Must be less than 5","error":"a: Must be less than 5","field":"a","type":"number_lt"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 5}}})", "answer": [false,[{"desc":"Must be greater than 5","error":"a: Must be greater than 5","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": [0, 5, 5]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[1,2] must be unique","error":"a: array items[1,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 5]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": 5})", "answer": [true,null]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [false,[{"desc":"Must be less than 5","error":"a: Must be less than 5","field":"a","type":"number_lt"}]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5.0}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 5.0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 5.0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 5.0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 5.0}}})", "answer": [false,[{"desc":"Must be greater than 5","error":"a: Must be greater than 5","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": [0, 5, 5.0]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[1,2] must be unique","error":"a: array items[1,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 5.0]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": 5.0})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [false,[{"desc":"Must be less than 5","error":"a: Must be less than 5","field":"a","type":"number_lt"}]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 50e-1}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 50e-1}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 50e-1}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 50e-1}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 50e-1}}})", "answer": [false,[{"desc":"Must be greater than 5","error":"a: Must be greater than 5","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": [0, 5, 50e-1]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [false,[{"desc":"array items[1,2] must be unique","error":"a: array items[1,2] must be unique","field":"a","type":"unique"}]]}
+{"call": "json.verify_schema({\"enum\": [0, 50e-1]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": 50e-1})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [false,[{"desc":"Must be greater than 0","error":"a: Must be greater than 0","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [false,[{"desc":"a must be one of the following: 0, 5","error":"a: a must be one of the following: 0, 5","field":"a","type":"enum"}]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": -0.0}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": -0.0}}})", "answer": [false,[{"desc":"Must be less than or equal to 0","error":"a: Must be less than or equal to 0","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": -0.0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": -0.0}}})"}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": -0.0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": [0, 5, -0.0]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [true,[]]}
+{"call": "json.verify_schema({\"enum\": [0, -0.0]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": -0.0})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"maximum\": 5}}})", "answer": [false,[{"desc":"Must be less than or equal to 5","error":"a: Must be less than or equal to 5","field":"a","type":"number_lte"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"minimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"exclusiveMaximum\": 5}}})", "answer": [false,[{"desc":"Must be less than 5","error":"a: Must be less than 5","field":"a","type":"number_lt"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 0}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"multipleOf\": 2.5}}})", "answer": [false,[{"desc":"Must be a multiple of 2.5","error":"a: Must be a multiple of 2.5","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"multipleOf\": 1e-400}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"type\": \"integer\"}}})", "answer": [false,[{"desc":"Invalid type. Expected: integer, given: number","error":"a: Invalid type. Expected: integer, given: number","field":"a","type":"invalid_type"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"enum\": [0, 5]}}})", "answer": [false,[{"desc":"a must be one of the following: 0, 5","error":"a: a must be one of the following: 0, 5","field":"a","type":"enum"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"const\": 5}}})", "answer": [false,[{"desc":"a does not match: 5","error":"a: a does not match: 5","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 123456789012345678901234567890.5}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"maximum\": 123456789012345678901234567890.5}}})", "answer": [true,[]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"minimum\": 123456789012345678901234567890.5}}})", "answer": [false,[{"desc":"Must be greater than or equal to 1.234567890123456789012345678905e+29","error":"a: Must be greater than or equal to 1.234567890123456789012345678905e+29","field":"a","type":"number_gte"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"multipleOf\": 123456789012345678901234567890.5}}})", "answer": [false,[{"desc":"Must be a multiple of 1.234567890123456789012345678905e+29","error":"a: Must be a multiple of 1.234567890123456789012345678905e+29","field":"a","type":"multiple_of"}]]}
+{"call": "json.match_schema({\"a\": 5}, {\"properties\": {\"a\": {\"exclusiveMinimum\": 123456789012345678901234567890.5}}})", "answer": [false,[{"desc":"Must be greater than 1.234567890123456789012345678905e+29","error":"a: Must be greater than 1.234567890123456789012345678905e+29","field":"a","type":"number_gt"}]]}
+{"call": "json.match_schema({\"a\": [0, 5, 123456789012345678901234567890.5]}, {\"properties\": {\"a\": {\"uniqueItems\": true}}})", "answer": [true,[]]}
+{"call": "json.verify_schema({\"enum\": [0, 123456789012345678901234567890.5]})", "answer": [true,null]}
+{"call": "json.verify_schema({\"minItems\": 123456789012345678901234567890.5})", "answer": [false,"jsonschema: minItems must be of an integer"]}
+{"call": "json.match_schema({\"a\": -0}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema(\"{\\\"a\\\": -0}\", {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": 0}, \"{\\\"properties\\\": {\\\"a\\\": {\\\"const\\\": -0}}}\")", "answer": [false,[{"desc":"a does not match: -0","error":"a: a does not match: -0","field":"a","type":"const"}]]}
+{"call": "json.match_schema({\"a\": -1e-400}, {\"properties\": {\"a\": {\"const\": 0}}})", "answer": [false,[{"desc":"a does not match: 0","error":"a: a does not match: 0","field":"a","type":"const"}]]}

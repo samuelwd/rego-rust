@@ -1,0 +1,281 @@
+[
+  {
+    "name": "compile-query",
+    "about": "Partial evaluation of a query.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#partially-evaluate-a-query",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "input": {},
+              "query": "data.app.allow == true",
+              "unknowns": [
+                "input"
+              ]
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "queries": [
+                  [
+                    {
+                      "index": 0,
+                      "terms": [
+                        {
+                          "type": "ref",
+                          "value": [
+                            {
+                              "type": "var",
+                              "value": "eq"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "value": [
+                            {
+                              "type": "var",
+                              "value": "input"
+                            },
+                            {
+                              "type": "string",
+                              "value": "user"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "value": "alice"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "compile-known",
+    "about": "A query that needs nothing unknown.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#unconditional-results-from-partial-evaluation",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "data.base.number == 1"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "queries": [
+                  []
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {
+              "query": "data.base.number == 2"
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {}
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "compile-malformed",
+    "about": "Bodies that can't be used.",
+    "source": "seen",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": "missing required 'query' value"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "text": "{"
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": "error(s) occurred while decoding request: unexpected EOF"
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile"
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": "error(s) occurred while decoding request: EOF"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "compile-filters",
+    "about": "Data filters from a rule.",
+    "source": "https://www.openpolicyagent.org/docs/rest-api#compiling-a-rego-policy-and-query-into-data-filters",
+    "kind": "documents",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile/app/allow",
+          "headers": [
+            "Content-Type: application/json",
+            "Accept: application/vnd.opa.sql.postgresql+json"
+          ],
+          "body": {
+            "json": {
+              "input": {
+                "user": "alice"
+              }
+            }
+          }
+        },
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/vnd.opa.sql.postgresql+json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "result": {
+                "query": ""
+              }
+            }
+          }
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "target": "/v1/compile/app/allow",
+          "headers": [
+            "Content-Type: application/json"
+          ],
+          "body": {
+            "json": {}
+          }
+        },
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "content-type": "application/json",
+              "vary": "Accept-Encoding"
+            },
+            "json": {
+              "code": "invalid_parameter",
+              "message": "Accept header: missing required header"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

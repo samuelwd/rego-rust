@@ -1,0 +1,164 @@
+{"call": "count(sprintf(\"%.65535f\", [1.5]))", "answer": 65537}
+{"call": "count(sprintf(\"%.65536f\", [1.5]))", "answer": 65538}
+{"call": "count(sprintf(\"%.70000f\", [1.5]))", "answer": 70002}
+{"call": "count(sprintf(\"%.1000000f\", [1.5]))", "answer": 1000002}
+{"call": "sprintf(\"%.65536f\", [0.1]) == concat(\"\", [\"0.1000000000000000055511151231257827021181583404541015625\", concat(\"\", [\"0\" | some _ in numbers.range(1, 1)])])", "answer": false}
+{"call": "substring(sprintf(\"%.65536e\", [1.5]), 65530, -1)", "answer": "00000000e+00"}
+{"call": "substring(sprintf(\"%.70000x\", [1.5]), 69990, -1)", "answer": "00000000000000p+00"}
+{"call": "sprintf(\"%.70000g\", [0.1])", "answer": "0.1000000000000000055511151231257827021181583404541015625"}
+{"call": "count(sprintf(\"%.*f\", [70000, 0.5]))", "answer": 70002}
+{"call": "count(sprintf(\"%*d\", [-70000, 5]))", "answer": 70000}
+{"call": "count(sprintf(\"%070000d\", [5]))", "answer": 70000}
+{"call": "count(sprintf(\"%.70000d\", [5]))", "answer": 70000}
+{"call": "count(sprintf(\"%1000001d\", [5]))", "answer": 1000001}
+{"call": "sprintf(\"%99999999d\", [5])", "answer": "%!(NOVERB)%!(EXTRA int64=5)"}
+{"call": "sprintf(\"%.99999999f|\", [0.5])", "answer": "%!(NOVERB)%!(EXTRA float64=0.5)"}
+{"call": "sprintf(\"%*d\", [1000001, 5])", "answer": "%!(BADWIDTH)5"}
+{"call": "sprintf(\"%.*f\", [1000001, 0.5])", "answer": "%!(BADPREC)0.500000"}
+{"call": "sprintf(\"%.*f\", [-1, 0.5])", "answer": "%!(BADPREC)0.500000"}
+{"call": "sprintf(\"%-*d|\", [4, 5])", "answer": "5   |"}
+{"call": "sprintf(\"%0*d|\", [-4, 5])", "answer": "5   |"}
+{"call": "sprintf(\"%*d\", [\"a\", 5])", "answer": "%!(BADWIDTH)5"}
+{"call": "sprintf(\"%*d\", [1.5, 5])", "answer": "%!(BADWIDTH)5"}
+{"call": "sprintf(\"%d\", [65])", "answer": "65"}
+{"call": "sprintf(\"%5d\", [65])", "answer": "   65"}
+{"call": "sprintf(\"%-5d|\", [65])", "answer": "65   |"}
+{"call": "sprintf(\"%05d\", [65])", "answer": "00065"}
+{"call": "sprintf(\"%+d\", [65])", "answer": "+65"}
+{"call": "sprintf(\"% d\", [65])", "answer": " 65"}
+{"call": "sprintf(\"%x\", [65])", "answer": "41"}
+{"call": "sprintf(\"%#x\", [65])", "answer": "0x41"}
+{"call": "sprintf(\"%#o\", [65])", "answer": "0101"}
+{"call": "sprintf(\"%O\", [65])", "answer": "0o101"}
+{"call": "sprintf(\"%#O\", [65])", "answer": "0o0101"}
+{"call": "sprintf(\"%b\", [65])", "answer": "1000001"}
+{"call": "sprintf(\"%#b\", [65])", "answer": "0b1000001"}
+{"call": "sprintf(\"%c\", [65])", "answer": "A"}
+{"call": "sprintf(\"%q\", [65])", "answer": "'A'"}
+{"call": "sprintf(\"%U\", [65])", "answer": "U+0041"}
+{"call": "sprintf(\"%#U\", [65])", "answer": "U+0041 'A'"}
+{"call": "sprintf(\"%s\", [65])", "answer": "%!s(int64=65)"}
+{"call": "sprintf(\"%v\", [65])", "answer": "65"}
+{"call": "sprintf(\"%+v\", [65])", "answer": "65"}
+{"call": "sprintf(\"%#v\", [65])", "answer": "65"}
+{"call": "sprintf(\"%w\", [65])", "answer": "%!w(int64=65)"}
+{"call": "sprintf(\"%T\", [65])", "answer": "int64"}
+{"call": "sprintf(\"%t\", [65])", "answer": "%!t(int64=65)"}
+{"call": "sprintf(\"%.0d\", [65])", "answer": "65"}
+{"call": "sprintf(\"%.3d\", [65])", "answer": "065"}
+{"call": "sprintf(\"%08.3d\", [65])", "answer": "     065"}
+{"call": "sprintf(\"%#08x\", [65])", "answer": "0x00000041"}
+{"call": "sprintf(\"%e\", [65])", "answer": "%!e(int64=65)"}
+{"call": "sprintf(\"%z\", [65])", "answer": "%!z(int64=65)"}
+{"call": "sprintf(\"%d\", [123456789012345678901234567890])", "answer": "123456789012345678901234567890"}
+{"call": "sprintf(\"%x\", [123456789012345678901234567890])", "answer": "18ee90ff6c373e0ee4e3f0ad2"}
+{"call": "sprintf(\"%#X\", [123456789012345678901234567890])", "answer": "0X18EE90FF6C373E0EE4E3F0AD2"}
+{"call": "sprintf(\"%o\", [123456789012345678901234567890])", "answer": "143564417755415637016711617605322"}
+{"call": "sprintf(\"%s\", [123456789012345678901234567890])", "answer": "123456789012345678901234567890"}
+{"call": "sprintf(\"%v\", [123456789012345678901234567890])", "answer": "123456789012345678901234567890"}
+{"call": "sprintf(\"%+v\", [123456789012345678901234567890])", "answer": "+123456789012345678901234567890"}
+{"call": "sprintf(\"%#v\", [123456789012345678901234567890])", "answer": "123456789012345678901234567890"}
+{"call": "sprintf(\"%c\", [123456789012345678901234567890])", "answer": "%!c(big.Int=123456789012345678901234567890)"}
+{"call": "sprintf(\"%q\", [123456789012345678901234567890])", "answer": "%!q(big.Int=123456789012345678901234567890)"}
+{"call": "sprintf(\"%40d\", [123456789012345678901234567890])", "answer": "          123456789012345678901234567890"}
+{"call": "sprintf(\"%-40d|\", [123456789012345678901234567890])", "answer": "123456789012345678901234567890          |"}
+{"call": "sprintf(\"%040d\", [123456789012345678901234567890])", "answer": "0000000000123456789012345678901234567890"}
+{"call": "sprintf(\"%.40d\", [123456789012345678901234567890])", "answer": "0000000000123456789012345678901234567890"}
+{"call": "sprintf(\"%T\", [123456789012345678901234567890])", "answer": "*big.Int"}
+{"call": "sprintf(\"%w\", [123456789012345678901234567890])", "answer": "%!w(*big.Int=\u0026{false [14083847773837265618 6692605942]})"}
+{"call": "sprintf(\"%+w\", [123456789012345678901234567890])", "answer": "%!w(*big.Int=\u0026{neg:false abs:[14083847773837265618 6692605942]})"}
+{"call": "sprintf(\"%#w\", [123456789012345678901234567890])", "answer": "%!w(*big.Int=\u0026big.Int{neg:false, abs:big.nat{0xc373e0ee4e3f0ad2, 0x18ee90ff6}})"}
+{"call": "sprintf(\"%e\", [123456789012345678901234567890])", "answer": "%!e(big.Int=123456789012345678901234567890)"}
+{"call": "sprintf(\"%f\", [1234.5678])", "answer": "1234.567800"}
+{"call": "sprintf(\"%.2f\", [1234.5678])", "answer": "1234.57"}
+{"call": "sprintf(\"%8.2f\", [1234.5678])", "answer": " 1234.57"}
+{"call": "sprintf(\"%-8.2f|\", [1234.5678])", "answer": "1234.57 |"}
+{"call": "sprintf(\"%08.2f\", [1234.5678])", "answer": "01234.57"}
+{"call": "sprintf(\"%+f\", [1234.5678])", "answer": "+1234.567800"}
+{"call": "sprintf(\"% f\", [1234.5678])", "answer": " 1234.567800"}
+{"call": "sprintf(\"%e\", [1234.5678])", "answer": "1.234568e+03"}
+{"call": "sprintf(\"%E\", [1234.5678])", "answer": "1.234568E+03"}
+{"call": "sprintf(\"%g\", [1234.5678])", "answer": "1234.5678"}
+{"call": "sprintf(\"%G\", [1234.5678])", "answer": "1234.5678"}
+{"call": "sprintf(\"%#g\", [1234.5678])", "answer": "1234.5678"}
+{"call": "sprintf(\"%.3g\", [1234.5678])", "answer": "1.23e+03"}
+{"call": "sprintf(\"%#.3g\", [1234.5678])", "answer": "1.23e+03"}
+{"call": "sprintf(\"%v\", [1234.5678])", "answer": "1234.5678"}
+{"call": "sprintf(\"%#v\", [1234.5678])", "answer": "1234.5678"}
+{"call": "sprintf(\"%x\", [1234.5678])", "answer": "0x1.34a456d5cfaadp+10"}
+{"call": "sprintf(\"%X\", [1234.5678])", "answer": "0X1.34A456D5CFAADP+10"}
+{"call": "sprintf(\"%.2x\", [1234.5678])", "answer": "0x1.35p+10"}
+{"call": "sprintf(\"%#x\", [1234.5678])", "answer": "0x1.34a456d5cfaadp+10"}
+{"call": "sprintf(\"%.0x\", [1234.5678])", "answer": "0x1p+10"}
+{"call": "sprintf(\"%b\", [1234.5678])", "answer": "5429686605511341p-42"}
+{"call": "sprintf(\"%d\", [1234.5678])", "answer": "%!d(float64=1234.5678)"}
+{"call": "sprintf(\"%s\", [1234.5678])", "answer": "%!s(float64=1234.5678)"}
+{"call": "sprintf(\"%F\", [1234.5678])", "answer": "1234.567800"}
+{"call": "sprintf(\"%.0f\", [1234.5678])", "answer": "1235"}
+{"call": "sprintf(\"%#.0f\", [1234.5678])", "answer": "1235."}
+{"call": "sprintf(\"%#.0e\", [1234.5678])", "answer": "1.e+03"}
+{"call": "sprintf(\"%T\", [1234.5678])", "answer": "float64"}
+{"call": "sprintf(\"%w\", [1234.5678])", "answer": "%!w(float64=1234.5678)"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [0.0, 0.0, 0.0, 0.0])", "answer": "0 0 0 0"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [1e21, 1e21, 1e21, 1e21])", "answer": "1e+21 1e+21 1000000000000000000000 1e+21"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [1e-7, 1e-7, 1e-7, 1e-7])", "answer": "1e-07 1e-07 0 1e-07"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [1e6, 1e6, 1e6, 1e6])", "answer": "1e+06 1e+06 1000000 1e+06"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [100000.0, 100000.0, 100000.0, 100000.0])", "answer": "100000 100000 100000 100000"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [999999.5, 999999.5, 999999.5, 999999.5])", "answer": "999999.5 999999.5 1000000 999999.5"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [1e-5, 1e-5, 1e-5, 1e-5])", "answer": "1e-05 1e-05 0 1e-05"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [928054051722153.2, 928054051722153.2, 928054051722153.2, 928054051722153.2])", "answer": "9.280540517221532e+14 9.280540517221532e+14 928054051722153 9.280540517221532e+14"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [5e-324, 5e-324, 5e-324, 5e-324])", "answer": "5e-324 5e-324 0 5e-324"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [1e400, 1e400, 1e400, 1e400])", "answer": "1e400 %!g(string=1e400) %!f(string=) \"1e400\""}
+{"call": "sprintf(\"%v %g %.0f %#v\", [-0.0, -0.0, -0.0, -0.0])", "answer": "-0 -0 -0 -0"}
+{"call": "sprintf(\"%v %g %.0f %#v\", [2.5, 2.5, 2.5, 2.5])", "answer": "2.5 2.5 2 2.5"}
+{"call": "sprintf(\"%s\", [\"aé\"])", "answer": "aé"}
+{"call": "sprintf(\"%q\", [\"aé\"])", "answer": "\"aé\""}
+{"call": "sprintf(\"%+q\", [\"aé\"])", "answer": "\"a\\u00e9\""}
+{"call": "sprintf(\"%#q\", [\"aé\"])", "answer": "`aé`"}
+{"call": "sprintf(\"%x\", [\"aé\"])", "answer": "61c3a9"}
+{"call": "sprintf(\"% x\", [\"aé\"])", "answer": "61 c3 a9"}
+{"call": "sprintf(\"%#x\", [\"aé\"])", "answer": "0x61c3a9"}
+{"call": "sprintf(\"% #x\", [\"aé\"])", "answer": "0x61 0xc3 0xa9"}
+{"call": "sprintf(\"%X\", [\"aé\"])", "answer": "61C3A9"}
+{"call": "sprintf(\"%.2s\", [\"aé\"])", "answer": "aé"}
+{"call": "sprintf(\"%5s|\", [\"aé\"])", "answer": "   aé|"}
+{"call": "sprintf(\"%-5s|\", [\"aé\"])", "answer": "aé   |"}
+{"call": "sprintf(\"%05s\", [\"aé\"])", "answer": "000aé"}
+{"call": "sprintf(\"%v\", [\"aé\"])", "answer": "aé"}
+{"call": "sprintf(\"%#v\", [\"aé\"])", "answer": "\"aé\""}
+{"call": "sprintf(\"%.1q\", [\"aé\"])", "answer": "\"a\""}
+{"call": "sprintf(\"%d\", [\"aé\"])", "answer": "%!d(string=aé)"}
+{"call": "sprintf(\"%c\", [\"aé\"])", "answer": "%!c(string=aé)"}
+{"call": "sprintf(\"%T\", [\"aé\"])", "answer": "string"}
+{"call": "sprintf(\"%t\", [\"aé\"])", "answer": "%!t(string=aé)"}
+{"call": "sprintf(\"%.1x\", [\"aé\"])", "answer": "61"}
+{"call": "sprintf(\"%w\", [\"aé\"])", "answer": "%!w(string=aé)"}
+{"call": "sprintf(\"%#w\", [\"aé\"])", "answer": "%!w(string=\"aé\")"}
+{"call": "sprintf(\"%q\", [\"\\u0378\\u088f\\u00ad\\u2028`\"])", "answer": "\"\\u0378࢏\\u00ad\\u2028`\""}
+{"call": "sprintf(\"%#q\", [\"a`b\"])", "answer": "\"a`b\""}
+{"call": "sprintf(\"%#q\", [\"a\\tb\"])", "answer": "`a\tb`"}
+{"call": "sprintf(\"%c %c %c\", [-1, 55296, 1114112])", "answer": "� � �"}
+{"call": "sprintf(\"%q %q %+q\", [39, 34, 233])", "answer": "'\\'' '\"' '\\u00e9'"}
+{"call": "sprintf(\"%.0d|%5.0d|\", [0, 0])", "answer": "|     |"}
+{"call": "sprintf(\"%[2]d %[1]d\", [1, 2])", "answer": "2 1"}
+{"call": "sprintf(\"%[2]*[1]d\", [5, 7])", "answer": "      5"}
+{"call": "sprintf(\"%[3]d\", [1, 2])", "answer": "%!d(BADINDEX)"}
+{"call": "sprintf(\"%[1]2d\", [1])", "answer": "%!d(BADINDEX)"}
+{"call": "sprintf(\"%[1].2f\", [1.0])", "answer": "%!f(BADINDEX)"}
+{"call": "sprintf(\"%[x]d\", [1])", "answer": "%!d(BADINDEX)"}
+{"call": "sprintf(\"%[\", [1])", "answer": "%!(NOVERB)"}
+{"call": "sprintf(\"%[1\", [1])", "answer": "%!(NOVERB)"}
+{"call": "sprintf(\"%[1]\", [1])", "answer": "%!(NOVERB)"}
+{"call": "sprintf(\"%d %d\", [1])", "answer": "1 %!d(MISSING)"}
+{"call": "sprintf(\"%d\", [1, 2.5, \"a\", {\"a\": 1}, null])", "answer": "1%!(EXTRA float64=2.5, string=a, string={\"a\": 1}, string=null)"}
+{"call": "sprintf(\"%\", [1])", "answer": "%!(NOVERB)%!(EXTRA int64=1)"}
+{"call": "sprintf(\"%!\", [1])", "answer": "%!!(int64=1)"}
+{"call": "sprintf(\"%é\", [1])", "answer": "%!é(int64=1)"}
+{"call": "sprintf(\"%.\", [1])", "answer": "%!.(int64=1)"}
+{"call": "sprintf(\"%5\", [1])", "answer": "%!(NOVERB)%!(EXTRA int64=1)"}
+{"call": "sprintf(\"%-%|\", [1])", "answer": "%|%!(EXTRA int64=1)"}
+{"call": "sprintf(\"%d%%\", [5])", "answer": "5%"}
+{"call": "sprintf(\"%v\", [{\"a\": [1, \"x\", null, true]}])", "answer": "{\"a\": [1, \"x\", null, true]}"}
+{"call": "sprintf(\"%d\", [[1]])", "answer": "%!d(string=[1])"}
+{"call": "sprintf(\"%#v\", [[1]])", "answer": "\"[1]\""}
+{"call": "sprintf(\"%5.1v|\", [null])", "answer": "    n|"}

@@ -1,0 +1,5 @@
+# comment
+policies = /p
+listen = 0.0.0.0:8181
+insecure-listen = true
+allowed-host = a.example

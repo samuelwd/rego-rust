@@ -29,6 +29,35 @@ fn text<'v>(line: &'v Value, name: &str) -> &'v str {
         .unwrap_or_default()
 }
 
+/// The limit is for the indented text if the client asks for one. The record then has the
+/// same error as the response.
+#[test]
+fn a_response_that_only_indenting_makes_too_long_is_recorded_as_an_error() {
+    let server = Server::start(
+        &folder_with("package app\n\nlist := numbers.range(1, 30)"),
+        &[&OPA_LOG[..], &["--query-api=on", "--response-bytes=120"]].concat(),
+    );
+    let paths = ["/v1/data/app/list", "/v0/data/app/list", "/v1/query"];
+    for (at, path) in paths.iter().enumerate() {
+        let body = match *path {
+            "/v1/query" => "{\"query\":\"x := numbers.range(1, 30)\"}",
+            _ => "{}",
+        };
+        let ask = |parameters: &str| {
+            let answer = server.post(&format!("{path}{parameters}"), &[JSON], body.as_bytes());
+            let records = lines(&server, 2 * at + 1 + usize::from(!parameters.is_empty()));
+            let last = records.last().expect("a record").clone();
+            (
+                answer.status,
+                detail(&last, "error").contains("over the limit of 120 bytes"),
+            )
+        };
+        assert_eq!(ask(""), (200, false), "{path}");
+        assert_eq!(ask("?pretty"), (500, true), "{path}");
+    }
+    assert_eq!(server.metric("rego_decisions_total{result=\"error\"}"), 3);
+}
+
 /// Returns a member of a record's details, from a line in OPA's format.
 fn detail(line: &Value, name: &str) -> String {
     let details = line

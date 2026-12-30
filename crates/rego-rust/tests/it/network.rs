@@ -704,6 +704,16 @@ fn certificates_are_checked() {
     let network = listed().with_authorities(authority);
     assert!(sent(network, &get(named)).is_ok());
 
+    // As in OPA, no certificate is valid for a name with a port, but the port doesn't
+    // matter if the certificate isn't checked.
+    let with_port = format!(r#", "headers": {{"host": "service.example:{port}"}}"#);
+    let request = get(&format!("{trusted}{with_port}"));
+    refused(sent(listed(), &request), "tls: ");
+    let skipped = get(&format!(r#"{with_port}, "tls_insecure_skip_verify": true"#));
+    let network = listed().with_allow_unverified_tls(true);
+    let got = sent(network, &skipped).unwrap();
+    assert_eq!(term(&got, "raw_body"), r#""ok""#);
+
     let unverified = r#", "tls_insecure_skip_verify": true"#;
     refused(sent(loopback(), &get(unverified)), "not allowed here");
     let network = loopback().with_allow_unverified_tls(true);

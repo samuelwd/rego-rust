@@ -35,6 +35,15 @@ fn listed(entry: &str) -> (String, Option<u16>) {
     }
 }
 
+/// Returns the host of a `Host` header or TLS name. A name whose port is invalid is
+/// returned unchanged.
+pub fn without_port(name: &str) -> String {
+    match listed(name) {
+        (host, Some(_)) if !host.is_empty() => host,
+        _ => name.to_owned(),
+    }
+}
+
 /// Returns whether the allow-list contains the host, and allows `port` if there
 /// is one.
 fn is_listed(network: &Network, host: &str, port: Option<u16>) -> bool {

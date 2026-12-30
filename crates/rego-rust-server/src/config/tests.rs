@@ -289,6 +289,9 @@ fn what_is_wrong_is_refused() {
         "--policies /p --body-timeout 99999999999999",
         "--policies /p --budget many",
         "--policies /p --buffer-bytes 33554431",
+        // Four times this is 0 in 64 bits.
+        "--policies /p --request-bytes 4611686018427387904",
+        "--policies /p --threads 4611686018427387904",
         "--policies /p --log-policy-errors=false",
     ] {
         assert!(of(wrong, &[]).is_err(), "{wrong}");

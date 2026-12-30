@@ -253,15 +253,7 @@ fn a_variable_from_around_the_domain_of_every() {
 fn a_string_that_is_not_utf_8() {
     let policy = r#"p if print("a", base64.decode("/w=="))"#;
     let shown = printed(policy);
-    let answer = run(
-        "p := base64.decode(\"/w==\")",
-        "{}",
-        &Options::default(),
-        true,
-    );
-    assert_eq!(shown.lines().count(), 1, "{shown:?} {answer:?}");
-    assert!(shown.starts_with("a "), "{shown:?}");
-    assert!(shown.len() > 3, "{shown:?}");
+    assert_eq!(shown, "a \u{fffd}\n");
 }
 
 /// Without a hook, the calls are removed when the policy is loaded. The

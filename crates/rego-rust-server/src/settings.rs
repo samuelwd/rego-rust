@@ -352,7 +352,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "response-bytes",
         "<bytes>",
         "4194304",
-        "Size of a response before it's compressed",
+        "Size of a result as JSON, or with pretty of the whole response, before it's compressed",
     ),
     one(
         "data-bytes",

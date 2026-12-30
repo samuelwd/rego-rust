@@ -117,7 +117,7 @@ done
 
 echo "== Cluster"
 quietly kind create cluster --name "$cluster" --image "$node" --config deploy/test/kind.yaml --wait 120s
-docker tag "$image" registry.invalid/rego-rust-server:0.2.1
+docker tag "$image" registry.invalid/rego-rust-server:0.3.0
 docker image inspect "$python" > /dev/null 2>&1 || docker pull --quiet "$python"
 # With containerd's image store, Docker lists every platform of an image but has the content of
 # only one. kind asks for all platforms, so it gets an archive with this one. Older versions of
@@ -126,10 +126,10 @@ platform=()
 if docker save --help | grep -q -- --platform; then
   platform=(--platform "linux/$(docker version --format '{{.Server.Arch}}')")
 fi
-docker save "${platform[@]}" --output "$work/images.tar" registry.invalid/rego-rust-server:0.2.1 "$python"
+docker save "${platform[@]}" --output "$work/images.tar" registry.invalid/rego-rust-server:0.3.0 "$python"
 quietly kind load image-archive --name "$cluster" "$work/images.tar"
 rm "$work/images.tar"
-docker rmi registry.invalid/rego-rust-server:0.2.1 > /dev/null
+docker rmi registry.invalid/rego-rust-server:0.3.0 > /dev/null
 
 mkdir "$work/server" "$work/client" "$work/policies"
 names=(rego-rust-server rego-rust-server.pdp rego-rust-server.pdp.svc)

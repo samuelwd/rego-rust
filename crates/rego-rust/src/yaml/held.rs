@@ -13,7 +13,12 @@ const LINE: usize = 2 * size_of::<&str>();
 /// Returns the most bytes that the parser holds at once, in addition to the text and the
 /// values.
 pub(crate) fn held(text: &str) -> usize {
-    let lines = text.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let mut lines = 1;
+    let mut bytes = text.bytes().peekable();
+    while let Some(byte) = bytes.next() {
+        // A `\r` alone also ends a line. Of a `\r\n`, only the `\n` counts.
+        lines += usize::from(byte == b'\n' || byte == b'\r' && bytes.peek() != Some(&b'\n'));
+    }
     let lines = lines.saturating_mul(LINE);
     if !text.contains(['[', '{']) {
         return lines;
@@ -78,6 +83,17 @@ mod tests {
     #[test]
     fn what_is_in_brackets_counts() {
         assert_eq!(held("a: b\nc: d\n"), 3 * LINE);
+        assert_eq!(held("a: b\r\nc: d\r\n"), 3 * LINE);
+        for text in [
+            "a: b\rc: d\r",
+            "a: b\r\nc: d\r\n",
+            "a: b\rc: d\r\n",
+            "\r\r",
+            "\r\r\n",
+        ] {
+            let lines = crate::yaml::lines(text).len();
+            assert!(held(text) >= lines * LINE, "{text:?}");
+        }
         let list = |unit: &str| held(&format!("[{}]", unit.repeat(1000)));
         // Two tokens and a scalar: first with one word, then with two. The crate uses 104 bytes
         // for a token and 128 for the scalar.

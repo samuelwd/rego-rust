@@ -142,6 +142,10 @@ A conflict between the changed data and a rule is reported by [the next evaluati
 
 The functions for strings, JSON, YAML, units, templates, schemas, tokens, and Rego modules have fixed limits on nesting, size, and number of digits. Past a limit, the evaluation ends with `depth_exceeded` or `size_exceeded`.
 
+### Arrays and sets
+
+- `object.subset` with an array and a set returns `true` only if every member of the set is in the array, however often the array has an item. `object.subset(["a", "a"], {"a", "b"})` is `false`. OPA 1.22.2 returns `true`.
+
 ### Numbers
 
 - Numbers with an extreme exponent are rejected in policies, data, and input. A function that parses one ends the evaluation with `size_exceeded` or `depth_exceeded`. `json.match_schema` and `json.verify_schema` parse any number, but can't compare one with an exponent above 1,000,000.

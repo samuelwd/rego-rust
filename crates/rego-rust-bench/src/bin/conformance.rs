@@ -201,7 +201,9 @@ fn check(results: &[(&Case, Verdict, Answer)]) -> usize {
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
     {
-        if let Some((verdict, id)) = line.split_once(' ') {
+        // `--list` writes the reason after ` # `.
+        let entry = line.split_once(" # ").map_or(line, |(entry, _)| entry);
+        if let Some((verdict, id)) = entry.split_once(' ') {
             known.insert(id.trim(), verdict);
         }
     }

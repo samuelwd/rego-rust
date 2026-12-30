@@ -187,9 +187,25 @@ pub(crate) fn without_system(all: &Value) -> Value {
 /// Returns whether a path reaches an array in the data with a name that isn't an index in its
 /// plain form, such as `01` or `-1`. The engine would accept `01` as an index, as OPA does.
 pub(crate) fn misreads(data: &Value, names: impl Iterator<Item = impl AsRef<str>>) -> bool {
+    misreads_until(data, names, |_| false)
+}
+
+/// Like [`misreads`], for a path of a change. In an array, `-` stands for the position after
+/// the last item, and the names after it aren't checked. In an object, `-` is a name.
+pub(crate) fn misreads_change(data: &Value, names: impl Iterator<Item = impl AsRef<str>>) -> bool {
+    misreads_until(data, names, |name| name == "-")
+}
+
+/// `is_end` returns whether a name in an array ends the check.
+fn misreads_until(
+    data: &Value,
+    names: impl Iterator<Item = impl AsRef<str>>,
+    is_end: impl Fn(&str) -> bool,
+) -> bool {
     let mut value = data;
     for name in names {
         let next = match (value.items(), place(name.as_ref())) {
+            (Some(_), _) if is_end(name.as_ref()) => return false,
             (Some(_), None) => return true,
             (Some(items), Some(place)) => items.get(place),
             (None, _) => value.get_str(name.as_ref()),

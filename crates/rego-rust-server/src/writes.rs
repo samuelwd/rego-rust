@@ -16,7 +16,7 @@ use crate::layers::within;
 use crate::server::Server;
 use crate::target::place;
 use crate::weight;
-use crate::world::{World, misreads};
+use crate::world::{World, misreads_change};
 
 /// The reason why the data isn't changed.
 enum Stopped {
@@ -65,15 +65,13 @@ fn pointer(path: &[String]) -> String {
 }
 
 /// Returns an error if a path reaches an array with a name that isn't an index in its
-/// plain form, such as `01`. Names from the first `-` on aren't checked.
+/// plain form, such as `01`.
 fn check_items(data: &Value, path: &str) -> Result<(), Refused> {
     let names = path
         .split('/')
         .skip(1)
-        .map(|name| name.replace("~1", "/").replace("~0", "~"))
-        // `-` stands for the position after the last item.
-        .take_while(|name| name != "-");
-    if misreads(data, names) {
+        .map(|name| name.replace("~1", "/").replace("~0", "~"));
+    if misreads_change(data, names) {
         return Err(Refused::new(
             StatusCode::NOT_FOUND,
             "resource_not_found",
@@ -270,7 +268,7 @@ mod tests {
 
     #[test]
     fn an_item_has_one_spelling() {
-        let data = json::parse(r#"{"l":[1,{"01":[2]}],"01":1}"#).unwrap();
+        let data = json::parse(r#"{"l":[1,{"01":[2]}],"01":1,"-":{"l":[1]}}"#).unwrap();
         for (path, want) in [
             ("/l/01", false),
             ("/l/+1/x", false),
@@ -283,6 +281,11 @@ mod tests {
             ("/01", true),
             ("/x/01", true),
             ("", true),
+            // `-` is a position only in an array. In an object, it is a name.
+            ("/-/l/01", false),
+            ("/-/l/0", true),
+            ("/-/l/-/01", true),
+            ("/-/-/01", true),
         ] {
             assert_eq!(check_items(&data, path).is_ok(), want, "{path}");
         }

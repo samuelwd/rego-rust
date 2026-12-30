@@ -375,14 +375,19 @@ impl Work {
         json::to_json_within(value, most).map_err(|_| too_large(most))
     }
 
-    /// Returns an answer with a JSON text, formatted as the client asks.
-    fn answer(&self, status: StatusCode, mut text: String) -> Result<Answer, Refused> {
+    /// Returns the JSON text of a response as the client asks for it, or an error if
+    /// the indented text is over the limit for responses.
+    fn laid_out(&self, mut text: String) -> Result<String, Refused> {
         let most = self.server.config.response_bytes;
         if self.ask.parameters.is_on("pretty") {
-            text = indented(&text, most).ok_or_else(|| too_large(most as u64))?;
-        } else {
-            text.push('\n');
+            return indented(&text, most).ok_or_else(|| too_large(most as u64));
         }
+        text.push('\n');
+        Ok(text)
+    }
+
+    /// Returns an answer with a text from `laid_out`.
+    fn answer(&self, status: StatusCode, text: String) -> Result<Answer, Refused> {
         let payer = self.server.payer(&self.ask.peer, self.ask.client.as_ref());
         let held = self
             .server
@@ -406,9 +411,10 @@ impl Work {
     }
 
     /// Returns `metrics` as JSON.
-    fn metrics(&mut self) -> String {
-        self.timers.add("timer_server_handler_ns", self.ask.start);
-        let mut metrics = self.timers.0.clone();
+    fn metrics(&self) -> String {
+        let mut timers = Timers(self.timers.0.clone());
+        timers.add("timer_server_handler_ns", self.ask.start);
+        let mut metrics = timers.0;
         metrics.sort_unstable();
         // If a metric was added twice, only the larger value is kept, which was measured
         // later.
@@ -474,14 +480,9 @@ impl Work {
         };
         self.options.strict = self.ask.parameters.is_on("strict-builtin-errors");
         let result = self.value(path, input.as_ref());
-        // The text is made before the decision is recorded, because a result over the
+        // The text is made before the decision is recorded, because a response over the
         // size limit must be recorded as an error.
-        let result = result.and_then(|value| {
-            Ok((
-                value.as_ref().map(|value| self.text(value)).transpose()?,
-                value,
-            ))
-        });
+        let result = result.and_then(|value| Ok((self.result(value.as_ref(), warning)?, value)));
         let (text, value) = match result {
             Ok(result) => result,
             Err(refused) => {
@@ -490,6 +491,12 @@ impl Work {
             }
         };
         self.record(Asked::Path(path), input, Ok(value.as_ref()), None)?;
+        self.answer(StatusCode::OK, text)
+    }
+
+    /// Returns the text of a response of `/v1/data`. `warning` is its last member.
+    fn result(&self, value: Option<&Value>, warning: &str) -> Result<String, Refused> {
+        let text = value.map(|value| self.text(value)).transpose()?;
         let mut all = String::with_capacity(text.as_ref().map_or(0, String::len) + 256);
         all.push('{');
         let mut add = |name: &str, value: &str| {
@@ -515,7 +522,7 @@ impl Work {
             warning.trim_start_matches(',')
         });
         all.push('}');
-        self.answer(StatusCode::OK, all)
+        self.laid_out(all)
     }
 
     /// `POST` of `/v0/data` and `/`. The body is the input, and the answer is only the
@@ -525,7 +532,7 @@ impl Work {
         let found = self
             .value(path, Some(&input))
             .and_then(|value| match value {
-                Some(value) => Ok((self.text(&value)?, value)),
+                Some(value) => Ok((self.laid_out(self.text(&value)?)?, value)),
                 None => {
                     let what = if self.world.policies.has_rule(path) {
                         "undefined"
@@ -604,12 +611,16 @@ impl Work {
             })
             .and_then(|solutions| {
                 let value = (!solutions.is_empty()).then(|| Value::array(solutions));
-                Ok((
-                    value.as_ref().map(|value| self.text(value)).transpose()?,
-                    value,
-                ))
+                let result = value.as_ref().map(|value| self.text(value)).transpose()?;
+                let mut members = Vec::new();
+                if self.ask.parameters.is_on("metrics") {
+                    members.push(format!("\"metrics\":{}", self.metrics()));
+                }
+                members.extend(result.map(|text| format!("\"result\":{text}")));
+                let all = self.laid_out(format!("{{{}}}", members.join(",")))?;
+                Ok((all, value))
             });
-        let (result, value) = match found {
+        let (all, value) = match found {
             Ok(found) => found,
             Err(refused) => {
                 self.record(Asked::Query(&text), input, Err(refused.cause()), None)?;
@@ -617,12 +628,7 @@ impl Work {
             }
         };
         self.record(Asked::Query(&text), input, Ok(value.as_ref()), None)?;
-        let mut members = Vec::new();
-        if self.ask.parameters.is_on("metrics") {
-            members.push(format!("\"metrics\":{}", self.metrics()));
-        }
-        members.extend(result.map(|text| format!("\"result\":{text}")));
-        self.answer(StatusCode::OK, format!("{{{}}}", members.join(",")))
+        self.answer(StatusCode::OK, all)
     }
 
     /// Asks the policy for access again if the policies or data have changed since the
@@ -652,7 +658,8 @@ impl Work {
         // This answer isn't about a decision, so it has no decision ID.
         self.id = None;
         let metrics = self.metrics();
-        self.answer(StatusCode::OK, format!("{{\"metrics\":{metrics}}}"))
+        let text = self.laid_out(format!("{{\"metrics\":{metrics}}}"))?;
+        self.answer(StatusCode::OK, text)
     }
 
     /// `GET` on `/v1/policies`.
@@ -661,7 +668,8 @@ impl Work {
         self.id = None;
         let value = policies::read(&self.world.policies, id)?;
         let text = self.text(&value)?;
-        self.answer(StatusCode::OK, format!("{{\"result\":{text}}}"))
+        let text = self.laid_out(format!("{{\"result\":{text}}}"))?;
+        self.answer(StatusCode::OK, text)
     }
 
     fn write_policy(&mut self, id: &str) -> Result<Answer, Refused> {
@@ -675,7 +683,7 @@ impl Work {
             true => format!("{{\"metrics\":{}}}", self.metrics()),
             false => "{}".into(),
         };
-        self.answer(StatusCode::OK, text)
+        self.answer(StatusCode::OK, self.laid_out(text)?)
     }
 
     /// `/health/<rule>`, which asks `data.system.health.<rule>`.

@@ -24,7 +24,7 @@ Only the module is validated. rego-rust isn't, and using it doesn't make your pr
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.2", default-features = false, features = ["fips", "json-schema"] }
+rego-rust = { version = "0.3", default-features = false, features = ["fips", "json-schema"] }
 ```
 
 `fips` replaces `crypto` and `digests`. A build with `fips` and one of these features fails with an error that names it:

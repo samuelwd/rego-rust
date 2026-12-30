@@ -313,12 +313,12 @@ impl Server {
         }
     }
 
-    /// Returns whether the last load of any part failed, so that what is in use may be older
-    /// than the files.
-    pub fn has_failed_load(&self) -> bool {
-        self.loads
-            .histories()
-            .any(|(_, history)| history.failed_at.is_some())
+    /// Returns the parts whose last load failed, so that what is in use may be older than the
+    /// files.
+    pub fn failed_loads(&self) -> Vec<Part> {
+        let failed = self.loads.histories();
+        let failed = failed.filter(|(_, history)| history.failed_at.is_some());
+        failed.map(|(part, _)| part).collect()
     }
 
     /// Answers a request of any listener.
@@ -636,7 +636,7 @@ impl Server {
     }
 
     fn metrics(&self) -> Answer {
-        let mut text = self.events.metrics.text();
+        let mut text = self.events.metrics.text(&self.failed_loads());
         self.downloads.metrics(&mut text);
         if let Some(audit) = &self.events.audit {
             audit.metrics(&mut text);

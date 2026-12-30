@@ -26,8 +26,7 @@ const LARGEST_MANIFEST: usize = 1 << 20;
 /// The maximum bytes of the list of signed files.
 const LARGEST_SIGNATURES: usize = 8 << 20;
 /// The maximum bytes of the files that the server doesn't use, and that are
-/// only read to check the signature: of all of them in an archive, or of each
-/// one in a folder.
+/// only read to check the signature, of all of them together.
 const LARGEST_OTHERS: usize = 16 << 20;
 /// The maximum bytes of the list of properties before a file in an archive.
 /// Such a list has, for example, a name that is too long for the file's own
@@ -163,8 +162,8 @@ enum Sort {
 }
 
 /// Returns the kind of a file and the limit for files of that kind. Returns
-/// `None` if the server doesn't read the file. In an archive, all files of one
-/// kind share the limit. In a folder, only the policies share theirs.
+/// `None` if the server doesn't read the file. All files of one kind share the
+/// limit, in an archive and in a folder.
 fn limit(name: &str, rules: Rules<'_>) -> Option<(Sort, usize)> {
     Some(match name {
         ".signatures.json" => (Sort::Signatures, LARGEST_SIGNATURES),
@@ -205,19 +204,21 @@ pub(crate) fn is_kept(name: &str, is_signed: bool) -> bool {
 
 fn read_folder(path: &Path, rules: Rules<'_>) -> Result<Vec<Entry>, Failure> {
     let mut entries = Vec::new();
-    let mut policies = 0;
+    // The bytes that were read of each kind, in the order of `Sort`.
+    let mut sums = [0; 4];
     for file in files_of(path, |name| is_kept(name, rules.keys.is_some()))? {
         refuse(&file.names).map_err(|error| Failure::of(&file.path, error))?;
         let Some((sort, most)) = file.names.last().and_then(|name| limit(name, rules)) else {
             continue;
         };
+        let sum = &mut sums[sort as usize];
+        let left = most - *sum;
         let bytes = if sort == Sort::Policies {
-            let bytes = files::read_policy(&file.path, most - policies, most)?;
-            policies += bytes.len();
-            bytes
+            files::read_policy(&file.path, left, most)?
         } else {
-            files::read_bytes(&file.path, most)?
+            files::read_shared(&file.path, left, most)?
         };
+        *sum += bytes.len();
         entries.push(Entry {
             bytes,
             names: file.names,

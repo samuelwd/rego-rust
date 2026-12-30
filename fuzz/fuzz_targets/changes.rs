@@ -99,7 +99,11 @@ impl<'b> Bytes<'b> {
     fn rows(&mut self) -> Value {
         let some: Vec<Value> = (0..4).map(|_| self.row()).collect();
         let count = 28 + self.below(20);
-        Value::array((0..count).map(|at| some[at * at % 4].clone()).collect())
+        Value::array(
+            (0..count)
+                .map(|at| some[at * (at + 1) / 2 % 4].clone())
+                .collect(),
+        )
     }
 
     fn document(&mut self) -> Value {

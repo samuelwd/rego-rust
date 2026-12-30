@@ -162,7 +162,7 @@ impl Refused {
     /// the others. `text` is the text of the policy `id`.
     pub fn of_policy(error: &LoadError, place: &Location, id: &str, text: Option<&str>) -> Self {
         let mut refused = Refused::of_modules();
-        let text = text.filter(|_| error.code == LoadCode::Parse && *error.location.file == *id);
+        let text = text.filter(|_| error.code == LoadCode::Parse && *place.file == *id);
         let details = text.and_then(|text| place_in(text, &error.location));
         refused.errors.push(item(
             error.code.as_str(),

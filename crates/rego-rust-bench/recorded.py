@@ -101,7 +101,9 @@ def recording(folder, path, write):
         wrong += 1
         if write:
             text = json.dumps(call["call"])
-            lines[at] = f'{{"call": {text}, "answer": {same(answer)}}}' if has else f'{{"call": {text}}}'
+            line = f'{{"call": {text}, "answer": {same(answer)}' if has else f'{{"call": {text}'
+            # `ends` isn't OPA's. It is the error of our engine, which the tests check.
+            lines[at] = line + (f', "ends": {json.dumps(call["ends"])}}}' if "ends" in call else "}")
         else:
             print(f"{path.name}:{at + 1}: OPA gives {same(answer) if has else 'no value'}")
     if write and wrong:

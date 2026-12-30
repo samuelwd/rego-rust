@@ -301,9 +301,12 @@ pub fn object_filter(context: &mut Context, args: &[Value]) -> Out {
 pub fn object_subset(context: &mut Context, args: &[Value]) -> Out {
     match (&args[0], &args[1]) {
         (Value(Repr::Object(_)), Value(Repr::Object(_)))
-        | (Value(Repr::Set(_)) | Value(Repr::Array(_)), Value(Repr::Set(_)))
+        | (Value(Repr::Set(_)), Value(Repr::Set(_)))
         | (Value(Repr::Array(_)), Value(Repr::Array(_))) => {
             Ok(subset(context, &args[0], &args[1])?.into())
+        }
+        (Value(Repr::Array(_)), Value(Repr::Set(_))) => {
+            Ok(set_in_array(context, &args[0], &args[1])?.into())
         }
         _ => Err(Failure::Type(
             "both arguments object.subset must be of the same type or array and set".into(),
@@ -311,6 +314,26 @@ pub fn object_subset(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
+/// Returns whether an array contains every member of a set. An item that the array has
+/// twice counts once, so `["a", "a"]` doesn't contain `{"a", "b"}`.
+fn set_in_array(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Failure> {
+    let (items, wanted) = (
+        all.items().unwrap_or_default(),
+        part.items().unwrap_or_default(),
+    );
+    context.tick((items.len() * wanted.len()) as u64)?;
+    context.tick(part.reading().saturating_mul(items.len() as u64))?;
+    // As in OPA, no set is a subset of an empty array, not even `set()`.
+    for item in wanted {
+        if !context.is_among(all, item)? {
+            return Ok(false);
+        }
+    }
+    Ok(!items.is_empty())
+}
+
+/// Returns whether `part` is a subset of `all`. An array and a set, which can only
+/// meet here as values of two objects, are never equal.
 fn subset(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Failure> {
     let (items, wanted) = (
         all.items().unwrap_or_default(),
@@ -343,17 +366,6 @@ fn subset(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Fail
             context.tick((items.len() * wanted.len()) as u64)?;
             context.tick(part.reading().saturating_mul(items.len() as u64))?;
             wanted.is_empty() || runs(context, items, wanted)?
-        }
-        (Value(Repr::Array(_)), Value(Repr::Set(_))) => {
-            context.tick((items.len() * wanted.len()) as u64)?;
-            context.tick(part.reading().saturating_mul(items.len() as u64))?;
-            // As in OPA, no set is a subset of an empty array, not even `set()`.
-            for item in wanted {
-                if !context.is_among(all, item)? {
-                    return Ok(false);
-                }
-            }
-            !items.is_empty()
         }
         _ => {
             context.tick(all.equating(part))?;

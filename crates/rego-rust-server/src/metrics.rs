@@ -26,9 +26,6 @@ pub(crate) struct Metrics {
     failed_handshakes: AtomicU64,
     unlogged: AtomicU64,
     failed_loads: [AtomicU64; Part::ALL.len()],
-    /// 1 if the last load of the part failed, so what is in use may be older
-    /// than the files; otherwise 0.
-    last_load_failed: [AtomicU64; Part::ALL.len()],
 }
 
 impl Metrics {
@@ -47,13 +44,7 @@ impl Metrics {
             Event::Refused(Refusal::Handshake(..)) => add(&self.failed_handshakes),
             Event::NotLogged(_) => add(&self.unlogged),
             // The discriminant of a part is its index in `Part::ALL`.
-            Event::LoadFailed(part, _) => {
-                add(&self.failed_loads[*part as usize]);
-                self.last_load_failed[*part as usize].store(1, Relaxed);
-            }
-            Event::Loaded(loaded) => {
-                self.last_load_failed[loaded.part() as usize].store(0, Relaxed)
-            }
+            Event::LoadFailed(part, _) => add(&self.failed_loads[*part as usize]),
             // The discriminant of an outcome is its index in `OUTCOMES`.
             Event::Decided(outcome) => add(&self.decisions[*outcome as usize]),
             // The other refusals are counted by their status, and the other
@@ -62,7 +53,9 @@ impl Metrics {
         }
     }
 
-    pub fn text(&self) -> String {
+    /// Returns all counters. `failed` has the parts whose last load failed, so that what is
+    /// in use may be older than the files.
+    pub fn text(&self, failed: &[Part]) -> String {
         let mut text = String::from("# TYPE rego_decisions_total counter\n");
         for ((_, name), counter) in OUTCOMES.iter().zip(&self.decisions) {
             let _ = writeln!(
@@ -90,18 +83,18 @@ impl Metrics {
                 counter.load(Relaxed)
             );
         }
-        for (name, kind, counters) in [
-            ("rego_failed_loads_total", "counter", &self.failed_loads),
-            ("rego_last_load_failed", "gauge", &self.last_load_failed),
+        let loads = self
+            .failed_loads
+            .each_ref()
+            .map(|counter| counter.load(Relaxed));
+        let last = Part::ALL.map(|part| u64::from(failed.contains(&part)));
+        for (name, kind, values) in [
+            ("rego_failed_loads_total", "counter", loads),
+            ("rego_last_load_failed", "gauge", last),
         ] {
             let _ = writeln!(text, "# TYPE {name} {kind}");
-            for (part, counter) in Part::ALL.iter().zip(counters) {
-                let _ = writeln!(
-                    text,
-                    "{name}{{part=\"{}\"}} {}",
-                    part.name(),
-                    counter.load(Relaxed)
-                );
+            for (part, value) in Part::ALL.iter().zip(values) {
+                let _ = writeln!(text, "{name}{{part=\"{}\"}} {value}", part.name());
             }
         }
         text
@@ -123,8 +116,10 @@ mod tests {
         let metrics = Metrics::default();
         metrics.count(&Event::Decided(Outcome::Failed));
         metrics.count_status(StatusCode::NO_CONTENT);
-        let text = metrics.text();
+        let text = metrics.text(&[Part::Policies]);
         assert!(text.contains("rego_decisions_total{result=\"error\"} 1\n"));
         assert!(text.contains("rego_http_responses_total{code=\"204\"} 1\n"));
+        assert!(text.contains("rego_last_load_failed{part=\"policies\"} 1\n"));
+        assert!(text.contains("rego_last_load_failed{part=\"tokens\"} 0\n"));
     }
 }

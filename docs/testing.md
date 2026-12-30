@@ -59,7 +59,7 @@ OPA has 2,400 test cases for Rego v1. Each has a policy, data, an input, and the
 | `print` | 115 policies with the messages recorded from OPA |
 | Changes of data | Requests to OPA's Data API, with OPA's result. Generated changes, compared with `json.patch` and with the same data parsed again. |
 | Repeated calls | 29 policies that call a function whose result changes with each call, with OPA's results |
-| Error locations | 129 policies with the file, row, and column recorded from OPA |
+| Error locations | 134 policies with the file, row, and column recorded from OPA |
 | Load errors | Policies that must not load, with the error for each |
 | Type checking | 174 policies that OPA refuses for their types, or loads although they look alike, some with custom functions and `print` |
 | Tokens, certificates, and keys | Rejected tokens, certificates, and keys, and that errors and memory don't reveal a key |

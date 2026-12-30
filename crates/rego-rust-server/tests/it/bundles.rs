@@ -145,6 +145,42 @@ fn an_archive_that_grows_is_refused() {
     );
 }
 
+/// The limit is for the manifest and all data files together, in an archive and in a
+/// folder.
+#[test]
+fn the_data_files_of_a_bundle_share_one_limit() {
+    let data = |name: &str| format!("{{\"{name}\":1}}{}", " ".repeat(5_000));
+    let (one, two) = (data("one"), data("two"));
+    let files = [
+        MANIFEST,
+        POLICY,
+        ("app/a/data.json", &*one),
+        ("app/b/data.json", &*two),
+    ];
+    let folder = folder();
+    for (name, contents) in files {
+        let path = folder.join(name);
+        create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        write(path, contents).expect("a file");
+    }
+    let sum = MANIFEST.1.len() + one.len() + two.len();
+    for path in [archive(&files), folder] {
+        let settings = |most: usize| {
+            ["--bundle", text(&path), "--data-bytes", &most.to_string()].map(str::to_owned)
+        };
+        let log = refusal(&settings(sum - 1).each_ref().map(String::as_str));
+        assert!(
+            log.contains("b/data.json") && log.contains("over the"),
+            "{log}"
+        );
+        let whole = settings(sum);
+        Server::start(
+            &folder_with("package other"),
+            &whole.each_ref().map(String::as_str),
+        );
+    }
+}
+
 /// Files, bundles, and uploads share one limit on the size of all policies, which is checked
 /// before they are compiled. A single policy over the limit isn't even parsed.
 #[test]

@@ -175,15 +175,21 @@ fits := graphql.is_valid(input.query, "type Query { a: Int }")
         let ended = engine.eval(&query.expect("a query"), &empty(), Some(&input), &options);
         ended.err().map(|error| error.code)
     };
+    let long = Duration::from_secs(60);
+    // The limit applies only while the abandoned search is running. On a busy machine it can
+    // end too early, so only an attempt during which it kept running counts.
     for _ in 0..100 {
         if calls.running() == 0 {
             let ended = ask("search", 1, Duration::from_millis(500));
             assert_eq!(ended, Some(EvalCode::Cancelled));
         }
+        let ended = [ask("fits", 1000, long), ask("fits", 200_000, long)];
+        if calls.running() > 0 {
+            assert_eq!(ended, [None, Some(EvalCode::Busy)]);
+            return;
+        }
     }
-    let long = Duration::from_secs(60);
-    assert_eq!(ask("fits", 1000, long), None);
-    assert_eq!(ask("fits", 200_000, long), Some(EvalCode::Busy));
+    panic!("the search always ended too early");
 }
 
 #[test]

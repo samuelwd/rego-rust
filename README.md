@@ -50,7 +50,7 @@ See [Change data](https://github.com/samuelwd/rego-rust/blob/main/docs/reference
 - Restricts `http.send` and `net.lookup_ip_addr` to the hosts that you allow, and limits the number of requests, their total time, and the body size
 - Matches regular expressions without backtracking, which prevents ReDoS, and counts long searches toward the step limit
 - Contains no `unsafe` code. Some dependencies do.
-- Uses a FIPS 140-3 validated module, the OpenSSL FIPS Provider, for all cryptography in a build with the [`fips` feature](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md)
+- Can use a FIPS 140-3 validated module for its cryptography. See [FIPS mode](#fips-mode).
 
 ## Performance
 
@@ -93,6 +93,20 @@ Requests per second with 32 connections, compared with `opa run --server` 1.22.2
 
 Server and engine together, on one CPU of an Intel Xeon Platinum 8375C on December 25, 2026, after a warm-up. Both servers had their default settings, except that OPA ran with `--log-level error`, because it logs every request by default, and `--disable-telemetry`. The load came from oha 1.17.0. Neither server lost a record of the log. At a low request rate, the median latencies for small policies are close: 0.11 ms and 0.13 ms for the team membership check. [HTTP server benchmarks](https://github.com/samuelwd/rego-rust/blob/main/docs/speed.md#http-server) has the latencies, memory use, and method.
 
+## FIPS mode
+
+If you need FIPS 140-3 validated cryptography, build rego-rust with the `fips` feature. Policies that hash, sign, or verify then use the OpenSSL FIPS Provider, a validated module, and rego-rust includes no other cryptography.
+
+You install and configure OpenSSL and its FIPS module yourself. Only that module is validated, not rego-rust or your program.
+
+FIPS mode is for the library only:
+
+- `http.send`, `net.lookup_ip_addr`, and the `graphql.*` functions aren't available yet. The libraries for them have TLS or random numbers from outside the module.
+- MD5, and keys that are too short for the module, are refused.
+- `rego-rust-server` has no FIPS mode yet.
+
+See [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md) for the setup and all limits.
+
 ## Limitations
 
 Not supported:
@@ -106,13 +120,14 @@ For behavior that differs from OPA, see [Differences from OPA](https://github.co
 
 - Rust 1.100 or later
 - A C compiler
+- OpenSSL 3.5 or later, and its FIPS module, for the feature `fips`
 - Tested on Linux x86-64
 
 ## Usage
 
 ```toml
 [dependencies]
-rego-rust = "0.2"
+rego-rust = "0.3"
 ```
 
 To use the version in the repository instead of a release:

@@ -240,8 +240,13 @@ fn rules_that_read_many_others_load_quickly() {
 fn times_longer(first: &str, second: &str) -> f64 {
     let load = |policy: &str| {
         let (started, waited) = (Instant::now(), Clock::waited());
-        let _ = Engine::load(&[("t.rego", policy)]);
+        let loaded = Engine::load(&[("t.rego", policy)]);
         let taken = started.elapsed();
+        // A load that fails early would take no time, and the test would prove
+        // nothing.
+        if let Err(error) = loaded {
+            panic!("the policy doesn't load: {}", error.message);
+        }
         taken.saturating_sub(Clock::waited() - waited).as_secs_f64()
     };
     let mut times = [[0.0; 5]; 2];
@@ -269,7 +274,7 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
         &|n| {
             let (given, names) = (list(n, "b$ := 1", "; "), list(n, "b$", ","));
             format!(
-                "p if {{ {given}; some [{}] in [{names}] }}",
+                "p if {{ {given}; some [{}] in [[{names}]] }}",
                 list(n, "a$", ",")
             )
         },
@@ -301,9 +306,12 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
     // Four times as deep, around one large body. With repeated scans of the
     // body, this takes 14 times as long.
     let nested = |depth: usize| {
-        let mut term = format!("[1 | [{}] = [1]]", list(6_000, "b$", ","));
-        for _ in 0..depth {
-            term = format!("[1 | every x in [y | some y in {term}] {{ x }}]");
+        let (names, values) = (list(6_000, "b$", ","), list(6_000, "1", ","));
+        let mut term = format!("[1 | [{names}] = [{values}]]");
+        // Each level needs its own names, because OPA refuses this policy if they
+        // repeat, and so does this engine.
+        for at in 0..depth {
+            term = format!("[1 | every x{at} in [y{at} | some y{at} in {term}] {{ x{at} }}]");
         }
         format!("package t\np := {term}")
     };

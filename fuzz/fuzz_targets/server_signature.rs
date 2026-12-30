@@ -34,5 +34,11 @@ fuzz_target!(|text: &str| {
     };
     let names: Vec<_> = name.split('/').map(str::to_owned).collect();
     let is_listed = listed.check(&names, next().as_bytes()).is_ok();
-    assert!(!is_listed || payload.contains("SHA-"));
+    // JSON can also write the name of a hash algorithm with escapes, so the
+    // assertion reads the strings of the payload.
+    let names_a_hash = || {
+        let read = rego_rust::json::parse(&payload).expect("it has been read");
+        rego_rust::json::to_json(&read).contains("SHA-")
+    };
+    assert!(!is_listed || names_a_hash());
 });

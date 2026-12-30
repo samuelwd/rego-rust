@@ -114,15 +114,22 @@ fn whole_parts_and_shifts_are_opas() {
 }
 
 /// Tests whether an array contains every member of a set. An item that occurs
-/// twice counts once, so `["a", "a"]` doesn't contain `{"a", "b"}`.
+/// twice counts once, so `["a", "a"]` doesn't contain `{"a", "b"}`. As values of
+/// two objects, an array and a set are only compared, and never equal.
 #[test]
-fn an_item_twice_is_no_second_member_of_a_set() {
+fn an_array_contains_every_member_of_a_set() {
     for (call, answer) in [
         (r#"object.subset(["a", "a"], {"a", "b"})"#, "false"),
+        (r#"object.subset(["c", "a", "a"], {"a", "b"})"#, "false"),
+        (r#"object.subset(["a", "a"], {"a", "b", "c"})"#, "false"),
+        (r#"object.subset(["a", "c"], {"a", "b"})"#, "false"),
         (r#"object.subset(["a", "a", "b"], {"a", "b"})"#, "true"),
         ("object.subset([1.0], {1})", "true"),
         ("object.subset([1], set())", "true"),
         ("object.subset([], set())", "false"),
+        (r#"object.subset({"x": ["a", "b"]}, {"x": {"a"}})"#, "false"),
+        (r#"object.subset({"x": ["a", "b"]}, {"x": ["a"]})"#, "true"),
+        (r#"object.subset({"x": {"a", "b"}}, {"x": {"a"}})"#, "true"),
     ] {
         assert_eq!(super::p(&format!("p := {call}")), answer, "{call}");
     }

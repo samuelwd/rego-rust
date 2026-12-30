@@ -10,6 +10,17 @@ use rego_rust::Location;
 /// The file name that rego-rust uses for a query.
 const QUERY: &str = "query";
 
+/// Returns the file name of a policy for rego-rust. A client can upload a policy with the
+/// ID `query`, so that name, with any number of NUL characters after it, gets one more. An
+/// error in a query then can't be mistaken for one in that policy.
+pub(crate) fn engine_name(name: &str) -> Cow<'_, str> {
+    if name.trim_end_matches('\0') == QUERY {
+        format!("{name}\0").into()
+    } else {
+        name.into()
+    }
+}
+
 pub(crate) fn hex(bytes: &[u8]) -> String {
     let bytes = bytes.iter();
     bytes.fold(String::new(), |hex, byte| hex + &format!("{byte:02x}"))
@@ -55,6 +66,7 @@ impl Module {
 #[derive(Debug, Default)]
 pub(crate) struct Texts {
     pub modules: Vec<Module>,
+    /// The index of each policy, by its [`engine_name`].
     places: HashMap<String, usize>,
 }
 
@@ -63,7 +75,7 @@ impl Texts {
         let places = modules
             .iter()
             .enumerate()
-            .map(|(at, module)| (module.name.clone(), at))
+            .map(|(at, module)| (engine_name(&module.name).into_owned(), at))
             .collect();
         Texts { modules, places }
     }
@@ -90,8 +102,10 @@ impl Texts {
             .and_then(|at| self.modules.get(*at));
         let text = module.map_or(query, |module| &module.text);
         let mut place = at.clone();
-        if module.is_none() && &*at.file == QUERY {
-            place.file = "".into();
+        match module {
+            Some(module) => place.file = module.name.as_str().into(),
+            None if &*at.file == QUERY => place.file = "".into(),
+            None => {}
         }
         // Without a position, the row and column are both 0.
         let line = at
@@ -131,5 +145,20 @@ mod tests {
         let mut nowhere = error.location;
         (nowhere.row, nowhere.col) = (0, 0);
         assert_eq!(texts.place(&nowhere, query).to_string(), ":0:0");
+    }
+
+    /// A client can choose the ID of a policy that it uploads.
+    #[test]
+    fn a_policy_named_query_is_no_query() {
+        let wrong = "package a\nb := \"\u{e9}\" x";
+        for name in ["query", "query\0"] {
+            let texts = Texts::new(vec![Module::new(name, wrong)]);
+            let error = Engine::load(&[(&*engine_name(name), wrong)]).unwrap_err();
+            let place = texts.place(&error.location, "");
+            assert_eq!((&*place.file, place.row, place.col), (name, 2, 11));
+            let query = "x = \"\u{e9}\" y";
+            let error = Engine::load(&[]).unwrap().query(query).unwrap_err();
+            assert_eq!(texts.place(&error.location, query).to_string(), ":1:9");
+        }
     }
 }

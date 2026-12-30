@@ -127,3 +127,8 @@
 {"policy": "p if { (1 + (10 / 0)) }", "error": "eval_builtin_error", "at": "t.rego:2:14"}
 {"policy": "p := 1", "query": "(10 / 0)", "error": "eval_builtin_error", "at": ":1:1"}
 {"policy": "p := 1", "query": "((10 / 0)) = x", "error": "eval_builtin_error", "at": ":1:3"}
+{"policy": "p[k] := v if { some k in [\"x\"]; v := 1 }\np[k] := v if { some k in [\"x\"]; v := input.id }\np[k] := v if { some k in [\"x\"]; v := 3 }", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p[k] := v if { some k in [\"x\"]; v := 1 }\np[k] := v if { some k in [\"x\"]; v := input.id }\np[k] := v if { some k in [\"x\"]; v := 3 }\np[k] := v if { some k in [\"x\"]; v := 4 }", "query": "data.t.p.x = y", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p.y[k] := v if { some k in [\"x\"]; v := 1 }\np.y[k] := v if { some k in [\"x\"]; v := input.id }\np.y[k] := v if { some k in [\"x\"]; v := 3 }", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p[k] := v if { some k in [\"x\"]; v := 1 }\np[k].z := v if { some k in [\"x\"]; v := input.id }\np[k] := v if { some k in [\"x\"]; v := 3 }", "error": "eval_conflict_error", "at": "t.rego:3:1"}
+{"policy": "p[k] := v if { some k in [\"x\"]; v := 1 }\np[k] := v if { some k in [\"x\"]; some v in [input.id, 3, 4] }", "error": "eval_conflict_error", "at": "t.rego:3:1"}

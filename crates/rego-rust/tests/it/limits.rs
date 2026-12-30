@@ -323,6 +323,21 @@ fn arithmetic_counts_the_length_of_its_numbers() {
     }
 }
 
+/// A range with equal ends has one number, whose text also counts. `bits.and` reads two
+/// numbers and writes one too.
+#[test]
+fn a_range_counts_all_of_its_numbers() {
+    let counted = |call: &str| steps(&format!("p := count([{call}])"), &long_numbers());
+    let written = counted("bits.and(input.d, input.d)");
+    for call in [
+        "numbers.range(input.d, input.d)",
+        "numbers.range_step(input.d, input.d, 1)",
+    ] {
+        let own = counted(call);
+        assert!(own >= written, "{call}: {own} of {written}");
+    }
+}
+
 /// The steps for a list of numbers are counted while the result is computed, so
 /// the evaluation can end before the list does.
 #[test]

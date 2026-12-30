@@ -539,18 +539,15 @@ fn add(
                 context.tick(before.equating(&value))?;
                 is_same = context.same(before, &value)?;
             }
-            match entries.get(key) {
+            match entries.get_mut(key) {
                 None => {
                     grow(context, entries)?;
                     entries.insert(key.clone(), Build::Value(value));
-                    return Ok(());
                 }
-                Some(_) if is_same => return Ok(()),
-                Some(_) => {
-                    entries.insert(key.clone(), Build::Torn(rule));
-                    return Ok(());
-                }
+                Some(_) if is_same => {}
+                Some(there) => there.tear(rule),
             }
+            return Ok(());
         }
         if !entries.contains_key(key) {
             grow(context, entries)?;

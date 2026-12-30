@@ -453,6 +453,9 @@ fn one(
     let found = Checked(found.collect());
 
     let server = match named.or(own).filter(|_| origin.is_https) {
+        // Go compares a name with a port to the certificate as it is, so the check always
+        // fails, as it does here. Without the check, the port has no effect.
+        Some(name) if request.tls.unverified => address::without_port(name),
         Some(name) => name.clone(),
         None => origin.host.clone(),
     };

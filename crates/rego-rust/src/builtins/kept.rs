@@ -23,12 +23,18 @@ struct Inner<K, V> {
     weight: u64,
 }
 
-impl<K, V> Default for Kept<K, V> {
+impl<K, V> Default for Inner<K, V> {
     fn default() -> Self {
-        Kept(RwLock::new(Inner {
+        Inner {
             map: HashMap::new(),
             weight: 0,
-        }))
+        }
+    }
+}
+
+impl<K, V> Default for Kept<K, V> {
+    fn default() -> Self {
+        Kept(RwLock::default())
     }
 }
 
@@ -46,11 +52,7 @@ impl<K: Hash + Eq, V: Clone> Kept<K, V> {
     #[cfg(test)]
     #[allow(dead_code, reason = "only with a feature")]
     pub fn clear(&self) {
-        self.0
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .map
-            .clear();
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = Inner::default();
     }
 
     /// Adds an entry. If the cache would exceed a limit, all other entries are
@@ -175,5 +177,11 @@ mod tests {
             kept.keep(1, 1, each);
         }
         assert_eq!(kept.get(&1), Some(1));
+        // An empty cache has room for all of its size.
+        kept.clear();
+        for key in 0..8 {
+            kept.keep(key, key, each);
+        }
+        assert!((0..8).all(|key| kept.get(&key).is_some()));
     }
 }

@@ -32,12 +32,20 @@ struct OfPart {
     /// Held by each load until it ends. Loads of the same part therefore run one after
     /// the other, and a slow load can't replace newer files with older ones.
     turn: Arc<tokio::sync::Mutex<()>>,
-    history: Mutex<History>,
+    state: Mutex<State>,
+}
+
+struct State {
+    history: History,
+    /// Whether a load gave up waiting for the one that is running. The running load may
+    /// have read its files before they were changed, so its success doesn't end the
+    /// failure. Only a load that starts later does.
+    is_behind: bool,
 }
 
 impl OfPart {
-    fn history(&self) -> MutexGuard<'_, History> {
-        self.history.lock().unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -53,9 +61,12 @@ impl Loads {
         let of_part = || {
             Arc::new(OfPart {
                 turn: Arc::default(),
-                history: Mutex::new(History {
-                    loaded_at: now(),
-                    failed_at: None,
+                state: Mutex::new(State {
+                    history: History {
+                        loaded_at: now(),
+                        failed_at: None,
+                    },
+                    is_behind: false,
                 }),
             })
         };
@@ -66,14 +77,16 @@ impl Loads {
     }
 
     pub fn histories(&self) -> impl Iterator<Item = (Part, History)> {
-        self.parts.iter().map(|(part, own)| (*part, *own.history()))
+        self.parts
+            .iter()
+            .map(|(part, own)| (*part, own.state().history))
     }
 
     /// Loads a part, once the previous load of the part has ended, and calls `report`
     /// with the result. If this takes longer than the time limit, `report` is called
     /// with a failure. A load that has already started then continues: `report` is
     /// called again when it ends, and if it succeeds, the new part is still put in
-    /// use.
+    /// use. A load that is still waiting for the previous one never starts.
     pub async fn load(
         &self,
         part: Part,
@@ -86,23 +99,26 @@ impl Loads {
         let end = Instant::now() + self.most;
         let report = Arc::new(report);
         let is_done = Arc::new(AtomicBool::new(false));
+        let mut has_started = false;
         if let Ok(turn) = timeout_at(end, Arc::clone(&own.turn).lock_owned()).await {
+            has_started = true;
             let (own, report, is_done) =
                 (Arc::clone(own), Arc::clone(&report), Arc::clone(&is_done));
             let work = tokio::task::spawn_blocking(move || {
                 let _turn = turn;
+                own.state().is_behind = false;
                 let result = catch_unwind(AssertUnwindSafe(load));
                 let result = result.unwrap_or_else(|_| Err(Failure::internal()));
                 {
-                    let mut history = own.history();
+                    let mut state = own.state();
                     match &result {
                         Ok(_) => {
-                            *history = History {
-                                loaded_at: now(),
-                                failed_at: None,
+                            state.history.loaded_at = now();
+                            if !state.is_behind {
+                                state.history.failed_at = None;
                             }
                         }
-                        Err(_) => history.failed_at = Some(now()),
+                        Err(_) => state.history.failed_at = Some(now()),
                     }
                     is_done.store(true, Relaxed);
                 }
@@ -114,16 +130,25 @@ impl Loads {
             }
         }
         {
-            let mut history = own.history();
+            let mut state = own.state();
             // The load may have ended just after the time limit.
             if !is_done.load(Relaxed) {
-                history.failed_at = Some(now());
+                state.history.failed_at = Some(now());
             }
+            state.is_behind |= !has_started;
         }
         let seconds = self.most.as_secs();
-        let result = Err(Failure(format!(
-            "its files aren't read after {seconds} seconds"
-        )));
+        let result = Err(Failure(if has_started {
+            format!(
+                "not loaded after {seconds} seconds. If the load still succeeds later, the \
+                 new files are used"
+            )
+        } else {
+            format!(
+                "an earlier load is still running after {seconds} seconds. If it succeeds, \
+                 its files are used, which can be older. Reload again after that"
+            )
+        }));
         report(&result);
         result
     }
@@ -168,13 +193,35 @@ mod tests {
         let next = loads.load(Part::Tokens, || Ok(Loaded::Tokens(2)), report.clone());
         assert!(next.await.is_err());
         assert_eq!(reports.try_iter().collect::<Vec<_>>(), [false, false]);
-        // When the first load ends, its result still counts.
+        // The first load still succeeds. It may have read the files before the change
+        // that the second one was for, so the part still counts as failed.
         go_on.send(()).unwrap();
         assert!(reports.recv().unwrap());
-        assert!(!has_failed(&loads, Part::Tokens));
+        assert!(has_failed(&loads, Part::Tokens));
         loads.most = long;
         let next = loads.load(Part::Tokens, || Ok(Loaded::Tokens(3)), report);
         assert!(matches!(next.await, Ok(Loaded::Tokens(3))));
+        assert!(!has_failed(&loads, Part::Tokens));
+    }
+
+    #[tokio::test]
+    async fn a_load_that_succeeds_late_ends_its_own_failure() {
+        let loads = Loads::new([Part::Tokens].into_iter(), Duration::from_millis(50));
+        let (reported, reports) = channel();
+        let (go_on, wait) = channel::<()>();
+        let load = move || {
+            let _ = wait.recv();
+            Ok(Loaded::Tokens(1))
+        };
+        let report = move |result: &Result<Loaded, Failure>| reported.send(result.is_ok()).unwrap();
+        let Err(failure) = loads.load(Part::Tokens, load, report).await else {
+            panic!("the load is still running");
+        };
+        assert!(failure.0.contains("still succeeds later"), "{failure}");
+        assert!(has_failed(&loads, Part::Tokens));
+        go_on.send(()).unwrap();
+        assert_eq!([reports.recv(), reports.recv()], [Ok(false), Ok(true)]);
+        assert!(!has_failed(&loads, Part::Tokens));
     }
 
     #[tokio::test]

@@ -186,9 +186,9 @@ pub fn bits_rsh(context: &mut Context, args: &[Value]) -> Out {
 }
 
 fn numbers(context: &mut Context, [from, to, step]: [BigInt; 3]) -> Out {
-    let count = ((&to - &from).abs() / &step)
-        .to_usize()
-        .unwrap_or(usize::MAX);
+    let steps = ((&to - &from).abs() / &step).to_usize();
+    // The first number, and one for each step.
+    let count = steps.unwrap_or(usize::MAX).saturating_add(1);
     let bits = from.bits().max(to.bits());
     // An integer outside the range of an `i64` stores its text separately.
     let each = if bits > 63 { 24 + bits / 3 } else { 24 };
@@ -196,9 +196,9 @@ fn numbers(context: &mut Context, [from, to, step]: [BigInt; 3]) -> Out {
     let each = number::writing(bits).saturating_add(1);
     context.tick((count as u64).saturating_mul(each))?;
     let step = if to < from { -step } else { step };
-    let mut out = Vec::with_capacity(count + 1);
+    let mut out = Vec::with_capacity(count);
     let mut at = from;
-    for _ in 0..=count {
+    for _ in 0..count {
         out.push(Value(Repr::Number(Number::from_bigint(at.clone()))));
         at += &step;
     }

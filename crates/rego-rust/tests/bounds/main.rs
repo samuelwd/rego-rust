@@ -320,9 +320,12 @@ fn chosen(kinds: &[Shapes], calls: u64) -> Vec<Vec<usize>> {
     // The step is odd. An even step would skip half the values of the first
     // argument if it has an even number of them.
     let all: usize = kinds.iter().map(Vec::len).product();
+    // With `BOUNDS_CALLS=0`, there are none of these combinations.
     let calls = usize::try_from(calls).expect("a small number");
-    let step = (all / calls).max(1) | 1;
-    for at in (0..all).step_by(step) {
+    let (end, step) = all
+        .checked_div(calls)
+        .map_or((0, 1), |step| (all, step.max(1) | 1));
+    for at in (0..end).step_by(step) {
         let mut rest = at;
         let call = kinds.iter().map(|kind| {
             let one = rest % kind.len();

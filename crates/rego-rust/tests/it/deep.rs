@@ -280,10 +280,21 @@ fn input() -> Value {
         [("a", 1), ("b", 1), ("c", 2)]
             .map(|(name, last)| (format!("{name}{at}").into(), deep(*around, last)))
     });
+    // `l` has a deep value as an item, and `m` has one as a key.
+    let holders = SHAPES.iter().enumerate().flat_map(|(at, around)| {
+        let map = Value::object(vec![(deep(*around, 1), 1.into())]);
+        [
+            (
+                format!("l{at}").into(),
+                Value::array(vec![deep(*around, 1)]),
+            ),
+            (format!("m{at}").into(), map),
+        ]
+    });
     // If this text were written in the policy, the type check would refuse it
     // for functions that don't take a string.
     let text = ("text".into(), Value::from("a"));
-    Value::object(fields.chain([text]).collect())
+    Value::object(fields.chain(holders).chain([text]).collect())
 }
 
 /// Evaluates the policy. The result or the error doesn't matter.
@@ -374,7 +385,7 @@ fn the_evaluator_takes_deep_values() {
                 "p := 1 if input.a == \"x\"\np := 2 if input.a == \"y\"\np := 3 if input.b == \"y\"",
             ] {
                 let mut rule = rule.to_owned();
-                for name in ["a", "b", "c"] {
+                for name in ["a", "b", "c", "l", "m"] {
                     for root in ["input", "data"] {
                         rule = rule
                             .replace(&format!("{root}.{name}"), &format!("{root}.{name}{shape}"));

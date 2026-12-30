@@ -298,7 +298,7 @@ fn config(given: &Given) -> Result<Config, String> {
             // text, and twice for its result, which can take twice what is counted. So
             // each thread can leave its largest call behind, and a quarter of this limit
             // is still free.
-            None => evaluation_bytes.saturating_mul(4 * threads as u64),
+            None => evaluation_bytes.saturating_mul((threads as u64).saturating_mul(4)),
         },
         request_bytes: given.number("request-bytes")?,
         gzip_request_bytes: given.number("gzip-request-bytes")?,
@@ -342,7 +342,7 @@ fn config(given: &Given) -> Result<Config, String> {
         .request_bytes
         .max(config.gzip_request_bytes)
         .max(config.response_bytes);
-    if config.buffer_bytes < 4 * largest || config.buffer_bytes > 1 << 40 {
+    if config.buffer_bytes < largest.saturating_mul(4) || config.buffer_bytes > 1 << 40 {
         return Err("buffer-bytes must be at least four times request-bytes, gzip-request-bytes, and response-bytes".into());
     }
     // The engine doesn't read more than this.

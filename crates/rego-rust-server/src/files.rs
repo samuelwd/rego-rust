@@ -50,6 +50,12 @@ pub(crate) fn read_policy(path: &Path, left: usize, most: usize) -> Result<Vec<u
 
 /// Reads a file of at most `most` bytes. Of a longer file, only one more byte is read.
 pub(crate) fn read_bytes(path: &Path, most: usize) -> Result<Vec<u8>, Failure> {
+    read_shared(path, most, most)
+}
+
+/// Reads a file of at most `left` bytes. `most` is the limit that the file shares with
+/// others, which the error names.
+pub(crate) fn read_shared(path: &Path, left: usize, most: usize) -> Result<Vec<u8>, Failure> {
     // Opening a pipe would wait until something opens it for writing.
     let is_file = std::fs::metadata(path)
         .map_err(|error| Failure::of(path, error))?
@@ -59,13 +65,18 @@ pub(crate) fn read_bytes(path: &Path, most: usize) -> Result<Vec<u8>, Failure> {
     }
     let file = File::open(path).map_err(|error| Failure::of(path, error))?;
     let mut bytes = Vec::new();
-    file.take(most as u64 + 1)
+    file.take(left as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| Failure::of(path, error))?;
-    if bytes.len() > most {
+    if bytes.len() > left {
+        let others = if left < most {
+            " with the files before it"
+        } else {
+            ""
+        };
         return Err(Failure::of(
             path,
-            format_args!("over the limit of {most} bytes"),
+            format_args!("over the limit of {most} bytes{others}"),
         ));
     }
     Ok(bytes)

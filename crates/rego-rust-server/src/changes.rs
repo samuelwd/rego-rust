@@ -180,7 +180,7 @@ pub(crate) async fn watch(server: Arc<Server>, loaded: Seen, every: Duration) {
         let Ok(now) = seen else {
             continue;
         };
-        let Some(reason) = watch.look(now, server.has_failed_load()) else {
+        let Some(reason) = watch.look(now, !server.failed_loads().is_empty()) else {
             continue;
         };
         if reason == Reason::Restless {

@@ -21,7 +21,10 @@ pub type Bytes = Vec<u8>;
 pub fn tlv(tag: u8, parts: &[&[u8]]) -> Bytes {
     let body = parts.concat();
     let length = body.len().to_be_bytes();
-    let short = &length[length.iter().position(|b| *b != 0).unwrap_or(7)..];
+    let short = &length[length
+        .iter()
+        .position(|b| *b != 0)
+        .unwrap_or(length.len() - 1)..];
     let mut out = vec![tag];
     if body.len() > 127 {
         out.push(0x80 | u8::try_from(short.len()).expect("a short length"));
@@ -222,6 +225,35 @@ fn long_names_cost_more_than_short_ones() {
     assert_eq!(holds(&chain(10), 3_000_000).ok(), Some(true));
     let error = holds(&chain(900), 3_000_000).expect_err("it takes too many steps");
     assert_eq!(error.code, EvalCode::Budget);
+}
+
+/// Go compares a certificate with those of the chain that have its subject and key,
+/// and stops at the first of them where only one of the two has alternative names. The
+/// certificate can then be in the chain again, until the limit on signature checks
+/// ends the search before it reaches the last certificate, which leads to the root.
+#[test]
+fn a_certificate_can_be_in_a_chain_twice_as_in_go() {
+    let named = |name: &str| names(&[(DNS, name.to_owned())]);
+    let own = |more: &[Bytes]| {
+        let extensions = [&[authority()], more].concat();
+        cert("mid", public(2), "mid", 2, &extensions)
+    };
+    let (plain, first, second) = (own(&[]), own(&[named("a")]), own(&[named("b")]));
+    let last = cert("mid", public(2), "root", 1, &[authority(), named("c")]);
+    let leaf = cert("leaf", public(3), "mid", 2, &[]);
+    for (between, valid) in [
+        ([&plain, &first, &last], false),
+        ([&first, &plain, &last], false),
+        ([&first, &second, &last], true),
+        ([&last, &plain, &first], true),
+        ([&plain, &plain, &last], true),
+    ] {
+        let [one, two, three] = between;
+        let chain = [&root(), one, two, three, &leaf]
+            .map(Vec::as_slice)
+            .concat();
+        assert_eq!(holds(&chain, STEPS).ok(), Some(valid));
+    }
 }
 
 /// Go's `net.SplitHostPort` only accepts brackets around the whole host.

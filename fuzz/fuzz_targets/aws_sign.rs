@@ -24,10 +24,10 @@ fuzz_target!(|all: &str| {
     let mut parts = all.split('\0');
     let pairs = ["a", "b", "c", "d", "e", "f", "g"]
         .map(|k| (k, Value::from(parts.next().unwrap_or_default())));
-    if let Some(mut out) = common::run(&ENGINE, &pairs).map(|x| json::to_json(&x)) {
-        if !all.contains(&SECRET[..12]) {
-            out = out.replacen(SECRET, "", 1); // `conf` itself is a rule of this policy
-            assert!(!out.contains(SECRET), "the secret is in an answer");
-        }
+    if let Some(mut out) = common::run(&ENGINE, &pairs).map(|x| json::to_json(&x))
+        && !all.contains(&SECRET[..12])
+    {
+        out = out.replacen(SECRET, "", 1); // `conf` itself is a rule of this policy
+        assert!(!out.contains(SECRET), "the secret is in an answer");
     }
 });

@@ -205,7 +205,7 @@ Errors have a JSON body with `code` and `message`. Errors of an evaluation or a 
 | 409 | `invalid_parameter` | On the [admin listener](#admin-listener): another request waits for a reload |
 | 421 | `invalid_parameter` | The [host name](#host-names) isn't allowed |
 | 431 | No body | [Headers](#limits) are too large |
-| 500 | `internal_error` | The evaluation failed: a conflict, an error in strict mode, or a [limit](#limits). The response is over `--response-bytes`. `system.authz` is undefined, ended with an error, or reached a limit. |
+| 500 | `internal_error` | The evaluation failed: a conflict, an error in strict mode, or a [limit](#limits). The result, or the indented response with `pretty`, is over `--response-bytes`. `system.authz` is undefined, ended with an error, or reached a limit. |
 | 501 | `unsupported` | A part of OPA's API that this server doesn't support |
 | 501 | `invalid_parameter` | A `Transfer-Encoding` with another coding before `chunked` |
 | 503 | `too_many_requests` | All threads are busy and the queue is full, the client has [half of the queue](#limits), no thread was free within `--decision-timeout`, `--buffer-bytes` are in use, too many [long calls](#long-calls) are running, a [destination of the audit log](audit-log.md#when-records-cant-be-written) with `stop` takes no records, not all bundles have been [downloaded](#download-bundles), or other policies are being loaded during a `PUT` or `DELETE` on `/v1/policies`. `Retry-After` is 1 second. |
@@ -285,7 +285,7 @@ Only Rego v1 is supported. The server doesn't start if a policy has an error, or
 - `revision` is in the responses with `provenance`, and in the [audit log](audit-log.md).
 - The name of the file or folder is the name of the bundle.
 - These are load errors: a bundle with signatures if `--bundle-verify-key` isn't set, WebAssembly, delta bundles, `rego_version` 0, and a policy or data file that is a link in the archive.
-- A bundle can have 100,000 files, 32 levels of folders, a manifest of 1 MB, and signatures of 8 MB. Other files that are signed can have 16 MB together, and files that aren't read 1 GB.
+- A bundle can have 100,000 files, 32 levels of folders, a manifest of 1 MB, and signatures of 8 MB. The manifest and the data files can't be longer than `--data-bytes` together. Other files that are signed can have 16 MB together, and files that aren't read 1 GB.
 
 To replace a file, write the new one next to it, rename it, and [reload](#reload).
 
@@ -384,7 +384,7 @@ It loads four parts, each by itself. An error in one doesn't stop the others:
 
 - A valid part replaces the one in use. A request is evaluated with either the old policies and data or the new ones.
 - An invalid part leaves the one in use. A wrong policy file doesn't keep a removed token valid. The error is logged, `/health` on the [listener for monitoring](#monitoring) has `"last_reload":"failed"` for the part, `rego_last_load_failed` is 1, and `rego_failed_loads_total` increases.
-- A part that isn't loaded after 60 seconds, for example because a network folder doesn't respond, has failed too. If the load still succeeds later, the new part is used.
+- A part that isn't loaded after 60 seconds, for example because a network folder doesn't respond, has failed too. If the load still succeeds later, the new part is used. A reload during that load waits for it, and fails after 60 seconds without reading any files. The part then stays `failed` until another reload succeeds, because the files in use can be older than the ones it was for.
 - When the server starts, an error in any part ends it.
 
 The settings themselves aren't read again.
@@ -472,7 +472,7 @@ An unknown name in the file, an unknown option, or an unknown variable that star
 | `--long-call-bytes` | `REGO_SERVER_LONG_CALL_BYTES` | Memory for [long calls](#long-calls) while abandoned ones are running | 4 × `--threads` × `--evaluation-bytes` |
 | `--request-bytes` | `REGO_SERVER_REQUEST_BYTES` | Size of a request body | `4194304` |
 | `--gzip-request-bytes` | `REGO_SERVER_GZIP_REQUEST_BYTES` | Size of a compressed body after decompression | `8388608` |
-| `--response-bytes` | `REGO_SERVER_RESPONSE_BYTES` | Size of a response before compression | `4194304` |
+| `--response-bytes` | `REGO_SERVER_RESPONSE_BYTES` | Size of the result as JSON, before compression. The other members of a response, such as `metrics` and `provenance`, don't count. With `pretty`, the limit is for the whole indented response. | `4194304` |
 | `--policy-bytes` | `REGO_SERVER_POLICY_BYTES` | Size of all policies together, in files, bundles, and uploads. At most `16777216`. To load policies takes [many times their size](#memory). | `1048576` |
 | `--data-bytes` | `REGO_SERVER_DATA_BYTES` | Memory that all data can take, in files and after a change. It's an estimate, and JSON takes [several times its length](#limits). | `268435456` |
 | `--gzip-response-bytes` | `REGO_SERVER_GZIP_RESPONSE_BYTES` | Smallest response that is compressed | `1024` |

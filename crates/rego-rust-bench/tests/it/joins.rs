@@ -48,8 +48,10 @@ fn a_lookup_ends_as_the_plain_loop_does() {
             for strict in [false, true] {
                 let options = Options::default().with_strict(strict);
                 let want = end(&engine, &query, &data, &input, &plain(&options));
-                failed += usize::from(want.starts_with("eval_"));
-                answered += usize::from(!want.is_empty() && want != "[]" && want != "set()");
+                let is_error = want.starts_with("eval_");
+                failed += usize::from(is_error);
+                let is_empty = ["", "[]", "set()"].contains(&&*want);
+                answered += usize::from(!is_error && !is_empty);
                 for time in 0..12 {
                     let got = end(&engine, &query, &data, &input, &options);
                     assert!(

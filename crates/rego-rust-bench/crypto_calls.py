@@ -581,7 +581,9 @@ def certificate(subject, key, issuer, signer, ca=None, odd=0.0, names=None, uses
     digest = digest or r.choice([hashes.SHA256(), hashes.SHA256(), hashes.SHA384(), hashes.SHA512()])
     pss = isinstance(signer, rsa.RSAPrivateKey) and r.random() < 0.2
     if pss:
-        salt = digest.digest_size if r.random() < 0.8 else 20
+        # A key of 1024 bits has no room for a salt as long as a SHA-512 hash.
+        room = signer.key_size // 8 - digest.digest_size - 2
+        salt = min(digest.digest_size, room) if r.random() < 0.8 else 20
         return build.sign(signer, digest, rsa_padding=padding.PSS(padding.MGF1(digest), salt))
     return build.sign(signer, digest)
 

@@ -350,7 +350,7 @@ By default, a built-in function that fails is undefined, as in OPA, and `not` ca
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.2", features = ["network"] }
+rego-rust = { version = "0.3", features = ["network"] }
 ```
 
 ```rust
@@ -539,7 +539,7 @@ A policy that calls a function from a disabled feature fails to load with `unsup
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.2", default-features = false, features = ["json-schema"] }
+rego-rust = { version = "0.3", default-features = false, features = ["json-schema"] }
 ```
 
 rego-rust also enables `serde_json/arbitrary_precision` for your whole build. See [serde_json compatibility](../README.md#serde_json-compatibility).

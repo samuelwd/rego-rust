@@ -1,5 +1,7 @@
 //! Compares calls with the results of OPA 1.22.2 in `recorded/`, one call per
-//! line. A line without an `answer` has no result in OPA either.
+//! line. A line without an `answer` has no result in OPA either. In
+//! `limits.jsonl`, `ends` is the code of the error with which this engine ends
+//! the evaluation instead.
 
 use super::{empty, is_missing};
 use rego_rust::{Engine, Options, Value, json};
@@ -19,22 +21,17 @@ fn as_json(value: &Value) -> String {
 /// just beyond it, in every function that can reach the limit. OPA has a result
 /// for each. If this engine has none, the evaluation must end with an error
 /// that names the limit. If the call were undefined or `false` instead, a
-/// policy that denies something could allow it. `ENDED` has the number of these
-/// errors, so that an error can't silently replace a result.
+/// policy that denies something could allow it. A line with `ends` has the code
+/// of this error, so that an error can't silently replace a result.
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
     all(feature = "fips", feature = "json-schema")
 ))]
 #[test]
 fn a_limit_is_an_answer_or_an_error_and_never_silence() {
-    /// The number of calls that end in every build, that use a key that FIPS
-    /// mode refuses, and that need a function that the FIPS build doesn't have.
-    const ENDED: [usize; 3] = if cfg!(feature = "fips") {
-        [299, 87, 0]
-    } else {
-        [299, 0, 43]
-    };
-    let (mut ended, mut wrong) = ([0; 3], Vec::new());
+    /// The number of calls that use a key that FIPS mode refuses.
+    const REFUSED: usize = if cfg!(feature = "fips") { 87 } else { 0 };
+    let (mut refused, mut wrong) = (0, Vec::new());
     for text in include_str!("recorded/limits.jsonl").lines() {
         if is_missing(text) {
             continue;
@@ -44,27 +41,26 @@ fn a_limit_is_an_answer_or_an_error_and_never_silence() {
         let policy = format!("package t\np := {}", call.expect("a call"));
         let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
         let query = engine.query("data.t.p = x").expect("the query loads");
-        let ours = match engine.eval(&query, &empty(), None, &Options::default()) {
+        let ends = line.get_str("ends").and_then(Value::as_str);
+        match engine.eval(&query, &empty(), None, &Options::default()) {
+            Err(error) if error.message.contains("FIPS mode refuses") => refused += 1,
             Err(error) => {
                 assert!(!error.message.is_empty(), "{line}");
-                let refused = error.message.contains("FIPS mode refuses");
-                let elsewhere = text.contains("graphql.") || text.contains("md5");
-                ended[if refused {
-                    1
-                } else {
-                    2 * usize::from(elsewhere)
-                }] += 1;
-                continue;
+                if ends != Some(error.code.as_str()) {
+                    wrong.push(format!("{line}\n  ours {error}"));
+                }
             }
-            Ok(results) => results.first().map(|row| as_json(&row["x"])),
-        };
-        let theirs = line.get_str("answer").expect("OPA has an answer");
-        if ours != Some(json::to_json(theirs)) {
-            wrong.push(format!("{line}\n  ours {ours:?}"));
+            Ok(results) => {
+                let ours = results.first().map(|row| as_json(&row["x"]));
+                let theirs = line.get_str("answer").expect("OPA has an answer");
+                if ends.is_some() || ours != Some(json::to_json(theirs)) {
+                    wrong.push(format!("{line}\n  ours {ours:?}"));
+                }
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(ended, ENDED, "calls that end the evaluation");
+    assert_eq!(refused, REFUSED, "calls that FIPS mode refuses");
 }
 
 /// Runs the calls of a recording and compares the answers. Leaves out functions

@@ -2,6 +2,25 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version can contain breaking API changes.
 
+## 0.3.0
+
+- `object.subset` never matches an array with a set if they are values of two objects, as in OPA: `object.subset({"x": ["a"]}, {"x": {"a"}})` is `false`. It returned `true`.
+- If three or more values of a rule conflict at one key, the location of `eval_conflict_error` is the first rule that conflicts, as in OPA. It was the last one.
+- `http.send` with `tls_insecure_skip_verify` accepts a `Host` header or `tls_server_name` with a port, as OPA does. The request failed with a TLS error.
+- `rego-rust-server`: after a load that took more than 60 seconds:
+  - The response of `/reload` and the log say that the new files are still used if the load succeeds later.
+  - If another reload gave up waiting for that load, `last_reload` stays `failed` and `rego_last_load_failed` stays 1 until a reload succeeds. They became `ok` and 0 when the first load ended, even if the files had changed since it read them.
+- `rego-rust-server` refuses a `--request-bytes`, `--gzip-request-bytes`, or `--response-bytes` of 2^62 or more, as `--buffer-bytes` can't be four times as large. The check overflowed.
+- `rego-rust-server` returns 404 for a change of the data at an array item written as `01`, also below an object member with the name `-`. It changed the item `1`.
+- `rego-rust-server`: while an uploaded policy has the ID `query`, the location of an evaluation error in a query still has an empty `file` and the right column. It named that policy.
+- **Breaking:** `rego-rust-server` refuses an unpacked bundle folder if its data files and manifest together are longer than `--data-bytes`, or its other signed files together longer than 16 MB, as it does for an archive. Each file could have the whole limit. If a folder no longer loads, raise `--data-bytes`.
+- `rego-rust-server`: if a result is within `--response-bytes`, but the response with `pretty` isn't, the audit log and `rego_decisions_total` have the error that the client gets. They had a successful decision.
+- `yaml.unmarshal` and `yaml.is_valid` count lines that end with `\r` alone toward the `size` limit. The memory for them wasn't counted.
+- `rego-rust-server` uses audit-log 0.3.0:
+  - **Breaking:** The audit log format `opa` has no `input` if the input was left out of the record, as in OPA. `erased` names it, and the subject, action, and resource are under `audit_log`. Before, `input` had the subject, action, and resource.
+  - Records for Splunk no longer count as sent because of an unreadable acknowledgment, or one for another record with the same ID.
+  - Syslog with a timeout of one second or less delivers records again after the receiver closed several connections in a row.
+
 ## 0.2.1
 
 - Fixes a stack overflow, which ends the process, when a policy has about 1,000 or more nested `every` bodies. `Engine::load` returns `policy_too_large`.

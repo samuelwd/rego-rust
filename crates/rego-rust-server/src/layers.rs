@@ -1,6 +1,7 @@
 //! Combines the sources of the policies and the data: the files in the settings, the
 //! downloaded bundles, and the policies that clients have uploaded.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use crate::files;
 use crate::load::Failure;
 use crate::signature::Keys;
 use crate::sources::{Sources, Tree};
-use crate::texts::{Module, Texts, too_long};
+use crate::texts::{Module, Texts, engine_name, too_long};
 use crate::weight;
 use crate::world::{Counts, Policies, World};
 
@@ -198,10 +199,15 @@ impl Layers {
             let place = texts.place(&error.location, "");
             Wrong::Policy(error, place)
         };
-        let modules: Vec<(&str, &str)> = texts
+        let names: Vec<Cow<'_, str>> = texts
             .modules
             .iter()
-            .map(|module| (&*module.name, &*module.text))
+            .map(|module| engine_name(&module.name))
+            .collect();
+        let modules: Vec<(&str, &str)> = names
+            .iter()
+            .zip(&texts.modules)
+            .map(|(name, module)| (&**name, &*module.text))
             .collect();
         let engine = Engine::load_with_host(&modules, host).map_err(describe)?;
         // Without a known package, a policy can't be checked against the roots of the

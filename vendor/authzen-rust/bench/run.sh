@@ -42,7 +42,7 @@ debian=$(sed -n 's/^ *image: \(debian:.*\)/\1/p' compose.yaml | head -1)
 [ ! -x "$BIN/cost" ] || docker run --rm --network none --cpuset-cpus "$SERVER_CPU" \
   -v "$BIN/cost:/cost:ro" "$debian" /cost 1 5 | tee "$WORK/cost.md"
 
-# `down` can't stop a paused container.
+# `docker compose down` can't stop a paused container.
 end() {
   for id in $(docker compose ps --quiet --status paused); do docker unpause "$id" > /dev/null; done
   docker compose logs --no-color > "$WORK/logs.txt" 2>&1

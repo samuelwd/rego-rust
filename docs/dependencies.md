@@ -24,11 +24,11 @@
 
 | Crate | Feature | Purpose | License |
 |---|---|---|---|
-| `aws-lc-rs` | `crypto`, `network` | Signatures, HMAC, public key derivation, and TLS cryptography | ISC AND (Apache-2.0 OR ISC) |
+| `aws-lc-rs` | `crypto`, `network`, `fips-aws-lc` | Signatures, digests, HMAC, public key derivation, random numbers, and TLS cryptography | ISC AND (Apache-2.0 OR ISC) |
 | `hmac`, `md-5`, `sha1`, `sha2` | `digests` | HMAC and digest functions | MIT OR Apache-2.0 |
 | `openssl` | `fips` | Digests, HMAC, signatures, public key derivation, and random numbers from an [OpenSSL FIPS module](fips.md) | Apache-2.0 |
-| `der` | `crypto`, `fips` | DER length parsing in certificates and keys | Apache-2.0 OR MIT |
-| `zeroize` | `crypto`, `fips` | Clearing private keys from memory | Apache-2.0 OR MIT |
+| `der` | `crypto`, `fips`, `fips-aws-lc` | DER length parsing in certificates and keys | Apache-2.0 OR MIT |
+| `zeroize` | `crypto`, `fips`, `fips-aws-lc` | Clearing private keys from memory | Apache-2.0 OR MIT |
 | `apollo-compiler` | `graphql` | GraphQL schema and query validation | MIT OR Apache-2.0 |
 | `ureq` | `network` | Blocking HTTP client, without an async runtime | MIT OR Apache-2.0 |
 | `rustls` | `network` | TLS and server certificate verification | Apache-2.0 OR ISC OR MIT |
@@ -64,7 +64,7 @@ Every build needs a C compiler, because `stacker` depends on `psm`. The `crypto`
 
 The `fips` feature needs the headers of OpenSSL 3.5 or later, and `pkg-config` to find them. It links to the system's `libcrypto` and `libssl`, and doesn't build OpenSSL.
 
-rego-rust doesn't use the FIPS build of AWS-LC, and hasn't been tested with it.
+The `fips-aws-lc` feature uses the FIPS build of AWS-LC, from the crate `aws-lc-fips-sys` or [built separately](fips.md#aws-lc). To compile it, the crate also needs CMake and Go.
 
 ## Number of crates and their licenses
 

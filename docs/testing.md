@@ -40,7 +40,7 @@ From the root of the repository:
 | `cargo test --workspace` | Unit and integration tests |
 | `sh scripts/check.sh` | The same tests, the integration tests in a release build, `cargo fmt`, Clippy, and a build with each Cargo feature alone |
 | `sh scripts/check-features.sh` | The tests without any Cargo feature |
-| `sh scripts/check-fips.sh <module folder>` | The tests with the [`fips` feature](fips.md#run-the-tests). Without a folder, only a check of its dependencies, as in `check.sh`. |
+| `sh scripts/check-fips.sh <module folder>` | The tests with the [FIPS features](fips.md#run-the-tests). Without a folder and the two settings of `build-aws-lc-fips.sh`, only a check of their dependencies, as in `check.sh`. |
 | `sh quality.sh coverage` | The tests with line coverage. Needs `cargo-llvm-cov`. |
 
 None of these run OPA's compliance tests or the comparisons with OPA and Go. The sections below have the commands for those.

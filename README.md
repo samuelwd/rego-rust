@@ -95,17 +95,19 @@ Server and engine together, on one CPU of an Intel Xeon Platinum 8375C on Decemb
 
 ## FIPS mode
 
-If you need FIPS 140-3 validated cryptography, build rego-rust with the `fips` feature. Policies that hash, sign, or verify then use the OpenSSL FIPS Provider, a validated module, and rego-rust includes no other cryptography.
+**rego-rust has no FIPS certificate, and using it doesn't make your program compliant.** FIPS 140-3 certificates are for cryptographic modules. rego-rust can use one of these for its cryptography:
 
-You install and configure OpenSSL and its FIPS module yourself. Only that module is validated, not rego-rust or your program.
+| Module | Feature | FIPS 140-3 validation | Tested systems |
+|---|---|---|---|
+| AWS-LC 4 Cryptographic Module (static), version 4.0.0 | `fips-aws-lc` | Level 1, certificate [5596](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596), active until November 18, 2031 | Amazon Linux 2023, on Intel Xeon, AMD EPYC, and Graviton4 processors |
+| OpenSSL FIPS Provider, version 3.5.9 | `fips` | Level 1, certificate [5586](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586), active until November 12, 2031 | Ubuntu, Debian 11.5 and 12, FreeBSD, Windows, and macOS, on the processors in the security policy |
 
-FIPS mode is for the library only:
+- **`fips-aws-lc`:** The module becomes part of your program, on Linux. `http.send` also uses it for TLS. By default, the build compiles a later version than the certified one, so [build the certified version separately](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#aws-lc).
+- **`fips`:** You install and configure OpenSSL and its module. `http.send` and `net.lookup_ip_addr` aren't available.
 
-- `http.send`, `net.lookup_ip_addr`, and the `graphql.*` functions aren't available yet. The libraries for them have TLS or random numbers from outside the module.
-- MD5, and keys that are too short for the module, are refused.
-- `rego-rust-server` has no FIPS mode yet.
+Both features refuse MD5 and keys that are too short. `rego-rust-server` has a FIPS mode with AWS-LC's module, and a [Dockerfile](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#rego-rust-server) for an image with the certified version on Amazon Linux 2023.
 
-See [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md) for the setup and all limits.
+See [Compliance](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#compliance) for the Rust libraries that call the module and what you must check, and [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md) for the setup and all limits.
 
 ## Limitations
 
@@ -121,13 +123,14 @@ For behavior that differs from OPA, see [Differences from OPA](https://github.co
 - Rust 1.100 or later
 - A C compiler
 - OpenSSL 3.5 or later, and its FIPS module, for the feature `fips`
+- CMake and Go, or a compiled FIPS module, for the feature `fips-aws-lc`
 - Tested on Linux x86-64
 
 ## Usage
 
 ```toml
 [dependencies]
-rego-rust = "0.3"
+rego-rust = "0.4"
 ```
 
 To use the version in the repository instead of a release:
@@ -243,6 +246,7 @@ With the default settings, the server needs up to 4 GiB of memory. [Sizes](https
 | `graphql` | Yes | `graphql.*` |
 | `json-schema` | Yes | `json.match_schema`, `json.verify_schema` |
 | `network` | No | `http.send`, `net.lookup_ip_addr` |
+| `fips-aws-lc` | No | Those of `crypto` and `digests` except MD5, with AWS-LC's FIPS module. See [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md). |
 | `fips` | No | Those of `crypto` and `digests` except MD5, with an OpenSSL FIPS module. See [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md). |
 
 A policy that calls a function from a disabled feature fails to load.

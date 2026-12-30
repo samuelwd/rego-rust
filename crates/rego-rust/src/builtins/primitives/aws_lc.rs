@@ -160,6 +160,7 @@ pub fn ec_public(curve: Curve, d: &[u8]) -> Derived {
     })
 }
 
+#[cfg(not(feature = "fips-aws-lc"))]
 pub fn x25519_public(d: &[u8]) -> Derived {
     Ok(agreed(&agreement::X25519, d))
 }

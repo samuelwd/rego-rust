@@ -505,7 +505,7 @@ macro_rules! table {
 }
 
 // These modules use the macro, so they must come after it.
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 mod crypto;
 mod encoding;
 #[cfg(feature = "graphql")]
@@ -517,11 +517,14 @@ mod network;
 
 /// The tables of functions that depend on a feature of the crate.
 static MORE: &[&[Builtin]] = &[
-    #[cfg(any(feature = "digests", feature = "fips"))]
+    #[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
     encoding::DIGESTS,
-    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    #[cfg(all(
+        feature = "digests",
+        not(any(feature = "fips", feature = "fips-aws-lc"))
+    ))]
     encoding::MD5,
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     crypto::TABLE,
     #[cfg(feature = "graphql")]
     graphql::TABLE,
@@ -688,13 +691,16 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
     TABLE.iter().chain(MORE.iter().copied().flatten())
 }
 
-/// Checks what the built-in functions need from the process: in a build with
-/// `fips`, a working FIPS module. Without it, loading fails even for a policy
+/// Checks what the built-in functions need from the process: in a FIPS
+/// build, a working module. Without it, loading fails even for a policy
 /// that calls no such function.
 pub fn ready() -> Result<(), LoadError> {
-    #[cfg(feature = "fips")]
+    #[cfg(any(feature = "fips", feature = "fips-aws-lc"))]
     if let Err(why) = primitives::ready() {
-        let message = format!("the OpenSSL FIPS module can't be used: {why}");
+        let message = format!(
+            "the {} FIPS module can't be used: {why}",
+            primitives::MODULE
+        );
         let at = crate::error::Location::default();
         return Err(LoadError::new(crate::error::LoadCode::Fips, &at, message));
     }
@@ -709,7 +715,7 @@ const NETWORK: &str = "this was built without the `network` feature";
 const KEYS: &str = "OPA has no such function, or this was built without the `crypto` feature";
 /// Why a digest or HMAC function that doesn't use MD5 is missing.
 const DIGESTS: &str = "this was built without the `digests` feature";
-const MD5: &str = if cfg!(feature = "fips") {
+const MD5: &str = if primitives::FIPS {
     "FIPS mode has no MD5"
 } else {
     DIGESTS

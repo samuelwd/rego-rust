@@ -23,7 +23,10 @@ const STACKS: std::ops::Range<usize> = 9..24;
 /// Built-in functions with the number of their arguments.
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
-    all(feature = "fips", feature = "json-schema")
+    all(
+        any(feature = "fips", feature = "fips-aws-lc"),
+        feature = "json-schema"
+    )
 ))]
 const CALLS: &[(&str, usize)] = &[
     ("abs", 1),
@@ -310,7 +313,10 @@ fn evaluate(policy: &str, input: &Value) {
 
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
-    all(feature = "fips", feature = "json-schema")
+    all(
+        any(feature = "fips", feature = "fips-aws-lc"),
+        feature = "json-schema"
+    )
 ))]
 #[test]
 fn every_built_in_takes_deep_values() {

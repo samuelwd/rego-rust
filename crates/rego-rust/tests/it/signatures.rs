@@ -2,9 +2,9 @@
 //! of key, compared with the results of OPA 1.22.2. The keys were made for this
 //! test with OpenSSL. The files contain no private key.
 //!
-//! Every build with `crypto` or `fips` runs these tests. A build can end the
-//! evaluation where OPA has a result, but never returns another result. `ends`
-//! names the builds that end it.
+//! Every build with `crypto`, `fips`, or `fips-aws-lc` runs these tests. A build
+//! can end the evaluation where OPA has a result, but never returns another
+//! result. `ends` names the builds that end it.
 
 use super::empty;
 use rego_rust::{Engine, EvalCode, Options, Value, json};
@@ -19,7 +19,9 @@ fn a_signature_is_judged_as_opa_does_or_ends_the_evaluation() {
         // The error must also end a `not`, which could otherwise be true.
         let policy = format!("package t\np := {call}\nq if not {call}\n");
         let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
-        let ends = text("ends").is_some_and(|by| by == "every build" || cfg!(feature = "fips"));
+        let ends = text("ends").is_some_and(|by| {
+            by == "every build" || cfg!(any(feature = "fips", feature = "fips-aws-lc"))
+        });
         let answer = line.get_str("answer");
         for strict in [false, true] {
             let ask = |rule: &str| {

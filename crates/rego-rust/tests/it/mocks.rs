@@ -321,22 +321,38 @@ fn a_function_of_a_feature_replaces_another() {
         "p := y if y := upper(\"type Query { a: Int }\") with upper as graphql.schema_is_valid";
     for (on, policy, want) in [
         (
-            cfg!(any(feature = "crypto", feature = "fips")),
+            cfg!(any(
+                feature = "crypto",
+                feature = "fips",
+                feature = "fips-aws-lc"
+            )),
             token,
             "[{\"alg\": \"none\"}, {\"a\": 1}, \"\"]",
         ),
         (
-            cfg!(any(feature = "crypto", feature = "fips")),
+            cfg!(any(
+                feature = "crypto",
+                feature = "fips",
+                feature = "fips-aws-lc"
+            )),
             sign,
             "\"19700101T000000Z\"",
         ),
         (
-            cfg!(any(feature = "crypto", feature = "fips")),
+            cfg!(any(
+                feature = "crypto",
+                feature = "fips",
+                feature = "fips-aws-lc"
+            )),
             "p := y if y := upper(\"\") with upper as crypto.parse_private_keys",
             "null",
         ),
         (
-            cfg!(any(feature = "crypto", feature = "fips")),
+            cfg!(any(
+                feature = "crypto",
+                feature = "fips",
+                feature = "fips-aws-lc"
+            )),
             "p := y if y := count([1 | upper(\"x\")]) with upper as crypto.x509.parse_certificates",
             "0",
         ),

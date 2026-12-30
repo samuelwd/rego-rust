@@ -157,7 +157,8 @@ fn the_log_has_nothing_of_a_request_or_policy() {
     server.get("/v1/query?q=secret_value");
     let log = server.log();
     // The four lines report that the policies are loaded, the memory for long calls,
-    // and the two addresses.
-    assert_eq!(log.lines().count(), 4, "{log}");
+    // and the two addresses. A FIPS build has one more, which names its module.
+    let lines = 4 + usize::from(cfg!(feature = "fips-aws-lc"));
+    assert_eq!(log.lines().count(), lines, "{log}");
     assert!(!log.contains("secret"), "{log}");
 }

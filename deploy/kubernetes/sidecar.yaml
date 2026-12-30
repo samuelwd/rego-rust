@@ -14,7 +14,7 @@ spec:
   initContainers:
     # An init container with restartPolicy Always starts before the application and stops after it.
     - name: pdp
-      image: registry.example.com/rego-rust-server:0.3.0
+      image: registry.example.com/rego-rust-server:0.4.0
       restartPolicy: Always
       env:
         - name: REGO_SERVER_LISTEN

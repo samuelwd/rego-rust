@@ -23,11 +23,12 @@
 //! address space ends a process that allocates too much.
 //!
 //! The test needs every built-in function, so it only runs with all their
-//! features. In the FIPS build, it runs the functions that this build has.
+//! features. In a FIPS build, which has no MD5, it runs all other functions.
 #![cfg(all(
     target_os = "linux",
-    feature = "json-schema",
-    any(all(feature = "crypto", feature = "graphql"), feature = "fips")
+    any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"),
+    feature = "graphql",
+    feature = "json-schema"
 ))]
 
 mod shapes;
@@ -45,10 +46,10 @@ use std::time::{Duration, Instant};
 /// Each function with the kinds of its arguments.
 const FUNCTIONS: &str = include_str!("functions.txt");
 
-/// The functions of this build. With `fips`, `graphql.*` and MD5 are missing.
+/// The functions of this build. In a FIPS build, the functions that use MD5 are missing.
 fn functions() -> impl DoubleEndedIterator<Item = &'static str> {
     let is_here = |line: &&str| {
-        !cfg!(feature = "fips") || !(line.starts_with("graphql.") || line.contains("md5"))
+        !cfg!(any(feature = "fips", feature = "fips-aws-lc")) || !line.contains("md5")
     };
     FUNCTIONS.lines().filter(is_here)
 }

@@ -5,7 +5,7 @@
 
 use super::primitives;
 use super::raw::bytes;
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 use super::{
     Builtin,
     primitives::{Digest, digests},
@@ -103,7 +103,7 @@ pub fn hex_decode(_: &mut Context, args: &[Value]) -> Out {
 }
 
 /// The digest and MAC functions, except those that use MD5.
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 pub static DIGESTS: &[Builtin] = table! {
     "crypto.sha1" 1 named::sha1, raw named::sha1;
     "crypto.sha256" 1 named::sha256, raw named::sha256;
@@ -113,13 +113,16 @@ pub static DIGESTS: &[Builtin] = table! {
     "crypto.hmac.equal" 2 named::hmac_equal, raw named::hmac_equal;
 };
 
-#[cfg(all(feature = "digests", not(feature = "fips")))]
+#[cfg(all(
+    feature = "digests",
+    not(any(feature = "fips", feature = "fips-aws-lc"))
+))]
 pub static MD5: &[Builtin] = table! {
     "crypto.md5" 1 named::md5, raw named::md5;
     "crypto.hmac.md5" 2 named::hmac_md5, raw named::hmac_md5;
 };
 
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 mod named {
     use super::primitives::{Work, extra};
     use super::{Context, Digest, Out, Value, bytes, digests, hex};
@@ -161,12 +164,18 @@ mod named {
         Ok(digests::equal(bytes(args, 0)?, bytes(args, 1)?)?.into())
     }
 
-    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    #[cfg(all(
+        feature = "digests",
+        not(any(feature = "fips", feature = "fips-aws-lc"))
+    ))]
     pub fn md5(context: &mut Context, args: &[Value]) -> Out {
         digest(context, Digest::Md5, args)
     }
 
-    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    #[cfg(all(
+        feature = "digests",
+        not(any(feature = "fips", feature = "fips-aws-lc"))
+    ))]
     pub fn hmac_md5(context: &mut Context, args: &[Value]) -> Out {
         mac(context, Digest::Md5, args)
     }

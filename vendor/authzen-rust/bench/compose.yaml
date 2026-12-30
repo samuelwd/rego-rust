@@ -1,6 +1,6 @@
-# Each PDP on one CPU with 2 GB, over HTTP without TLS, in a network without a
-# way out. Each uses the image and the defaults of its project, except where a
-# file here says otherwise.
+# Each PDP has one CPU and 2 GB of memory, and serves HTTP without TLS in a
+# network without access to the outside. Each uses its project's image and
+# default settings, unless a file in this folder says otherwise.
 name: authzen-rust-bench
 
 x-pdp: &pdp
@@ -15,7 +15,8 @@ services:
     image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
     command: [/certification-pdp, --listen, "0.0.0.0:8080"]
     volumes: ["${BIN:?}/certification-pdp:/certification-pdp:ro"]
-  # The same bytes for every request, on the HTTP server of certification-pdp.
+  # Returns the same bytes for every request, with the HTTP server of
+  # certification-pdp but without a PDP.
   floor:
     <<: *pdp
     image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
@@ -49,8 +50,9 @@ services:
     <<: *pdp
     image: authzforce/authzen-pdp:0.2.0@sha256:5fe642086537550a36d7c551d93fd221114ec7b74d981ecee02c2fd6e0eee02a
     volumes: ["./authzforce:/conf:ro"]
-  # The images of these two aren't published: each has a Dockerfile in its
-  # repository. They have the same policies as AuthzForce and OPA.
+  # The images of the next two servers aren't published. Each project's
+  # repository has a Dockerfile. xacml-rust-server has the same policies as
+  # AuthzForce, and rego-rust-server has the same policy as OPA.
   xacml-rust-server:
     <<: *pdp
     image: ${XACML_RUST_SERVER:-xacml-rust-server}

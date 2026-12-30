@@ -23,9 +23,9 @@ rust-version = "1.100"
 # The server's dependencies. docs/dependencies.md gives the reason for each of
 # them.
 [workspace.dependencies]
-audit-log = { path = "vendor/audit-log", version = "0.3.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"] }
-authzen-rust = { path = "vendor/authzen-rust/crates/authzen-rust", version = "0.2.0", features = ["server"] }
-aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
+audit-log = { path = "vendor/audit-log", version = "0.4.0", default-features = false, features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"] }
+authzen-rust = { path = "vendor/authzen-rust/crates/authzen-rust", version = "0.3.0" }
+aws-lc-rs = { version = "1.20.0", default-features = false }
 base64 = "0.23.1"
 flate2 = "1.1.11"
 http-body-util = "0.1.5"

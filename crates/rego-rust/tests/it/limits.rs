@@ -578,7 +578,11 @@ fn what_a_parser_holds_counts_in_the_size() {
     let line = format!("package a\na if {{{}b}}\n", "b;".repeat(1000));
     let line = needs(r#"rego.parse_module("a", input.given)"#, line.into());
     assert!(line > 900_000, "{line}");
-    if cfg!(any(feature = "crypto", feature = "fips")) {
+    if cfg!(any(
+        feature = "crypto",
+        feature = "fips",
+        feature = "fips-aws-lc"
+    )) {
         // The token alone needs 41 KB. Until it is signed, its payload also
         // exists as JSON.
         let sign = r#"io.jwt.encode_sign({"alg": "HS256"}, {"a": input.given}, {"kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ"})"#;

@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version can contain breaking API changes.
 
+## 0.4.0
+
+- The new feature `fips-aws-lc` uses AWS-LC's FIPS module for all cryptography, and can be combined with `network`: `http.send` then uses the module for TLS. `rego-rust-server` has it too, with `Dockerfile.fips` for an image with the certified version. See [FIPS mode](docs/fips.md).
+- **Breaking:** With `fips`, an RSA key with an odd number of bits ends the evaluation with `eval_internal_error`, because it isn't approved (FIPS 186-5).
+- The feature `fips` can be combined with `graphql`. The seeds of hash tables in its parser come from the `getrandom` crate, and have no security function.
+- `rego-rust-server` uses audit-log 0.4.0 and authzen-rust 0.3.0.
+
 ## 0.3.0
 
 - `object.subset` never matches an array with a set if they are values of two objects, as in OPA: `object.subset({"x": ["a"]}, {"x": {"a"}})` is `false`. It returned `true`.

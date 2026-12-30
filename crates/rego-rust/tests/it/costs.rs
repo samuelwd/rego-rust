@@ -169,7 +169,11 @@ fn a_call_counts_the_texts_within_its_arguments() {
         "net.cidr_merge([input.long])",
         "net.cidr_contains_matches([input.long], [input.long])",
     ];
-    if cfg!(any(feature = "crypto", feature = "fips")) {
+    if cfg!(any(
+        feature = "crypto",
+        feature = "fips",
+        feature = "fips-aws-lc"
+    )) {
         calls.push(&sign);
     }
     if cfg!(feature = "json-schema") {

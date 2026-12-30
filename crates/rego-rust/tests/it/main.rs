@@ -9,11 +9,11 @@ mod allowed;
 mod api;
 mod builtins;
 mod cancel;
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 mod certificates;
 mod changes;
 mod costs;
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 mod crypto;
 mod data;
 mod deep;
@@ -33,7 +33,7 @@ mod mocks;
 mod network;
 mod order;
 mod planted;
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 mod primitives;
 mod print;
 mod raw;
@@ -41,7 +41,7 @@ mod reading;
 mod recorded;
 mod refusals;
 mod repeated;
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 mod signatures;
 mod syntax;
 mod types;
@@ -50,9 +50,13 @@ use rego_rust::{Engine, EvalError, Options, Value, json};
 use std::time::{Duration, Instant};
 
 /// Whether a call needs a function that this build doesn't have, because its
-/// Cargo feature is off or because it uses MD5 and `fips` is on.
+/// Cargo feature is off or because it uses MD5 and this is a FIPS build.
 fn is_missing(call: &str) -> bool {
-    let digests = cfg!(any(feature = "digests", feature = "fips"));
+    let digests = cfg!(any(
+        feature = "digests",
+        feature = "fips",
+        feature = "fips-aws-lc"
+    ));
     !cfg!(feature = "digests") && call.contains("md5")
         || !digests && (call.contains("crypto.sha") || call.contains("crypto.hmac."))
         || !cfg!(feature = "graphql") && call.contains("graphql.")

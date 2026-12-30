@@ -601,6 +601,15 @@ impl rustls::server::danger::ClientCertVerifier for AnyClient {
 /// port. Also returns, for each request, whether the client showed a
 /// certificate.
 fn tls_server_that_gives(name: &str, answer: &str) -> (u16, String, Receiver<bool>) {
+    tls_server_by(rustls::crypto::aws_lc_rs::default_provider(), name, answer)
+}
+
+/// Starts a TLS server with the cipher suites and groups of this provider.
+fn tls_server_by(
+    provider: rustls::crypto::CryptoProvider,
+    name: &str,
+    answer: &str,
+) -> (u16, String, Receiver<bool>) {
     let mut authority = rcgen::CertificateParams::default();
     authority.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     let authority_key = rcgen::KeyPair::generate().unwrap();
@@ -610,10 +619,9 @@ fn tls_server_that_gives(name: &str, answer: &str) -> (u16, String, Receiver<boo
     let params = rcgen::CertificateParams::new(vec![name.to_owned()]).unwrap();
     let cert = params.signed_by(&key, &issuer).unwrap();
 
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let algorithms = provider.signature_verification_algorithms;
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into());
-    let config = rustls::ServerConfig::builder_with_provider(provider)
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_client_cert_verifier(Arc::new(AnyClient(algorithms)))
@@ -719,4 +727,152 @@ fn certificates_are_checked() {
     let network = loopback().with_allow_unverified_tls(true);
     refused(sent(network.clone(), &get("")), "tls");
     assert!(sent(network, &get(unverified)).is_ok());
+}
+
+/// Tests of TLS in FIPS mode. Requests fail if the server offers only algorithms
+/// that the module doesn't approve: X25519 alone, ChaCha20-Poly1305, or TLS 1.2
+/// without the extended master secret. They fail even if
+/// `tls_insecure_skip_verify` turns off the check of the certificate. Requests
+/// with approved algorithms succeed.
+mod tls_in_fips_mode {
+    use super::*;
+    use rustls::crypto::aws_lc_rs::{cipher_suite as suite, default_provider, kx_group};
+
+    const IS_FIPS: bool = cfg!(feature = "fips-aws-lc");
+
+    /// Sends a request to the server on this port. If `is_approved` is false,
+    /// the request must fail in FIPS mode and succeed in other builds.
+    #[track_caller]
+    fn ask(port: u16, authority: &str, is_approved: bool) {
+        for more in ["", r#", "tls_insecure_skip_verify": true"#] {
+            let mut network = loopback();
+            network.allow_unverified_tls = true;
+            let url = format!("https://127.0.0.1:{port}/");
+            let given = format!(r#""url": "{url}", "tls_ca_cert": {authority:?}{more}"#);
+            let got = sent(network, &format!(r#"{{"method": "get", {given}}}"#));
+            match is_approved || !IS_FIPS {
+                true => assert_eq!(term(&got.unwrap(), "status_code"), "200"),
+                false => refused(got, "tls: "),
+            }
+        }
+    }
+
+    /// A client key that only FIPS mode refuses ends the evaluation, so that
+    /// `not` can't turn the refusal into a permit.
+    #[test]
+    fn a_client_key_that_is_not_approved_ends_the_evaluation() {
+        let (port, authority, _shown) = tls_server_that_gives("127.0.0.1", OK);
+        for (pem, is_approved) in [
+            (include_str!("rsa/2048.pem"), true),
+            (include_str!("rsa/2049.pem"), false),
+        ] {
+            let key = rcgen::KeyPair::from_pem(pem).unwrap();
+            let params = rcgen::CertificateParams::new(vec!["client".to_owned()]).unwrap();
+            let cert = params.self_signed(&key).unwrap().pem();
+            let policy = format!(
+                r#"reached if http.send({{"method": "get", "url": "https://127.0.0.1:{port}/",
+                    "tls_ca_cert": {authority:?}, "tls_client_cert": {cert:?},
+                    "tls_client_key": {pem:?}, "raise_error": false}}).status_code == 200
+                p if not reached"#
+            );
+            let engine = engine(&policy, loopback());
+            let query = engine.query("data.t.p = x").unwrap();
+            let data = json::parse("{}").unwrap();
+            let got = engine.eval(&query, &data, None, &Options::default());
+            match is_approved || !IS_FIPS {
+                true => assert!(got.unwrap().is_empty()),
+                false => assert_eq!(got.unwrap_err().code.as_str(), "eval_internal_error"),
+            }
+        }
+    }
+
+    #[test]
+    fn groups() {
+        for (group, is_approved) in [
+            (kx_group::X25519MLKEM768, true),
+            (kx_group::SECP256R1, true),
+            (kx_group::SECP384R1, true),
+            (kx_group::X25519, false),
+        ] {
+            let mut provider = default_provider();
+            provider.kx_groups = vec![group];
+            let (port, authority, _shown) = tls_server_by(provider, "127.0.0.1", OK);
+            ask(port, &authority, is_approved);
+        }
+    }
+
+    #[test]
+    fn cipher_suites() {
+        for (suite, is_approved) in [
+            (suite::TLS13_AES_128_GCM_SHA256, true),
+            (suite::TLS13_AES_256_GCM_SHA384, true),
+            (suite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, true),
+            (suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, true),
+            (suite::TLS13_CHACHA20_POLY1305_SHA256, false),
+            (suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, false),
+        ] {
+            let mut provider = default_provider();
+            provider.cipher_suites = vec![suite];
+            let (port, authority, _shown) = tls_server_by(provider, "127.0.0.1", OK);
+            ask(port, &authority, is_approved);
+        }
+    }
+
+    /// Returns whether the program `openssl` has the option `-no_ems`, which turns off
+    /// the extended master secret. OpenSSL 3.0 doesn't have it. Panics in a FIPS build
+    /// without the option, because the test would then not cover the refusal.
+    fn can_leave_out_the_extended_master_secret() -> bool {
+        let help = std::process::Command::new("openssl")
+            .args(["s_server", "-help"])
+            .output();
+        let help = help.expect("the program `openssl`");
+        let can = [help.stdout, help.stderr]
+            .iter()
+            .any(|text| String::from_utf8_lossy(text).contains("-no_ems"));
+        assert!(
+            can || !IS_FIPS,
+            "this test needs a later version of OpenSSL, such as 3.5"
+        );
+        can
+    }
+
+    /// Uses `openssl` as the server, because a rustls server can't turn off the
+    /// extended master secret.
+    #[test]
+    fn tls_1_2_without_the_extended_master_secret() {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let params = rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()]).unwrap();
+        let cert = params.self_signed(&key).unwrap().pem();
+        let folder = std::env::temp_dir().join(format!("rego-ems-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("both.pem");
+        std::fs::write(&file, format!("{cert}{}", key.serialize_pem())).unwrap();
+        for (more, is_approved) in [(None, true), (Some("-no_ems"), false)] {
+            if more.is_some() && !can_leave_out_the_extended_master_secret() {
+                continue;
+            }
+            let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
+            let port = port.unwrap().port();
+            let mut server = std::process::Command::new("openssl")
+                .args(["s_server", "-www", "-tls1_2"])
+                .args(["-accept", &format!("127.0.0.1:{port}")])
+                .arg("-cert")
+                .arg(&file)
+                .args(more)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("the program `openssl`, version 3 or later");
+            let is_up = (0..100).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+            });
+            let asked = std::panic::catch_unwind(|| ask(port, &cert, is_approved));
+            server.kill().unwrap();
+            server.wait().unwrap();
+            assert!(is_up, "the server starts");
+            asked.unwrap();
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

@@ -1,4 +1,5 @@
-"""Checks the decisions of each PDP, and writes which requests to measure."""
+"""Checks that each PDP returns the expected decisions, and writes the request bodies and
+the URLs for the measurements to /work."""
 
 import json
 import pathlib
@@ -86,6 +87,11 @@ def post(name, api, body):
             time.sleep(1)
 
 
+def same(got, expected):
+    # Python treats 1 and True as equal, so `==` would accept a number as a decision.
+    return len(got) == len(expected) and all(a is b for a, b in zip(got, expected))
+
+
 wrong = []
 for name in base:
     if name == "floor":
@@ -97,7 +103,7 @@ for name in base:
     if "evaluations" not in missing.get(name, []):
         answer = post(name, "evaluations", bodies["evaluations"])
         decisions = [item.get("decision") for item in answer.get("evaluations", [])]
-        if decisions != [permit for _, permit in batch]:
+        if not same(decisions, [permit for _, permit in batch]):
             wrong.append((name, "batch", answer))
     if "search" not in missing.get(name, []):
         answer = post(name, "search", bodies["search"])

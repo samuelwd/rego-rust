@@ -32,7 +32,7 @@ rows = [json.loads(line) for line in (folder / "rounds.jsonl").open()]
 
 
 def text(value):
-    # Three digits that count.
+    # Shows two decimals below 10, one below 100, and none from 100 on.
     digits = 0 if value >= 100 else 1 if value >= 10 else 2
     return f"{value:,.{digits}f}"
 
@@ -76,25 +76,34 @@ def servers():
     return "\n\n".join(parts)
 
 
+def seconds(lengths):
+    shown = " or ".join(f"{length:g}" for length in sorted(lengths))
+    return f"{shown} second{'' if shown == '1' else 's'}"
+
+
 def conditions():
     count = len({row["round"] for row in rows})
     others = max(row["others"] for row in rows)
     full = [row["most"]["cpu"] for row in rows if row["pdp"] == "floor"]
     longest = max(row["warm_up"]["seconds"] for row in rows)
+    # Older results don't contain the length of a load. It was 5 seconds, unless run.sh had `-s`.
+    loads = {row["warm_up"].get("load", 5) for row in rows}
     return (
         f"- **Rounds:** {count}. Each round measures every server once, and starts with a different one.\n"
         f"- **Other work:** With all servers paused, the machine used at most {others:.2f} of its CPUs.\n"
-        f"- **Warm-up:** Before each measurement, loads of 5 seconds with 32 connections until three in a row "
-        f"differed by less than 5%. For the servers on a JVM (AuthzForce and Keycloak), at least 60 seconds, and until "
+        f"- **Warm-up:** Before each measurement, loads of {seconds(loads)} with 32 connections until three in a row "
+        f"differed by less than 5%. For the servers on a JVM (AuthzForce and Keycloak), at least "
+        # round.py gives a JVM at least 12 loads.
+        f"{seconds({12 * load for load in loads})}, and until "
         f"the mean of those three was less than 2% above the mean of the three before. "
         f"The longest warm-up was {longest:.0f} seconds.\n"
         f"- **Load generator:** \"HTTP only\" used {min(full):.0%} to {max(full):.0%} of its CPU at the highest rate."
     )
 
 
-# Servers that use `PdpService`, each beside the product that has the same policy.
+# Pairs of a server that uses `PdpService` and the product that runs the same policy.
 SAME_POLICY = [("Rego", "rego-rust-server", "opa"), ("XACML", "xacml-rust-server", "authzforce")]
-# Those that both of a pair have.
+# The APIs that both servers of a pair support.
 SHARED_APIS = {"Rego": ("evaluation", "evaluations"), "XACML": ("evaluation",)}
 
 
@@ -113,7 +122,7 @@ def summary():
                 lines.append(f"| {title} | NOT STEADY | | |")
                 continue
             first, second = (text(statistics.median(row["most"]["rate"] for row in of)) for of in pair)
-            # From the figures as they are shown, rounded down.
+            # The speedup of the rounded rates in the table, rounded down to one decimal.
             tenths = int(Fraction(first.replace(",", "")) * 10 / Fraction(second.replace(",", "")))
             lines.append(
                 f"| {title} | {first} ({SERVERS[ours]}) | {second} ({SERVERS[other]}) | {tenths / 10:.1f}x |"
@@ -127,7 +136,7 @@ if cost.exists():
     found["library"] = cost.read_text()[cost.read_text().index("| Call") :].strip()
     calls = [line for line in found["library"].splitlines() if line.startswith("| `PdpService`")]
     calls = ["| Call | Median, µs | 99th percentile, µs |", "|---|---|---|", *calls]
-    # Without the spread, which is in docs/speed.md.
+    # Leaves out the spread, which is in docs/speed.md.
     found["calls"] = re.sub(r" \([^|]*\)(?= \|)", "", "\n".join(calls))
 if len(sys.argv) == 2:
     print("\n\n".join(found.values()))

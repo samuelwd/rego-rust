@@ -1,6 +1,6 @@
-# Cerbos gives a policy no properties of the action, so `delete` with `soft`
-# cannot be told from `delete` without it, and is denied. The stored attributes
-# are in the conditions, as Cerbos keeps no data.
+# A Cerbos policy can't read properties of the action, so it can't tell `delete`
+# with `soft` from `delete` without it. Both are denied. Cerbos stores no data,
+# so the conditions contain the attributes that other PDPs store.
 apiVersion: api.cerbos.dev/v1
 resourcePolicy:
   resource: record

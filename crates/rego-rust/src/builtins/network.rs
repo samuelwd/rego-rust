@@ -10,6 +10,8 @@
 //! can only go to an address that was checked.
 
 mod address;
+#[cfg(feature = "fips-aws-lc")]
+mod approved;
 mod cache;
 mod request;
 mod response;

@@ -159,7 +159,7 @@ pub fn read_document(context: &mut Context, text: &str) -> Result<Result<Value, 
 
 /// Returns the JSON value or a syntax or number range error. An engine
 /// limit ends the evaluation.
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 pub fn read_json(context: &mut Context, text: &str) -> Result<Result<Value, String>, Failure> {
     match read(context, text)? {
         Ok(read) => counted(context, Ok(read)).map(Ok),

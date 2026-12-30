@@ -1,4 +1,5 @@
-"""Waits for the PDPs, loads the data of OpenFGA, and gets a token of Keycloak."""
+"""Waits for OpenFGA, Keycloak, Cerbos, and OPA, loads the data into OpenFGA, and gets a
+token from Keycloak."""
 
 import json
 import pathlib

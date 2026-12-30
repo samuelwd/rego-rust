@@ -40,7 +40,12 @@ fn an_error_is_where_opa_says() {
         let needs_crypto = ["crypto.x509.", "io.jwt."]
             .iter()
             .any(|name| line.contains(name));
-        if !cfg!(any(feature = "crypto", feature = "fips")) && needs_crypto {
+        if !cfg!(any(
+            feature = "crypto",
+            feature = "fips",
+            feature = "fips-aws-lc"
+        )) && needs_crypto
+        {
             continue;
         }
         let policy = format!("package t\n{policy}");

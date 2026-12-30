@@ -19,14 +19,14 @@ cargo test --release --locked -p rego-rust --features network --test it --no-fai
 # A policy that needs a feature the build doesn't have must be refused with an
 # error that names the feature.
 sh scripts/check-features.sh
-# Without the module's folder, this only checks the dependencies of the FIPS
-# build.
+# Without the module's folder and the two settings of `build-aws-lc-fips.sh`, this
+# only checks the dependencies of the FIPS builds.
 sh scripts/check-fips.sh "${1:-}"
 # The fuzz targets are in a workspace of their own, which the checks above don't
 # include.
 cargo check --manifest-path fuzz/Cargo.toml --features server --locked
 # The library must build without any features, and with each of these alone.
-# `scripts/check-fips.sh` covers the FIPS build.
+# `scripts/check-fips.sh` covers the FIPS builds.
 for feature in "" crypto digests graphql json-schema network; do
   cargo check -p rego-rust --lib --no-default-features --features "$feature" --locked
 done

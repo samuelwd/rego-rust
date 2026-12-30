@@ -93,6 +93,8 @@ pub(crate) enum Event<'t> {
     },
     /// The maximum memory of all long calls while abandoned ones are running.
     LongCalls(u64),
+    /// The program is a FIPS build, and contains the FIPS module.
+    Fips,
     Stops,
     /// The time for stopping is over, and connections are still open. They are closed.
     CutOff {
@@ -352,6 +354,7 @@ impl Events {
                 let client = client.map(tracing::field::display);
                 info!(client, address, method, ?id, "policy changed");
             }
+            Event::Fips => info!("all cryptography uses AWS-LC's FIPS module"),
             Event::LongCalls(bytes) => {
                 info!(bytes, "memory for long calls (long-call-bytes)");
             }

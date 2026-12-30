@@ -14,12 +14,13 @@ use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, SubjectPublicKeyInfoDer};
 use x509_cert::Certificate;
 use x509_cert::der::Decode as _;
-use x509_cert::der::asn1::ObjectIdentifier;
+use x509_cert::der::asn1::{ObjectIdentifier, Uint};
 use x509_cert::spki::SubjectPublicKeyInfoOwned;
 
 use crate::bundle::add_text;
 use crate::config::Config;
 use crate::files;
+use crate::fips;
 use crate::load::Failure;
 use crate::texts::{cut, hex};
 
@@ -36,9 +37,19 @@ const ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
 /// The name of a signature algorithm (RFC 7518, section 3.1), and its implementation.
 type Scheme = (&'static str, &'static dyn VerificationAlgorithm);
 
+/// Returns whether the modulus of an RSA public key has an even number of bits. `key` is an
+/// `RSAPublicKey` (RFC 8017, appendix A.1.1).
+fn has_even_modulus(key: &[u8]) -> bool {
+    let numbers = Vec::<Uint>::from_der(key).unwrap_or_default();
+    let first = numbers
+        .first()
+        .and_then(|modulus| modulus.as_bytes().first());
+    first.is_some_and(|byte| byte.leading_zeros() % 2 == 0)
+}
+
 /// Returns the signature algorithms that a public key can be used with, and the bits
 /// of the key. HMAC isn't supported, because anyone who can verify an HMAC can also
-/// create one. RSA keys must have at least 2048 bits.
+/// create one. RSA keys must have at least 2048 bits, and in a FIPS build an even number of bits.
 fn schemes_of(pem: &str) -> Option<(Vec<Scheme>, Vec<u8>)> {
     let key = if let Ok(der) = CertificateDer::from_pem_slice(pem.as_bytes()) {
         let certificate = Certificate::from_der(&der).ok()?;
@@ -55,6 +66,10 @@ fn schemes_of(pem: &str) -> Option<(Vec<Scheme>, Vec<u8>)> {
     let curve = algorithm
         .parameters
         .and_then(|curve| curve.decode_as().ok());
+    // An RSA modulus with an odd number of bits isn't approved (FIPS 186-5, 5.1).
+    if fips::ON && algorithm.oid == RSA && !has_even_modulus(&bits) {
+        return None;
+    }
     let schemes: Vec<Scheme> = match (algorithm.oid, curve) {
         (RSA, _) => vec![
             ("RS256", &lc::RSA_PKCS1_2048_8192_SHA256),

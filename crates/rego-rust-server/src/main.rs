@@ -21,6 +21,7 @@ mod decisions;
 mod download;
 mod events;
 mod files;
+mod fips;
 mod gate;
 mod hosts;
 mod layers;
@@ -132,6 +133,7 @@ fn check_open_files(config: &Config, most: Option<usize>) -> Result<(), String> 
 }
 
 fn run(config: Config) -> Result<(), Ended> {
+    fips::check()?;
     check_open_files(&config, open_files())?;
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -232,6 +234,9 @@ async fn run_until_told(
             .report(&Event::Loaded(&server.files.loaded(part)));
     }
     let events = &server.events;
+    if fips::ON {
+        events.report(&Event::Fips);
+    }
     events.report(&Event::LongCalls(config.long_call_bytes));
     warn_of_exposure(config);
 

@@ -240,7 +240,7 @@ These end the evaluation with `eval_internal_error` if the result depends on the
 | Key or header with an unpaired surrogate, such as `\ud800` | All |
 | Header with a malformed number or escape | `io.jwt.encode_sign_raw` |
 
-With the [`fips` feature](fips.md#what-fips-mode-refuses), so do HMAC keys of less than 14 bytes, all RSA keys of less than 2,048 bits, and X25519 private keys. A policy that calls `crypto.md5` or `crypto.hmac.md5` fails to load.
+With a [FIPS feature](fips.md#what-fips-mode-refuses), so do HMAC keys of less than 14 bytes, all RSA keys of less than 2,048 bits or with an odd number of bits, and X25519 private keys. A policy that calls `crypto.md5` or `crypto.hmac.md5` fails to load.
 
 Other differences:
 

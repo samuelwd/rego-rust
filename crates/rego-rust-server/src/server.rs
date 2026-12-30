@@ -691,7 +691,8 @@ impl Server {
         let bundles = self.downloads.json();
         let bundles = bundles.map(|states| format!("\"bundles\":{states}"));
         let log = audit.map(Audit::health);
-        let members: Vec<String> = members.chain(bundles).chain(log).collect();
+        let fips = crate::fips::ON.then(|| "\"fips\":true".to_owned());
+        let members: Vec<String> = members.chain(bundles).chain(log).chain(fips).collect();
         let status = match is_complete && is_logged {
             true => StatusCode::OK,
             false => StatusCode::SERVICE_UNAVAILABLE,

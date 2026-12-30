@@ -97,11 +97,11 @@ fn what_reads_no_such_string_ends_the_evaluation() {
         #[cfg(feature = "json-schema")]
         "json.match_schema(input.x, {\"type\": \"string\"})",
         "strings.render_template(input.x, {})",
-        #[cfg(any(feature = "crypto", feature = "fips"))]
+        #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
         "io.jwt.decode(input.x)",
-        #[cfg(any(feature = "crypto", feature = "fips"))]
+        #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
         "io.jwt.verify_hs256(\"a.b.c\", input.x)",
-        #[cfg(any(feature = "crypto", feature = "fips"))]
+        #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
         "crypto.x509.parse_certificates(input.x)",
         "regex.globs_match(input.x, \"a\")",
         "rego.parse_module(\"a\", input.x)",

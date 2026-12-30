@@ -205,7 +205,7 @@ Set `steps` from measurements of your own policies. To limit the time, set a [de
 | `unsupported` | A language feature or function that rego-rust doesn't support, that needs a disabled [Cargo feature](#cargo-features), or that the `Host` doesn't [allow](#network-configuration). The message names it. |
 | `cancelled` | A [`Cancel` or the deadline](#cancellation) of `Engine::query_with` |
 | `policy_too_large` | A policy that exceeds a [fixed limit](#fixed-limits), or that has too many possible statement orders, rule dependencies, or types to check |
-| `fips_module_unavailable` | Only with the [`fips` feature](fips.md): the process doesn't use an OpenSSL FIPS module by default |
+| `fips_module_unavailable` | Only with a [FIPS feature](fips.md): the FIPS module can't be used |
 | `invalid_function` | A [custom function](#custom-functions) with a name that a policy can't call, that OPA uses, or that another custom function has, or one that exceeds a fixed limit |
 
 ### Type checking
@@ -282,7 +282,7 @@ The evaluation ends with the error code `cancelled`, never with a result. If it 
 | `eval_builtin_error` | A failed built-in or custom function, in strict mode, or a `FunctionError::halt` in either mode |
 | `data_conflict` | [Data at the place of a rule](#data-at-the-place-of-a-rule) |
 | `wrong_engine` | A `Query` that another `Engine` prepared |
-| `fips_module_unavailable` | Only with the [`fips` feature](fips.md): the process no longer uses an OpenSSL FIPS module by default, or the module failed |
+| `fips_module_unavailable` | Only with a [FIPS feature](fips.md): the FIPS module can't be used anymore, or failed |
 | `eval_internal_error` | A result of OPA's that rego-rust can't compute, a custom function whose result isn't of its declared type, or a bug. [Differences from OPA](differences.md) lists the known cases. |
 
 The error message of `uri.parse` contains the whole URL, including any password in it, so don't return the message to a client or log it without checking it.
@@ -350,7 +350,7 @@ By default, a built-in function that fails is undefined, as in OPA, and `not` ca
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.3", features = ["network"] }
+rego-rust = { version = "0.4", features = ["network"] }
 ```
 
 ```rust
@@ -533,13 +533,14 @@ Without it, loading removes the `print` calls, as OPA's Go API does by default. 
 | `graphql` | On | `graphql.*` |
 | `json-schema` | On | `json.match_schema`, `json.verify_schema` |
 | `network` | Off | `http.send`, `net.lookup_ip_addr` |
-| `fips` | Off | Those of `crypto` and `digests` except MD5, with an OpenSSL FIPS module. Can't be combined with `crypto`, `digests`, `graphql`, or `network`. See [FIPS mode](fips.md). |
+| `fips-aws-lc` | Off | Those of `crypto` and `digests` except MD5, with AWS-LC's FIPS module. Can't be combined with `crypto`, `digests`, or `fips`. Linux only. See [FIPS mode](fips.md). |
+| `fips` | Off | Those of `crypto` and `digests` except MD5, with an OpenSSL FIPS module. Can't be combined with `crypto`, `digests`, `fips-aws-lc`, or `network`. See [FIPS mode](fips.md). |
 
 A policy that calls a function from a disabled feature fails to load with `unsupported`. To build with only `json-schema`, for example:
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.3", default-features = false, features = ["json-schema"] }
+rego-rust = { version = "0.4", default-features = false, features = ["json-schema"] }
 ```
 
 rego-rust also enables `serde_json/arbitrary_precision` for your whole build. See [serde_json compatibility](../README.md#serde_json-compatibility).
@@ -581,7 +582,7 @@ RSA key sizes for signatures:
 | Verify RS384, PS256, PS384, or PS512 | 2,048 to 8,192 bits | `eval_internal_error`. Below 1,024 bits, the signature is invalid. | `eval_internal_error` |
 | Sign | 2,048 to 8,192 bits | `eval_internal_error`. Below 1,024 bits, the call fails. | `eval_internal_error` |
 
-With the [`fips` feature](fips.md#what-fips-mode-refuses), verifying with a key of 1,024 to 2,047 bits ends with `eval_internal_error`, unless the signature has the wrong length or the exponent is one that Go refuses. Then the signature is invalid.
+With a [FIPS feature](fips.md#what-fips-mode-refuses), verifying with a key of 1,024 to 2,047 bits, or of a larger odd number of bits, ends with `eval_internal_error`, unless the signature has the wrong length or the exponent is one that Go refuses. Then the signature is invalid. Signing with a key that has an odd number of bits also ends with `eval_internal_error`.
 
 Signatures count toward `steps`, and larger RSA keys count more. The length of the JSON in a token or key and of the names in a certificate chain also counts.
 

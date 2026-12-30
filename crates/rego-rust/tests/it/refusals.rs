@@ -26,6 +26,7 @@ fn a_built_in_this_engine_lacks() {
 #[cfg(not(any(
     feature = "digests",
     feature = "fips",
+    feature = "fips-aws-lc",
     feature = "graphql",
     feature = "json-schema"
 )))]
@@ -56,7 +57,7 @@ fn a_built_in_whose_feature_is_off() {
 
 /// MD5 is also refused inside a `not` and in a query. The other `crypto.*`
 /// functions aren't.
-#[cfg(feature = "fips")]
+#[cfg(any(feature = "fips", feature = "fips-aws-lc"))]
 #[test]
 fn md5_in_fips_mode() {
     let engine = Engine::load(&[("t.rego", "package t")]).expect("the policy loads");

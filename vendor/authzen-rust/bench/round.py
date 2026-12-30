@@ -9,7 +9,7 @@ import time
 
 OHA = "ghcr.io/hatoo/oha@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb"
 PROJECT = "authzen-rust-bench"
-# Requests per second for the latencies: less than half of what each PDP can do.
+# Requests per second for the latency measurements: less than half of what each PDP can serve.
 RATE = {"evaluation": 250, "evaluations": 50, "search": 250}
 
 work, number = pathlib.Path(sys.argv[1]), int(sys.argv[2])
@@ -47,7 +47,8 @@ def busy_cpus():
 
 
 def load(name, api, length, *options):
-    """Runs oha, and returns the rate, the latencies in ms, and the CPU time of the PDP."""
+    """Runs oha for `length` seconds. Returns the requests per second, the latencies in ms, the
+    average number of CPUs that the PDP used, and its CPU time per request in microseconds."""
     container = f"{PROJECT}-{name}-1"
     sent = [part for pair in headers.get(name, {}).items() for part in ("-H", ": ".join(pair))]
     before = cpu_seconds(container)
@@ -59,7 +60,8 @@ def load(name, api, length, *options):
     )
     used = cpu_seconds(container) - before
     out = json.loads(out)
-    # The requests under way at the end are cut off.
+    # oha cuts off the requests that are still running when the time is up, and reports them as
+    # errors that contain "deadline".
     errors = {k: v for k, v in out["errorDistribution"].items() if "deadline" not in k}
     statuses = out["statusCodeDistribution"]
     if errors or set(statuses) != {"200"}:
@@ -73,9 +75,12 @@ def load(name, api, length, *options):
 
 
 def warm_up(name, api):
-    """Sends requests until three loads in a row differ by less than 5%."""
-    # The JIT compiler of a JVM can have a plateau before it is done, or make a
-    # server a little faster with each load. With loads of 5 seconds, 12 are a minute.
+    """Sends requests until the rates of three loads in a row differ by less than 5%, or for
+    60 loads. A JVM must also meet the conditions below. Returns the duration of all loads and of
+    each load in seconds, and whether the rates became steady."""
+    # A JVM's JIT compiler can stay at one speed for a while before it finishes, or make the server
+    # a little faster with each load. So a JVM gets at least 12 loads, which take a minute if each
+    # takes 5 seconds, and the last three must not be much faster than the three before.
     jvm = name in ("keycloak", "authzforce")
     rates, steady = [], False
     while not steady and len(rates) < 60:
@@ -86,7 +91,7 @@ def warm_up(name, api):
             steady = sum(last) / sum(before) < 1.02
     shown = " ".join(f"{rate:,.0f}" for rate in rates)
     print(f"{name} {api}: {shown}{'' if steady else ' NOT STEADY'}", flush=True)
-    return {"seconds": seconds * len(rates), "steady": steady}
+    return {"seconds": seconds * len(rates), "load": seconds, "steady": steady}
 
 
 names = list(urls)

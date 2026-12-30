@@ -1,0 +1,11 @@
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!NOTICE
+!THIRD-PARTY.md
+!licenses
+!scripts/licenses.sh
+!scripts/build-aws-lc-fips.sh
+!crates
+!vendor

@@ -57,6 +57,9 @@ mod events;
 #[path = "../../crates/rego-rust-server/src/files.rs"]
 mod files;
 #[allow(dead_code, unused_imports)]
+#[path = "../../crates/rego-rust-server/src/fips.rs"]
+mod fips;
+#[allow(dead_code, unused_imports)]
 #[path = "../../crates/rego-rust-server/src/gate.rs"]
 mod gate;
 #[allow(dead_code, unused_imports)]

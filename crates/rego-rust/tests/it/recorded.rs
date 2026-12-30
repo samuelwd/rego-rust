@@ -9,7 +9,10 @@ use std::fmt::Write as _;
 
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
-    all(feature = "fips", feature = "json-schema")
+    all(
+        any(feature = "fips", feature = "fips-aws-lc"),
+        feature = "json-schema"
+    )
 ))]
 /// Returns a value as JSON text, after a round trip through JSON. A set becomes
 /// an array, and each number keeps its text.
@@ -25,12 +28,19 @@ fn as_json(value: &Value) -> String {
 /// of this error, so that an error can't silently replace a result.
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
-    all(feature = "fips", feature = "json-schema")
+    all(
+        any(feature = "fips", feature = "fips-aws-lc"),
+        feature = "json-schema"
+    )
 ))]
 #[test]
 fn a_limit_is_an_answer_or_an_error_and_never_silence() {
     /// The number of calls that use a key that FIPS mode refuses.
-    const REFUSED: usize = if cfg!(feature = "fips") { 87 } else { 0 };
+    const REFUSED: usize = if cfg!(any(feature = "fips", feature = "fips-aws-lc")) {
+        87
+    } else {
+        0
+    };
     let (mut refused, mut wrong) = (0, Vec::new());
     for text in include_str!("recorded/limits.jsonl").lines() {
         if is_missing(text) {
@@ -70,7 +80,7 @@ fn same_as_opa(recording: &str) {
     // FIPS mode refuses these MACs, because their key has only one byte.
     let is_short = |line: &str| {
         let keys = [r#"\"k\")"#, r#"decode(\"fe\"))"#];
-        cfg!(feature = "fips")
+        cfg!(any(feature = "fips", feature = "fips-aws-lc"))
             && line.contains("crypto.hmac.sha")
             && keys.iter().any(|key| line.contains(key))
     };

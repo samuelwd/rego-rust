@@ -2,7 +2,10 @@
 //! policy has signed with the key or parsed it. The test counts pieces of the
 //! keys before and after the evaluation, in all writable memory of its process,
 //! including freed blocks. No other test may therefore run in the same process.
-#![cfg(all(any(feature = "crypto", feature = "fips"), target_os = "linux"))]
+#![cfg(all(
+    any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"),
+    target_os = "linux"
+))]
 
 use aws_lc_rs::encoding::{AsBigEndian as _, AsDer as _, EcPrivateKeyBin, Pkcs8V1Der};
 use aws_lc_rs::rsa::KeySize;

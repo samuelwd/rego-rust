@@ -54,10 +54,10 @@ pub enum LoadCode {
     /// [`Options::deadline`](crate::Options::deadline) ended
     /// [`Engine::query_with`](crate::Engine::query_with).
     Cancelled,
-    /// `fips_module_unavailable`: the crate was built with the `fips` feature,
-    /// and the OpenSSL FIPS module can't be used or isn't the default for SHA256,
-    /// or another provider could be used instead of it. The message says which
-    /// check failed. See [FIPS
+    /// `fips_module_unavailable`: the crate was built with a FIPS feature, and
+    /// the module can't be used. With `fips`, also if the module isn't the default
+    /// for SHA256 or another provider could be used instead of it. The message
+    /// says which check failed. See [FIPS
     /// mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md).
     Fips,
 }
@@ -177,10 +177,10 @@ pub enum EvalCode {
     /// option that it's called with, such as a string that isn't UTF-8, or the
     /// evaluator has a bug.
     Internal,
-    /// `fips_module_unavailable`: the OpenSSL FIPS module passed the checks when
+    /// `fips_module_unavailable`: the FIPS module passed the checks when
     /// the policy was loaded, and later failed one of them or failed in an
     /// operation. For example, it may no longer be the default for SHA256. Only
-    /// with the `fips` feature.
+    /// with a FIPS feature.
     Fips,
 }
 

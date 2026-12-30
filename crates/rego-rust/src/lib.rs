@@ -54,21 +54,27 @@
 
 #![warn(missing_docs)]
 
-// The FIPS build can't contain other cryptography, even if nothing uses it.
+// These combinations of features would add cryptography from outside the FIPS module,
+// or a second module.
 #[cfg(all(feature = "fips", any(feature = "crypto", feature = "digests")))]
 compile_error!(
     "the feature `fips` takes the place of `crypto` and `digests`, which bring other \
      cryptography: build rego-rust with `default-features = false`"
 );
-#[cfg(all(feature = "fips", feature = "graphql"))]
-compile_error!(
-    "the feature `fips` can't be used with `graphql`, whose crates draw random numbers \
-     outside the FIPS module"
-);
 #[cfg(all(feature = "fips", feature = "network"))]
 compile_error!(
-    "the feature `fips` can't be used with `network`, whose TLS isn't the FIPS module's"
+    "the feature `fips` can't be used with `network`, whose TLS isn't the OpenSSL module's: \
+     use `fips-aws-lc` instead of `fips`"
 );
+#[cfg(all(feature = "fips", feature = "fips-aws-lc"))]
+compile_error!("the features `fips` and `fips-aws-lc` use different modules: choose one");
+#[cfg(all(feature = "fips-aws-lc", any(feature = "crypto", feature = "digests")))]
+compile_error!(
+    "the feature `fips-aws-lc` takes the place of `crypto` and `digests`, which bring other \
+     cryptography: build rego-rust with `default-features = false`"
+);
+#[cfg(all(feature = "fips-aws-lc", not(target_os = "linux")))]
+compile_error!("the feature `fips-aws-lc` is for Linux alone");
 
 mod ast;
 mod buffer;

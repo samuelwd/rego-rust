@@ -345,6 +345,27 @@ fn a_private_number_out_of_range_is_no_key() {
     }
 }
 
+/// An RSA modulus with an odd number of bits isn't approved (FIPS 186-5, 5.1).
+#[test]
+fn an_rsa_key_with_an_odd_number_of_bits_ends_the_evaluation_in_fips_mode_alone() {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    // 2,049 bits. No signature is valid with this made-up key.
+    let modulus = [&[1][..], &[0xab; 256]].concat();
+    let key = format!(
+        r#"{{"kty": "RSA", "e": "AQAB", "n": "{}"}}"#,
+        URL_SAFE_NO_PAD.encode(modulus)
+    );
+    let token = format!("e30.e30.{}", URL_SAFE_NO_PAD.encode([1; 257]));
+    let policy = format!("package t\np if not io.jwt.verify_rs256(`{token}`, `{key}`)");
+    let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
+    let query = engine.query("data.t.p = x").expect("the query loads");
+    let results = engine.eval(&query, &empty(), None, &Options::default());
+    match cfg!(any(feature = "fips", feature = "fips-aws-lc")) {
+        true => assert_eq!(results.expect_err("FIPS").code, EvalCode::Internal),
+        false => assert_eq!(results.expect("the signature is invalid").len(), 1),
+    }
+}
+
 /// OPA reads an X25519 key, and FIPS mode refuses it.
 #[test]
 fn an_x25519_key_ends_the_evaluation_in_fips_mode_alone() {
@@ -358,7 +379,7 @@ fn an_x25519_key_ends_the_evaluation_in_fips_mode_alone() {
     let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
     let query = engine.query("data.t.p = x").expect("the query loads");
     let results = engine.eval(&query, &empty(), Some(&text), &Options::default());
-    match cfg!(feature = "fips") {
+    match cfg!(any(feature = "fips", feature = "fips-aws-lc")) {
         true => assert_eq!(results.expect_err("FIPS").code, EvalCode::Internal),
         false => assert!(results.expect("the key is read").is_empty()),
     }

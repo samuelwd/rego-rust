@@ -5,17 +5,41 @@
 //! The rules for their use are in `sign.rs` and `keys.rs`: which key can be
 //! used with which algorithm, and what a call costs.
 
-#[cfg(all(feature = "digests", not(feature = "fips")))]
+#[cfg(any(feature = "crypto", feature = "fips-aws-lc"))]
+pub mod aws_lc;
+#[cfg(all(
+    feature = "digests",
+    not(any(feature = "fips", feature = "fips-aws-lc"))
+))]
 pub mod digests;
 #[cfg(feature = "fips")]
 mod fips;
-#[cfg(all(feature = "crypto", not(feature = "fips")))]
-pub mod signatures;
+#[cfg(feature = "fips-aws-lc")]
+mod fips_aws_lc;
 
+#[cfg(all(
+    feature = "crypto",
+    not(any(feature = "fips", feature = "fips-aws-lc"))
+))]
+pub use aws_lc as signatures;
 #[cfg(feature = "fips")]
 pub use fips::{digests, extra, random, ready, signatures};
+#[cfg(feature = "fips-aws-lc")]
+pub use fips_aws_lc::{digests, extra, random, ready, signatures};
 
-/// An operation that takes much longer in the FIPS module than in the other
+/// Whether this build uses a FIPS module.
+pub const FIPS: bool = cfg!(any(feature = "fips", feature = "fips-aws-lc"));
+
+/// The name of the library whose FIPS module this build uses, for error
+/// messages.
+#[cfg(any(feature = "fips", feature = "fips-aws-lc"))]
+pub const MODULE: &str = if cfg!(feature = "fips") {
+    "OpenSSL"
+} else {
+    "AWS-LC"
+};
+
+/// An operation that takes much longer in OpenSSL's FIPS module than in the other
 /// builds. [`extra`] returns the steps that it costs in addition to those for
 /// its bytes.
 #[derive(Clone, Copy)]
@@ -24,28 +48,28 @@ pub enum Work {
     Digest,
     Mac,
     Random,
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     Aws,
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     EcRead(Curve),
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     EcSign(Curve),
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     EcVerify(Curve),
-    #[cfg(any(feature = "crypto", feature = "fips"))]
+    #[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
     MlDsaRead(Level),
 }
 
-/// Returns the steps that the FIPS build adds to an operation. In this build
+/// Returns the steps that a FIPS build adds to an operation. In this build
 /// there are none.
-#[cfg(not(feature = "fips"))]
+#[cfg(not(any(feature = "fips", feature = "fips-aws-lc")))]
 pub fn extra(_: Work) -> u64 {
     0
 }
 
 /// Returns 128 random bits for a UUID. They come from the standard library and
 /// aren't suitable for a secret.
-#[cfg(not(feature = "fips"))]
+#[cfg(not(any(feature = "fips", feature = "fips-aws-lc")))]
 pub fn random() -> Result<u128, super::Failure> {
     use std::hash::{BuildHasher, RandomState};
     let half = |salt: u8| u128::from(RandomState::new().hash_one(salt));
@@ -53,11 +77,14 @@ pub fn random() -> Result<u128, super::Failure> {
 }
 
 /// The digests that a policy can request by name.
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Digest {
-    /// Not in the FIPS build, because the module doesn't have it.
-    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    /// Not in a FIPS build, because it isn't approved.
+    #[cfg(all(
+        feature = "digests",
+        not(any(feature = "fips", feature = "fips-aws-lc"))
+    ))]
     Md5,
     Sha1,
     Sha256,
@@ -65,13 +92,13 @@ pub enum Digest {
 }
 
 /// A digest or a MAC of at most 64 bytes.
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 pub struct Sum {
     bytes: [u8; 64],
     length: usize,
 }
 
-#[cfg(all(feature = "digests", not(feature = "fips")))]
+#[cfg(any(feature = "digests", feature = "fips-aws-lc"))]
 impl Sum {
     fn of(from: &[u8]) -> Sum {
         let mut bytes = [0; 64];
@@ -81,7 +108,7 @@ impl Sum {
     }
 }
 
-#[cfg(any(feature = "digests", feature = "fips"))]
+#[cfg(any(feature = "digests", feature = "fips", feature = "fips-aws-lc"))]
 impl std::ops::Deref for Sum {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
@@ -90,7 +117,7 @@ impl std::ops::Deref for Sum {
 }
 
 /// The digest that a signature or the MAC of a token uses.
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Hash {
     Sha256,
@@ -98,14 +125,14 @@ pub enum Hash {
     Sha512,
 }
 
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Padding {
     Pkcs1,
     Pss,
 }
 
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Curve {
     /// Every build can read and display P-224 public keys. No build signs
@@ -117,7 +144,7 @@ pub enum Curve {
 }
 
 /// The three sizes of ML-DSA.
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     L44,
@@ -127,7 +154,7 @@ pub enum Level {
 
 /// The numbers of an RSA key, each without leading zeros. `qinv` is the inverse
 /// of `q` modulo `p`.
-#[cfg(any(feature = "crypto", feature = "fips"))]
+#[cfg(any(feature = "crypto", feature = "fips", feature = "fips-aws-lc"))]
 pub struct RsaParts<'a> {
     pub n: &'a [u8],
     pub e: &'a [u8],

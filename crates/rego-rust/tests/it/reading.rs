@@ -233,6 +233,21 @@ fn rules_that_read_many_others_load_quickly() {
     assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }
 
+/// Checks that the second policy takes less than `limit` times as long to load
+/// as the first. Measures up to three times, because other tests that run at the
+/// same time can slow down the longer policy. Work that is repeated for each
+/// item exceeds the limit each time.
+fn assert_times(first: &str, second: &str, limit: f64, what: &str) {
+    let mut ratios = Vec::new();
+    while ratios.len() < 3 {
+        ratios.push(times_longer(first, second));
+        if ratios.last().is_some_and(|ratio| *ratio < limit) {
+            return;
+        }
+    }
+    panic!("{what}: {ratios:.1?} times");
+}
+
 /// Returns how many times longer the second policy takes to load than the
 /// first. Compares the medians of five runs of each, without the time spent
 /// waiting for a processor. The runs alternate, so that a temporary slowdown of
@@ -300,8 +315,12 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
     ];
     for (at, shape) in shapes.iter().enumerate() {
         let policy = |n| format!("package t\n{}", shape(n));
-        let ratio = times_longer(&policy(3_000), &policy(24_000));
-        assert!(ratio < 20.0, "shape {at}: {ratio:.1} times");
+        assert_times(
+            &policy(3_000),
+            &policy(24_000),
+            20.0,
+            &format!("shape {at}"),
+        );
     }
     // Four times as deep, around one large body. With repeated scans of the
     // body, this takes 14 times as long.
@@ -315,8 +334,7 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
         }
         format!("package t\np := {term}")
     };
-    let ratio = times_longer(&nested(25), &nested(100));
-    assert!(ratio < 9.0, "{ratio:.1} times");
+    assert_times(&nested(25), &nested(100), 9.0, "nested");
 }
 
 /// Calls in a list, and keys of objects, must not be searched for in the whole
@@ -330,15 +348,13 @@ fn long_lists_and_objects_load_quickly() {
     };
     for one in ["1 + 1", "{1: 1 | 1}", "1 < 1", "abs(input.a$)"] {
         let policy = |n| format!("package t\np := [{}]", list(one, n));
-        let ratio = times_longer(&policy(2_000), &policy(16_000));
-        assert!(ratio < 20.0, "{one}: {ratio:.1} times");
+        assert_times(&policy(2_000), &policy(16_000), 20.0, one);
     }
     let policy = |n| {
         let (names, values) = (list("\"a$\": x$", n), list("\"a$\": 1", n));
         format!("package t\np if {{ {{{names}}} = {{{values}}} }}")
     };
-    let ratio = times_longer(&policy(3_000), &policy(24_000));
-    assert!(ratio < 20.0, "{ratio:.1} times");
+    assert_times(&policy(3_000), &policy(24_000), 20.0, "objects");
 }
 
 /// The error names the rules themselves, whatever unknown keys are between

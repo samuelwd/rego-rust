@@ -4,10 +4,10 @@
 #
 #   sh scripts/licenses.sh <output file> [package] [features]
 #
-# The package is rego-rust with crypto, graphql, json-schema, and network by
-# default. Another package, such as rego-rust-server, is built without features
-# unless they are named. Needs `cargo` on the path, and nothing else that a
-# build doesn't need. If a crate has no license text of its own, the script
+# The default package is rego-rust, with the features crypto, graphql,
+# json-schema, and network. The default feature of rego-rust-server is crypto.
+# Other packages have no features by default. Needs `cargo` on the path, and
+# nothing else that a build doesn't need. If a crate has no license text of its own, the script
 # names the crate and ends with an error. Crates that are only used to build,
 # such as `cc`, are left out, because no program contains them. Crates for other
 # systems than the current one are left out too.
@@ -20,6 +20,7 @@ out=$1
 package=${2:-rego-rust}
 case $package in
   rego-rust) features=${3:-crypto,graphql,json-schema,network} ;;
+  rego-rust-server) features=${3:-crypto} ;;
   *) features=${3:-} ;;
 esac
 mkdir -p "$(dirname "$out")"

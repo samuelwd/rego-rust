@@ -63,7 +63,7 @@
 
 ### `signed_metadata`
 
-- Accepted algorithms: `ES256`, `ES384`, `EdDSA` (Ed25519), `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, and `PS512`. The key determines which of them are allowed.
+- Accepted algorithms: `ES256`, `ES384`, `EdDSA` (Ed25519), `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, and `PS512`. The key determines which of them are allowed. In [FIPS mode](fips.md#what-is-refused), RSA keys that the module doesn't approve are skipped.
 - `iss` must be the issuer that you configured. `exp` is required, unless you call `accept_metadata_that_never_expires`. `exp` and `nbf` have a tolerance of 60 seconds. `aud` isn't checked.
 - JWTs with a `crit` header, a MAC, or a `signed_metadata` claim are rejected.
 - Only the claims count. A JWT without `policy_decision_point` or `access_evaluation_endpoint` is rejected, and so is one with a `typ` other than `JWT` or `application/jwt`, such as an access token of the same issuer. An endpoint or a capability that is only in the plain metadata is ignored.

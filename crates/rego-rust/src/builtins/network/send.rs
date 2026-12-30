@@ -4,11 +4,12 @@ use super::request::{Request, Tls};
 use super::response::Response;
 use super::{Kind, Made, Unsent, Used, address};
 use crate::builtins::gourl::Url;
+use crate::builtins::primitives::FIPS;
 use crate::error::EvalCode;
 use crate::host::Network;
 use crate::stop::{Place, Waiting};
 use base64::Engine as _;
-use rustls::crypto::{CryptoProvider, aws_lc_rs};
+use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use std::collections::BTreeMap;
@@ -80,8 +81,24 @@ static MACHINE: LazyLock<Vec<Certificate<'static>>> = LazyLock::new(|| {
         .collect()
 });
 
-static PROVIDER: LazyLock<Arc<CryptoProvider>> =
-    LazyLock::new(|| Arc::new(aws_lc_rs::default_provider()));
+static PROVIDER: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| Arc::new(algorithms()));
+
+#[cfg(not(feature = "fips-aws-lc"))]
+fn algorithms() -> CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+#[cfg(feature = "fips-aws-lc")]
+use super::approved::provider as algorithms;
+
+/// Returns the algorithms for TLS. In a FIPS build, ends the evaluation if they
+/// aren't those of the FIPS module.
+fn provider() -> Made<Arc<CryptoProvider>> {
+    if FIPS && !PROVIDER.fips() {
+        let why = "the FIPS module can't be used for TLS";
+        return Err(Unsent::limit(EvalCode::Fips, why));
+    }
+    Ok(PROVIDER.clone())
+}
 
 fn certificates(pem: &str, why: &str) -> Made<Vec<CertificateDer<'static>>> {
     let read: Result<Vec<_>, _> = CertificateDer::pem_slice_iter(pem.as_bytes()).collect();
@@ -95,6 +112,7 @@ fn certificates(pem: &str, why: &str) -> Made<Vec<CertificateDer<'static>>> {
 /// client certificate only if `shows_certificate` is true and the policy gave
 /// both the certificate and its key.
 fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<TlsConfig> {
+    let provider = provider()?;
     let own = |pem: &str| -> Made<Vec<Certificate<'static>>> {
         let found = certificates(pem, "could not append certificates")?;
         Ok(found
@@ -123,8 +141,20 @@ fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<Tls
         let key = PrivateKeyDer::from_pem_slice(tls.key.as_bytes());
         let key = key.map_err(|_| wrong("failed to find a private key".into()))?;
         // ureq panics if it can't use the key, so the key is checked first.
-        rustls::sign::CertifiedKey::from_der(chain.clone(), key, &PROVIDER)
-            .map_err(|why| wrong(why.to_string()))?;
+        rustls::sign::CertifiedKey::from_der(chain.clone(), key, &provider).map_err(
+            |why| match why {
+                // In FIPS mode, a refused key ends the evaluation, as it does in the
+                // functions for signatures. Otherwise, `not http.send(...)` could
+                // become true because of the refusal. A key that doesn't belong to the
+                // certificate isn't refused because of FIPS mode, so the call fails as in
+                // other builds.
+                why if FIPS && !matches!(why, rustls::Error::InconsistentKeys(_)) => {
+                    let why = format!("use this tls_client_key in FIPS mode: {why}");
+                    Unsent::limit(EvalCode::Internal, why)
+                }
+                why => wrong(why.to_string()),
+            },
+        )?;
         let chain: Vec<_> = chain
             .iter()
             .map(|c| Certificate::from_der(c).to_owned())
@@ -135,7 +165,7 @@ fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<Tls
     }
     Ok(TlsConfig::builder()
         .provider(TlsProvider::Rustls)
-        .unversioned_rustls_crypto_provider(PROVIDER.clone())
+        .unversioned_rustls_crypto_provider(provider)
         .root_certs(RootCerts::from(trusted))
         .client_cert(client)
         .disable_verification(tls.unverified)

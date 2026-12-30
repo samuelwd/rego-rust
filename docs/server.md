@@ -21,7 +21,7 @@
 
 ## Run the server
 
-Requires Rust 1.100 or later, Linux or another Unix system, and a C compiler. For Docker, Docker Compose, and Kubernetes, see [Deployment](deployment.md).
+Requires Rust 1.100 or later, Linux or another Unix system, and a C compiler. For Docker, Docker Compose, and Kubernetes, see [Deployment](deployment.md). To use a FIPS 140-3 validated module, see [FIPS mode](fips.md#rego-rust-server).
 
 ```sh
 git clone https://github.com/samuelwd/rego-rust.git

@@ -10,7 +10,8 @@ use std::time::{Duration, SystemTime};
 
 use rcgen::ExtendedKeyUsagePurpose::{self, ClientAuth, ServerAuth};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
-use rustls::crypto::aws_lc_rs::default_provider;
+use rustls::crypto::CryptoProvider;
+use rustls::crypto::aws_lc_rs::{cipher_suite as suite, default_provider, kx_group};
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ClientConfig, ClientConnection, HandshakeKind, RootCertStore, StreamOwned};
@@ -101,9 +102,17 @@ fn decide_with(
 
 /// Returns the TLS settings of a client. Connections that share them can resume a session.
 fn client(authority: &Authority, own: Option<&Identity>) -> Arc<ClientConfig> {
+    client_by(default_provider(), authority, own)
+}
+
+fn client_by(
+    provider: CryptoProvider,
+    authority: &Authority,
+    own: Option<&Identity>,
+) -> Arc<ClientConfig> {
     let mut roots = RootCertStore::empty();
     roots.add(authority.der().clone()).expect("a CA");
-    let builder = ClientConfig::builder_with_provider(Arc::new(default_provider()))
+    let builder = ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .expect("versions")
         .with_root_certificates(roots);
@@ -429,4 +438,97 @@ fn a_slow_handshake_ends_the_connection() {
     until("a free place", || {
         permitted(decide(&server, &authority, None)).then_some(())
     });
+}
+
+/// Whether the server is a FIPS build.
+const IS_FIPS: bool = cfg!(feature = "fips-aws-lc");
+
+/// Tests clients that offer only one group or one cipher suite. In a FIPS build, the
+/// server answers only if the module approves that algorithm.
+#[test]
+fn what_fips_mode_does_not_approve_is_not_negotiated() {
+    let authority = authority();
+    let own = identity(&authority, ServerAuth, YEARS);
+    let server = start(&settings(&folder(), &own, None));
+    let groups = [
+        (kx_group::X25519MLKEM768, true),
+        (kx_group::SECP256R1, true),
+        (kx_group::SECP384R1, true),
+        (kx_group::X25519, false),
+    ];
+    let suites = [
+        (suite::TLS13_AES_128_GCM_SHA256, true),
+        (suite::TLS13_AES_256_GCM_SHA384, true),
+        (suite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, true),
+        (suite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, true),
+        (suite::TLS13_CHACHA20_POLY1305_SHA256, false),
+        (suite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, false),
+    ];
+    let mut providers = Vec::new();
+    for (group, is_approved) in groups {
+        let mut provider = default_provider();
+        provider.kx_groups = vec![group];
+        providers.push((format!("{group:?}"), provider, is_approved));
+    }
+    for (suite, is_approved) in suites {
+        let mut provider = default_provider();
+        provider.cipher_suites = vec![suite];
+        providers.push((format!("{suite:?}"), provider, is_approved));
+    }
+    for (name, provider, is_approved) in providers {
+        let mut stream = open(&server, &client_by(provider, &authority, None));
+        let asked = message("POST", "/v1/data/app/allow", &[], EMPTY.as_bytes());
+        let answer = exchange(&mut stream, &asked);
+        assert_eq!(permitted(answer), is_approved || !IS_FIPS, "{name}");
+    }
+}
+
+/// Returns whether the program `openssl` has the option `-no_ems`, which turns off the
+/// extended master secret. OpenSSL 3.0 doesn't have it. Panics in a FIPS build without
+/// the option, because the test would then not cover the refusal.
+fn can_leave_out_the_extended_master_secret() -> bool {
+    let help = std::process::Command::new("openssl")
+        .args(["s_client", "-help"])
+        .output();
+    let help = help.expect("the program `openssl`");
+    let can = [help.stdout, help.stderr]
+        .iter()
+        .any(|text| String::from_utf8_lossy(text).contains("-no_ems"));
+    assert!(
+        can || !IS_FIPS,
+        "this test needs a later version of OpenSSL, such as 3.5"
+    );
+    can
+}
+
+/// Uses `openssl` as the client, because rustls always offers the extended master secret.
+#[test]
+fn tls_1_2_without_the_extended_master_secret() {
+    let authority = authority();
+    let own = identity(&authority, ServerAuth, YEARS);
+    let server = start(&settings(&folder(), &own, None));
+    for (more, is_approved) in [(None, true), (Some("-no_ems"), false)] {
+        if more.is_some() && !can_leave_out_the_extended_master_secret() {
+            continue;
+        }
+        let to = server.address.to_string();
+        let done = std::process::Command::new("openssl")
+            .args(["s_client", "-connect", &to, "-tls1_2"])
+            .args(more)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("the program `openssl`, version 3 or later");
+        assert_eq!(done.status.success(), is_approved || !IS_FIPS, "{more:?}");
+    }
+}
+
+/// The log and the details of `/health` mention FIPS in a FIPS build, and don't in other
+/// builds.
+#[test]
+fn a_fips_build_says_so() {
+    let mut server = start(&["--metrics-listen=127.0.0.1:0".into()]);
+    let monitoring = server.logged_address("listening for metrics");
+    assert_eq!(server.log().contains("FIPS module"), IS_FIPS);
+    let health = server.ask(monitoring, "GET", "/health", &[]);
+    assert_eq!(health.body.contains("\"fips\":true"), IS_FIPS);
 }

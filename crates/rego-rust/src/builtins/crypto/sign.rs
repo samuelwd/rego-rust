@@ -5,8 +5,8 @@
 use super::der::{Der, INTEGER, SEQUENCE};
 use super::keys::{Curve, Level, Private, Public, RsaPrivate, RsaPublic};
 use super::{Context, Failure, failed, unable};
+use crate::builtins::primitives::{FIPS, RsaParts, Work, extra, signatures};
 pub use crate::builtins::primitives::{Hash, Padding};
-use crate::builtins::primitives::{RsaParts, Work, extra, signatures};
 
 /// The kind of signature that an algorithm uses.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -189,6 +189,11 @@ fn sound(key: &RsaPublic) -> bool {
         && i32::try_from(key.e).is_ok()
 }
 
+/// The error for an RSA key whose modulus has an odd number of bits. FIPS
+/// 186-5, section 5.1, requires an even number, and AWS-LC's module doesn't
+/// approve other keys.
+const ODD: &str = "use an RSA key with an odd number of bits, which FIPS mode refuses";
+
 fn verify_rsa(
     key: &RsaPublic,
     padding: Padding,
@@ -199,7 +204,10 @@ fn verify_rsa(
     if !sound(key) || signature.len() != key.n.len() {
         return Ok(false);
     }
-    if cfg!(feature = "fips") && key.bits() < 2048 {
+    if FIPS && key.bits() % 2 == 1 {
+        return unable(ODD);
+    }
+    if FIPS && key.bits() < 2048 {
         // The FIPS module itself would still verify with such a key (SP
         // 800-131A, "legacy use").
         return unable(
@@ -289,6 +297,9 @@ fn sign_rsa(
     context.tick(1000 + words * words * words / 4)?;
     if !sound(&key.public) {
         return failed("the RSA key is too small or is not sound");
+    }
+    if FIPS && key.public.bits() % 2 == 1 {
+        return unable(ODD);
     }
     if !(2048..=8192).contains(&key.public.bits()) {
         return unable("sign with an RSA key that is not of 2048 to 8192 bits");

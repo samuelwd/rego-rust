@@ -1,28 +1,11 @@
-//! Signatures and MACs, all of them `aws-lc-rs`'s. This file says which of the
-//! library's algorithms a key may be used with, and what each costs.
+//! Signatures and MACs. This file says which algorithms a key may be used with,
+//! and what each costs. `primitives` does the rest.
 
 use super::der::{Der, INTEGER, SEQUENCE};
 use super::keys::{Curve, Level, Private, Public, RsaPrivate, RsaPublic};
 use super::{Context, Failure, failed, unable};
-use aws_lc_rs::rand::SystemRandom;
-use aws_lc_rs::rsa::{KeyPairComponents, KeySize, RsaSignaturePadding};
-use aws_lc_rs::signature::{
-    self as lc, RsaParameters, RsaPublicKeyComponents, VerificationAlgorithm,
-};
-use aws_lc_rs::{digest, hmac};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Hash {
-    Sha256,
-    Sha384,
-    Sha512,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Padding {
-    Pkcs1,
-    Pss,
-}
+pub use crate::builtins::primitives::{Hash, Padding};
+use crate::builtins::primitives::{RsaParts, Work, extra, signatures};
 
 /// The kind of signature an algorithm's name stands for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,12 +24,15 @@ fn cost(key: &Public) -> u64 {
             let words = key.n.len() as u64 / 8 + 1;
             20 + words * words / 4
         }
-        Public::Ec { curve, .. } => match curve {
-            Curve::P224 => 10,
-            Curve::P256 => 600,
-            Curve::P384 => 2500,
-            Curve::P521 => 4000,
-        },
+        Public::Ec { curve, .. } => {
+            let cost = match curve {
+                Curve::P224 => 10,
+                Curve::P256 => 600,
+                Curve::P384 => 2500,
+                Curve::P521 => 4000,
+            };
+            cost + extra(Work::EcVerify(*curve))
+        }
         Public::MlDsa(..) => 1500,
         _ => 600,
     }
@@ -69,21 +55,19 @@ pub fn verify(
         (Scheme::Ecdsa(hash), Public::Ec { curve, point }) => {
             // OPA parts a signature in the middle, whatever its length.
             let (r, s) = signature.split_at(signature.len() / 2);
-            let Some(algorithm) = ecdsa(*curve, hash) else {
+            if *curve == Curve::P224 {
                 return on_p224(r, s);
-            };
+            }
             let Some(signature) = ecdsa_der(r, s) else {
                 return Ok(false);
             };
-            Ok(checks(algorithm, point, message, &signature))
+            signatures::verify_ecdsa(*curve, hash, point, message, &signature)
         }
         (Scheme::Ed25519, Public::Ed25519(key)) => {
-            match checks(&lc::ED25519, key, message, signature) {
-                false if is_loose(key) => {
-                    unable("check a signature by an Ed25519 key that is not in its own form")
-                }
-                valid => Ok(valid),
+            if is_loose(key) {
+                return unable("check a signature by an Ed25519 key that is not in its own form");
             }
+            signatures::verify_ed25519(key, message, signature)
         }
         _ => Ok(false),
     }
@@ -101,17 +85,6 @@ fn is_loose(key: &[u8]) -> bool {
     past(0xed) || last & 0x80 != 0 && (past(0xec) || *first == 1 && all(0) && last & 0x7f == 0)
 }
 
-fn checks(
-    algorithm: &'static dyn VerificationAlgorithm,
-    key: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> bool {
-    lc::UnparsedPublicKey::new(algorithm, key)
-        .verify(message, signature)
-        .is_ok()
-}
-
 /// A certificate's own signature, which is in ASN.1 for ECDSA.
 pub fn verify_asn1(
     context: &mut Context,
@@ -123,12 +96,12 @@ pub fn verify_asn1(
     match (scheme, key) {
         (Scheme::Ecdsa(hash), Public::Ec { curve, point }) => {
             context.tick(cost(key) + message.len() as u64 / 16)?;
-            match ecdsa(*curve, hash) {
-                Some(algorithm) => Ok(checks(algorithm, point, message, signature)),
-                None => match two_numbers(signature) {
-                    Some((r, s)) => on_p224(r, s),
-                    None => Ok(false),
-                },
+            if *curve != Curve::P224 {
+                return signatures::verify_ecdsa(*curve, hash, point, message, signature);
+            }
+            match two_numbers(signature) {
+                Some((r, s)) => on_p224(r, s),
+                None => Ok(false),
             }
         }
         _ => verify(context, key, scheme, message, signature),
@@ -145,34 +118,10 @@ pub fn verify_ml_dsa(
     context.tick(cost(key) + message.len() as u64 / 16)?;
     match key {
         Public::MlDsa(of, bytes) if *of == level => {
-            Ok(checks(ml_dsa(level), bytes, message, signature))
+            signatures::verify_ml_dsa(level, bytes, message, signature)
         }
         _ => Ok(false),
     }
-}
-
-pub fn ml_dsa(level: Level) -> &'static lc::PqdsaVerificationAlgorithm {
-    match level {
-        Level::L44 => &lc::ML_DSA_44,
-        Level::L65 => &lc::ML_DSA_65,
-        Level::L87 => &lc::ML_DSA_87,
-    }
-}
-
-/// `None` for the curve that the library does not have.
-fn ecdsa(curve: Curve, hash: Hash) -> Option<&'static lc::EcdsaVerificationAlgorithm> {
-    Some(match (curve, hash) {
-        (Curve::P224, _) => return None,
-        (Curve::P256, Hash::Sha256) => &lc::ECDSA_P256_SHA256_ASN1,
-        (Curve::P256, Hash::Sha384) => &lc::ECDSA_P256_SHA384_ASN1,
-        (Curve::P256, Hash::Sha512) => &lc::ECDSA_P256_SHA512_ASN1,
-        (Curve::P384, Hash::Sha256) => &lc::ECDSA_P384_SHA256_ASN1,
-        (Curve::P384, Hash::Sha384) => &lc::ECDSA_P384_SHA384_ASN1,
-        (Curve::P384, Hash::Sha512) => &lc::ECDSA_P384_SHA512_ASN1,
-        (Curve::P521, Hash::Sha256) => &lc::ECDSA_P521_SHA256_ASN1,
-        (Curve::P521, Hash::Sha384) => &lc::ECDSA_P521_SHA384_ASN1,
-        (Curve::P521, Hash::Sha512) => &lc::ECDSA_P521_SHA512_ASN1,
-    })
 }
 
 /// A signature said to be by a key on P-224. It is none when one of its numbers
@@ -245,51 +194,25 @@ fn verify_rsa(
     if !sound(key) || signature.len() != key.n.len() {
         return Ok(false);
     }
-    let parameters = match (padding, hash, key.bits()) {
-        (_, _, 8193..) => return unable("check a signature by an RSA key of more than 8192 bits"),
-        (Padding::Pkcs1, Hash::Sha256, _) => &lc::RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY,
-        (Padding::Pkcs1, Hash::Sha512, _) => &lc::RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY,
-        (_, _, ..2048) => {
-            return unable("check an RS384 or PS signature by an RSA key of less than 2048 bits");
-        }
-        _ => match RsaParameters::get(rsa_padding(padding), digest_of(hash), KeySize::Rsa2048) {
-            Some(parameters) => parameters,
-            None => return unable("check this RSA signature"),
-        },
+    if cfg!(feature = "fips") && key.bits() < 2048 {
+        // The module itself would still check one (SP 800-131A, "legacy use").
+        return unable(
+            "check a signature by an RSA key of less than 2048 bits, which FIPS mode refuses",
+        );
+    }
+    let short = match (padding, hash) {
+        (Padding::Pkcs1, Hash::Sha256 | Hash::Sha512) => 1024,
+        _ => 2048,
     };
+    if key.bits() > 8192 {
+        return unable("check a signature by an RSA key of more than 8192 bits");
+    }
+    if key.bits() < short {
+        return unable("check an RS384 or PS signature by an RSA key of less than 2048 bits");
+    }
     let e = key.e.to_be_bytes();
     let first = e.iter().position(|b| *b != 0).unwrap_or(0);
-    let components = RsaPublicKeyComponents {
-        n: &key.n[..],
-        e: &e[first..],
-    };
-    let Ok(key) = components.to_parsed_public_key(parameters) else {
-        return Ok(false);
-    };
-    Ok(key.verify_sig(message, signature).is_ok())
-}
-
-fn rsa_padding(padding: Padding) -> RsaSignaturePadding {
-    match padding {
-        Padding::Pkcs1 => RsaSignaturePadding::PKCS1,
-        Padding::Pss => RsaSignaturePadding::PSS,
-    }
-}
-
-fn digest_of(hash: Hash) -> &'static digest::Algorithm {
-    match hash {
-        Hash::Sha256 => &digest::SHA256,
-        Hash::Sha384 => &digest::SHA384,
-        Hash::Sha512 => &digest::SHA512,
-    }
-}
-
-fn mac_of(hash: Hash) -> hmac::Algorithm {
-    match hash {
-        Hash::Sha256 => hmac::HMAC_SHA256,
-        Hash::Sha384 => hmac::HMAC_SHA384,
-        Hash::Sha512 => hmac::HMAC_SHA512,
-    }
+    signatures::verify_rsa([&key.n, &e[first..]], padding, hash, message, signature)
 }
 
 /// Compares in a time that says nothing of where the two differ.
@@ -300,18 +223,8 @@ pub fn verify_mac(
     message: &[u8],
     tag: &[u8],
 ) -> Result<bool, Failure> {
-    context.tick(10 + (secret.len() + message.len()) as u64 / 16)?;
-    let key = hmac::Key::new(mac_of(hash), secret);
-    Ok(hmac::verify(&key, message, tag).is_ok())
-}
-
-pub fn mac(secret: &[u8], hash: Hash, message: &[u8]) -> Vec<u8> {
-    let key = hmac::Key::new(mac_of(hash), secret);
-    hmac::sign(&key, message).as_ref().to_vec()
-}
-
-pub fn sha256(message: &[u8]) -> Vec<u8> {
-    digest::digest(&digest::SHA256, message).as_ref().to_vec()
+    context.tick(10 + extra(Work::Mac) + (secret.len() + message.len()) as u64 / 16)?;
+    signatures::verify_mac(hash, secret, message, tag)
 }
 
 /// A public key is no secret, so nothing is signed with one.
@@ -330,32 +243,24 @@ pub fn sign(
             sign_rsa(context, key, padding, hash, message)
         }
         (Scheme::Ecdsa(hash), Private::Ec { curve, d, point }) => {
-            context.tick(if *curve == Curve::P521 { 4000 } else { 1000 })?;
-            let algorithm = match (curve, hash) {
-                (Curve::P256, Hash::Sha256) => &lc::ECDSA_P256_SHA256_FIXED_SIGNING,
-                (Curve::P384, Hash::Sha384) => &lc::ECDSA_P384_SHA384_FIXED_SIGNING,
-                (Curve::P521, Hash::Sha256) => &lc::ECDSA_P521_SHA256_FIXED_SIGNING,
-                (Curve::P521, Hash::Sha384) => &lc::ECDSA_P521_SHA384_FIXED_SIGNING,
-                (Curve::P521, Hash::Sha512) => &lc::ECDSA_P521_SHA512_FIXED_SIGNING,
-                _ => return unable("sign with a key whose curve is not the algorithm's"),
-            };
-            // The library refuses halves that do not belong together.
-            let pair = lc::EcdsaKeyPair::from_private_key_and_public_key(algorithm, d, point);
-            let Ok(pair) = pair else {
-                return unable("sign with a key whose two halves do not belong together");
-            };
-            match pair.sign(&SystemRandom::new(), message) {
-                Ok(signature) => Ok(signature.as_ref().to_vec()),
-                Err(_) => failed("signing failed"),
+            let cost = if *curve == Curve::P521 { 4000 } else { 1000 };
+            context.tick(cost + extra(Work::EcSign(*curve)))?;
+            if !matches!(
+                (curve, hash),
+                (Curve::P256, Hash::Sha256) | (Curve::P384, Hash::Sha384) | (Curve::P521, _)
+            ) {
+                return unable("sign with a key whose curve is not the algorithm's");
+            }
+            match signatures::sign_ecdsa(*curve, hash, d, point, message)? {
+                Some(signature) => Ok(signature),
+                None => unable("sign with a key whose two halves do not belong together"),
             }
         }
         (Scheme::Ed25519, Private::Ed25519 { seed, public }) => {
             context.tick(600)?;
-            let pair = lc::Ed25519KeyPair::from_seed_and_public_key(seed, public)
-                .map_err(|_| Failure::Failed("the key was refused for signing".into()))?;
-            match pair.try_sign(message) {
-                Ok(signature) => Ok(signature.as_ref().to_vec()),
-                Err(_) => failed("signing failed"),
+            match signatures::sign_ed25519(seed, public, message)? {
+                Some(signature) => Ok(signature),
+                None => failed("the key was refused for signing"),
             }
         }
         (Scheme::Mac(_), Private::Ed25519 { .. }) => unable(ED25519_SECRET),
@@ -394,32 +299,18 @@ fn sign_rsa(
     };
     let e = key.public.e.to_be_bytes();
     let first = e.iter().position(|b| *b != 0).unwrap_or(0);
-    let components = KeyPairComponents {
-        public_key: RsaPublicKeyComponents {
-            n: &key.public.n[..],
-            e: &e[first..],
-        },
-        d: &key.d[..],
-        p: &key.primes[0][..],
-        q: &key.primes[1][..],
-        dP: &dp[..],
-        dQ: &dq[..],
-        qInv: &qinv[..],
+    let parts = RsaParts {
+        n: &key.public.n,
+        e: &e[first..],
+        d: &key.d,
+        p: &key.primes[0],
+        q: &key.primes[1],
+        dp,
+        dq,
+        qinv,
     };
-    let Ok(pair) = lc::RsaKeyPair::from_components(&components) else {
-        return failed("the RSA key was refused for signing");
-    };
-    let encoding: &'static dyn lc::RsaEncoding = match (padding, hash) {
-        (Padding::Pkcs1, Hash::Sha256) => &lc::RSA_PKCS1_SHA256,
-        (Padding::Pkcs1, Hash::Sha384) => &lc::RSA_PKCS1_SHA384,
-        (Padding::Pkcs1, Hash::Sha512) => &lc::RSA_PKCS1_SHA512,
-        (Padding::Pss, Hash::Sha256) => &lc::RSA_PSS_SHA256,
-        (Padding::Pss, Hash::Sha384) => &lc::RSA_PSS_SHA384,
-        (Padding::Pss, Hash::Sha512) => &lc::RSA_PSS_SHA512,
-    };
-    let mut signature = vec![0; pair.public_modulus_len()];
-    match pair.sign(encoding, &SystemRandom::new(), message, &mut signature) {
-        Ok(()) => Ok(signature),
-        Err(_) => failed("signing failed"),
+    match signatures::sign_rsa(&parts, padding, hash, message)? {
+        Some(signature) => Ok(signature),
+        None => failed("the RSA key was refused for signing"),
     }
 }

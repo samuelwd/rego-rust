@@ -27,7 +27,7 @@ base64 = "0.23.1"
 libfuzzer-sys = "0.4.13"
 rego-rust = { path = "../crates/rego-rust" }
 # As in the root's Cargo.toml.
-audit-log = { path = "../vendor/audit-log", version = "0.1.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"], optional = true }
+audit-log = { path = "../vendor/audit-log", version = "0.2.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"], optional = true }
 authzen-rust = { path = "../vendor/authzen-rust/crates/authzen-rust", features = ["server"], optional = true }
 flate2 = { version = "1.1.11", optional = true }
 http-body-util = { version = "0.1.5", optional = true }

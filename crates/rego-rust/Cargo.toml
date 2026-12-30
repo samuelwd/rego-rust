@@ -1,6 +1,6 @@
 [package]
 name = "rego-rust"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 license = "Apache-2.0"
 repository = "https://github.com/samuelwd/rego-rust"
@@ -17,10 +17,17 @@ features = ["network"]
 workspace = true
 
 [features]
-default = ["crypto", "graphql", "json-schema"]
+default = ["crypto", "digests", "graphql", "json-schema"]
 # Tokens, certificates, keys and AWS signatures. It brings aws-lc-rs, which is
 # C and assembly. Without it these functions are refused when a policy is loaded.
-crypto = ["dep:aws-lc-rs", "dep:der", "dep:zeroize"]
+crypto = ["digests", "dep:aws-lc-rs", "dep:der", "dep:zeroize"]
+# `crypto.md5`, `crypto.sha1`, `crypto.sha256` and `crypto.hmac.*`, by the
+# RustCrypto crates. Without it a policy that calls one is refused at load.
+digests = ["dep:hmac", "dep:md-5", "dep:sha1", "dep:sha2"]
+# What `digests` and `crypto` bring, but for MD5, by an OpenSSL FIPS module that
+# the host has made its process's default provider. It takes the place of both: a
+# build with one of them, `graphql` or `network` fails (docs/fips.md).
+fips = ["dep:der", "dep:openssl", "dep:zeroize"]
 # `graphql.*`. Without it a policy that calls one is refused at load.
 graphql = ["dep:apollo-compiler"]
 # `json.match_schema` and `json.verify_schema`, in the same way.
@@ -39,14 +46,15 @@ aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-
 apollo-compiler = { version = "1.34.0", optional = true }
 base64 = "0.23.1"
 der = { version = "0.8.3", default-features = false, optional = true }
-hmac = "0.13.0"
+hmac = { version = "0.13.0", optional = true }
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
-md-5 = "0.11.0"
+md-5 = { version = "0.11.0", optional = true }
 # The search in strings that are not UTF-8. `regex` brings it already.
 memchr = "2.8.4"
 num-bigint = "0.5.1"
 num-integer = "0.1.47"
 num-traits = "0.2.19"
+openssl = { version = "0.10.83", optional = true }
 regex = "1.13.2"
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
 rustls-native-certs = { version = "0.8.5", optional = true }
@@ -54,8 +62,8 @@ saphyr-parser = "0.4.1"
 # Part of serde_json: it reads into our own values with it, with none between.
 serde_core = "1.0.230"
 serde_json = { version = "1.0.157", features = ["arbitrary_precision", "unbounded_depth"] }
-sha1 = "0.11.0"
-sha2 = "0.11.3"
+sha1 = { version = "0.11.0", optional = true }
+sha2 = { version = "0.11.3", optional = true }
 stacker = "0.1.25"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"], optional = true }
 zeroize = { version = "1.9.2", optional = true }
@@ -63,5 +71,7 @@ zeroize = { version = "1.9.2", optional = true }
 [dev-dependencies]
 # Without the default features, or no test could run without them.
 rego-rust = { path = ".", default-features = false, features = ["unstable"] }
+# Makes the keys of tests, whatever the build that they test.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 # Makes the certificates of the tests' own servers.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }

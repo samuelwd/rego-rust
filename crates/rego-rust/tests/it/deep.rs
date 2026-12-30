@@ -5,6 +5,8 @@
 //! A build made for speed takes more of the stack at once in some of them, and
 //! `scripts/check.sh` runs this in both.
 
+#[cfg(feature = "json-schema")]
+use super::is_missing;
 use rego_rust::{Engine, Limits, Options, Value};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -17,7 +19,10 @@ const LEVELS: usize = 990;
 const STACKS: std::ops::Range<usize> = 9..24;
 
 /// Built-in functions with how many arguments each takes.
-#[cfg(all(feature = "crypto", feature = "graphql", feature = "json-schema"))]
+#[cfg(any(
+    all(feature = "crypto", feature = "graphql", feature = "json-schema"),
+    all(feature = "fips", feature = "json-schema")
+))]
 const CALLS: &[(&str, usize)] = &[
     ("abs", 1),
     ("and", 2),
@@ -227,6 +232,25 @@ fn everywhere(body: impl Fn() + Copy + Send + 'static) {
     }
 }
 
+/// A key in a key takes the most of the stack to write. Where little more is
+/// free than is asked for, that must be enough.
+#[test]
+fn keys_in_keys_are_written_wherever_the_stack_ends() {
+    let started = (512..768).step_by(8).map(|size| {
+        let thread = thread::Builder::new().stack_size(size * 1024);
+        let write = || {
+            let input = input();
+            for name in ["json.marshal", "yaml.marshal"] {
+                evaluate(&format!("package t\np := {name}(input.a3)"), &input);
+            }
+        };
+        (size, thread.spawn(write).expect("a thread"))
+    });
+    for (size, thread) in started.collect::<Vec<_>>() {
+        assert!(thread.join().is_ok(), "with a stack of {size} KiB");
+    }
+}
+
 #[test]
 fn a_program_may_do_anything_with_a_deep_value() {
     everywhere(|| {
@@ -269,7 +293,10 @@ fn evaluate(policy: &str, input: &Value) {
     }
 }
 
-#[cfg(all(feature = "crypto", feature = "graphql", feature = "json-schema"))]
+#[cfg(any(
+    all(feature = "crypto", feature = "graphql", feature = "json-schema"),
+    all(feature = "fips", feature = "json-schema")
+))]
 #[test]
 fn every_built_in_takes_deep_values() {
     everywhere(|| {
@@ -281,7 +308,7 @@ fn every_built_in_takes_deep_values() {
                 format!("input.c{shape}"),
             );
             let mut policy = String::from("package t\n");
-            for (name, arity) in CALLS {
+            for (name, arity) in CALLS.iter().filter(|(name, _)| !is_missing(name)) {
                 let mut lists = vec![vec![&*one; *arity]];
                 for at in 0..*arity {
                     let mut list = vec!["input.text"; *arity];

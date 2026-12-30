@@ -10,7 +10,7 @@
 //! `BOUNDS_CALLS` and `BOUNDS_LENGTH` are those of the other test.
 
 use super::shapes::{Shapes, shapes};
-use super::{DEBUG, FUNCTIONS, LENGTH, MUCH, asked_for, chosen, written};
+use super::{DEBUG, LENGTH, MUCH, asked_for, chosen, functions, written};
 use rego_rust::{Engine, Limits, LongCalls, Options, Value};
 use std::fmt::Write as _;
 use std::sync::Mutex;
@@ -92,7 +92,7 @@ fn of(line: &str) -> (Duration, String) {
 
 #[test]
 fn a_call_ends_soon_after_it_is_told_to() {
-    let left = Mutex::new(FUNCTIONS.lines().rev().collect::<Vec<_>>());
+    let left = Mutex::new(functions().rev().collect::<Vec<_>>());
     let bad = Mutex::new(String::new());
     let only = std::env::var("BOUNDS_ONLY").unwrap_or_default();
     let _much = MUCH.lock().unwrap_or_else(|broken| broken.into_inner());

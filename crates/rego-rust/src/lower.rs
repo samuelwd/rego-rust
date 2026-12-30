@@ -6,6 +6,7 @@
 //! value is unsafe, and the policy is refused.
 //! <https://www.openpolicyagent.org/docs/faq#safety>
 
+mod early;
 mod exact;
 mod expand;
 mod guards;
@@ -21,6 +22,7 @@ use crate::ir::{self, Callee, FuncId, Kind, Replacement, Target, Term, Var};
 use crate::plan::{Branch, CallBy, Change, Every, Expr, Node, Pattern, Print, Rule, Step};
 use crate::stop::Watch;
 use crate::value::{Repr, Value};
+use early::Turn;
 use expand::Piece;
 use std::collections::BTreeSet;
 
@@ -39,9 +41,16 @@ impl From<LoadError> for Fail {
     }
 }
 
-/// How often statements and terms may be tried in one program, so that a policy
-/// written backwards is refused rather than ordered for minutes.
-pub const MAX_TRIES: usize = 5_000_000;
+/// How often statements and terms may be tried in a program of so many bytes, so
+/// that a policy written backwards is refused rather than ordered for minutes.
+/// Tried once, a byte takes less than one.
+pub fn most_tries(bytes: usize) -> usize {
+    5_000_000 + 2 * bytes
+}
+
+/// What a call, a `with` or a reference into `data` counts for: it takes about
+/// the time and the memory of so many statements.
+const READ: usize = 4;
 
 pub struct Lower<'a> {
     nodes: &'a [Node],
@@ -59,6 +68,12 @@ pub struct Lower<'a> {
     around: usize,
     /// While what a `not` negates is taken out of it.
     lifting: bool,
+    /// While a statement is lowered with what is `hidden`.
+    loose: bool,
+    /// Which variables have a value that only the head may use (`early.rs`).
+    hidden: Vec<bool>,
+    /// Those, in the order they got it.
+    hiding: Vec<Var>,
     location: Location,
     tries: &'a mut usize,
     /// The places in `data` this rule reads; `None` is a key not known.
@@ -84,11 +99,14 @@ impl<'a> Lower<'a> {
             arities,
             bound: vec![false; names.len()],
             between: vec![false; names.len()],
+            hidden: vec![false; names.len()],
             names,
             trail: Vec::new(),
             negated: false,
             around: 0,
             lifting: false,
+            loose: false,
+            hiding: Vec::new(),
             location,
             tries,
             reads: Vec::new(),
@@ -123,13 +141,14 @@ impl<'a> Lower<'a> {
     fn between(&mut self) -> Var {
         let var = Var::try_from(self.bound.len()).unwrap_or(Var::MAX);
         self.bound.push(false);
+        self.hidden.push(false);
         self.between.push(true);
         self.names.push("a value in between".into());
         var
     }
 
     fn is_bound(&self, var: Var) -> bool {
-        self.bound[var as usize]
+        self.bound[var as usize] || self.loose && self.has_value(var)
     }
 
     fn bind(&mut self, var: Var) -> Res<()> {
@@ -155,16 +174,24 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// Counts work that may be done again for each body around this one.
+    fn spend(&mut self, work: usize) -> Res<()> {
+        match self.tries.checked_sub(work) {
+            Some(left) => *self.tries = left,
+            None => {
+                return self.hard(LoadCode::TooLarge, "the statements take too long to order");
+            }
+        }
+        Ok(())
+    }
+
     /// Runs `lower`, and takes back what it did when it fails.
     fn attempt<T>(
         &mut self,
         out: &mut Vec<Step>,
         lower: impl FnOnce(&mut Self, &mut Vec<Step>) -> Res<T>,
     ) -> Res<T> {
-        if *self.tries == 0 {
-            return self.hard(LoadCode::TooLarge, "the statements take too long to order");
-        }
-        *self.tries -= 1;
+        self.spend(1)?;
         self.watch.check().map_err(Fail::Hard)?;
         let (mark, length, negated) = (self.trail.len(), out.len(), self.negated);
         let result = lower(self, out);
@@ -178,9 +205,8 @@ impl<'a> Lower<'a> {
 
     /// Orders and lowers a body's statements.
     fn stmts(&mut self, stmts: Vec<ir::Stmt>, out: &mut Vec<Step>) -> Result<(), LoadError> {
-        let pieces = self.expand(stmts);
+        let mut left = self.expand(stmts);
         self.watch.check()?;
-        let mut left: Vec<&Piece> = pieces.iter().collect();
         // The statement the last step is of, when that is a `with`.
         let mut last = None;
         while !left.is_empty() {
@@ -190,7 +216,7 @@ impl<'a> Lower<'a> {
             for piece in left {
                 self.location = piece.stmt.location.clone();
                 let from = out.len();
-                match self.attempt(out, |l, out| l.stmt(piece, out)) {
+                match self.attempt(out, |l, out| l.strict(&piece, out)) {
                     Ok(()) => {
                         if last == Some(piece.of) {
                             join(out, from);
@@ -211,12 +237,37 @@ impl<'a> Lower<'a> {
                 }
             }
             if later.len() == before {
-                let (name, location) = missing.unwrap_or_default();
-                return Err(unsafe_error(&name, &location));
+                match self.one_early(&mut later, out) {
+                    Ok(true) => last = None,
+                    Ok(false) => {
+                        let (name, location) = missing.unwrap_or_default();
+                        return Err(unsafe_error(&name, &location));
+                    }
+                    Err(fail) => return self.settle(Err(fail)),
+                }
             }
             left = later;
         }
         Ok(())
+    }
+
+    /// Takes one of the statements that wait for each other or for nothing, if OPA
+    /// takes it (`early.rs`).
+    fn one_early(&mut self, left: &mut Vec<Piece>, out: &mut Vec<Step>) -> Res<bool> {
+        for turn in [Turn::Equation, Turn::Holds, Turn::Test] {
+            for at in 0..left.len() {
+                self.location = left[at].stmt.location.clone();
+                match self.early(&left[at], turn, out) {
+                    Ok(()) => {
+                        left.remove(at);
+                        return Ok(true);
+                    }
+                    Err(Fail::Unsafe(_)) => {}
+                    hard => hard?,
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn stmt(&mut self, piece: &Piece, out: &mut Vec<Step>) -> Res<()> {
@@ -336,6 +387,11 @@ impl<'a> Lower<'a> {
     }
 
     fn change(&mut self, with: &ir::With, out: &mut Vec<Step>) -> Res<Change> {
+        let keys = match &with.target {
+            Target::Input(path) | Target::Data(path) => path.len(),
+            Target::Call(_) => 0,
+        };
+        self.spend(READ + keys)?;
         let value = |l: &mut Self, out: &mut Vec<Step>| match &with.value {
             Replacement::Term(term) => l.term(term, out),
             Replacement::Call(_) => {
@@ -501,12 +557,14 @@ impl<'a> Lower<'a> {
         let mark = self.trail.len();
         let negated = std::mem::replace(&mut self.negated, false);
         let lifting = std::mem::replace(&mut self.lifting, false);
+        let loose = std::mem::replace(&mut self.loose, false);
         let location = self.location.clone();
         // Nothing after this body can make it safe.
         let result = self.body(body.stmts.to_vec(), heads).map_err(Fail::Hard);
         self.unbind_to(mark);
         self.negated = negated;
         self.lifting = lifting;
+        self.loose = loose;
         self.location = location;
         result
     }
@@ -518,8 +576,22 @@ impl<'a> Lower<'a> {
     /// `v1/ast/compile.go`).
     fn body(
         &mut self,
+        stmts: Vec<ir::Stmt>,
+        heads: &[&Term],
+    ) -> Result<(Vec<Step>, Vec<Expr>), LoadError> {
+        let hiding = self.hiding.len();
+        let result = self.body_and_heads(stmts, heads, hiding);
+        for var in self.hiding.drain(hiding..) {
+            self.hidden[var as usize] = false;
+        }
+        result
+    }
+
+    fn body_and_heads(
+        &mut self,
         mut stmts: Vec<ir::Stmt>,
         heads: &[&Term],
+        hiding: usize,
     ) -> Result<(Vec<Step>, Vec<Expr>), LoadError> {
         let location = self.location.clone();
         let around = std::mem::replace(&mut self.around, self.trail.len());
@@ -538,6 +610,13 @@ impl<'a> Lower<'a> {
         self.stmts(stmts, &mut steps)?;
         self.around = around;
         self.location = location;
+        for at in hiding..self.hiding.len() {
+            let var = self.hiding[at];
+            if !self.bound[var as usize] {
+                self.bound[var as usize] = true;
+                self.trail.push(var);
+            }
+        }
         let mut values = Vec::new();
         for head in &heads {
             let value = self.term(head, &mut steps);
@@ -622,9 +701,22 @@ impl<'a> Lower<'a> {
         Ok(rule)
     }
 
-    /// Lowers a query, all of whose variables must get a value.
-    pub fn query(&mut self, stmts: &[ir::Stmt]) -> Result<Vec<Step>, LoadError> {
-        Ok(self.body(stmts.to_vec(), &[])?.0)
+    /// Lowers a query, all of whose variables must get a value. Those with a
+    /// name are its answer.
+    pub fn query(
+        &mut self,
+        stmts: &[ir::Stmt],
+        names: &[(Name, Var)],
+    ) -> Result<Vec<Step>, LoadError> {
+        let mut steps = Vec::new();
+        self.stmts(stmts.to_vec(), &mut steps)?;
+        if let Some((name, _)) = names.iter().find(|(_, var)| !self.bound[*var as usize]) {
+            return Err(unsafe_error(name, &self.location));
+        }
+        self.watch.check()?;
+        let steps = inline::inline(steps, &mut [], &self.between, &self.watch);
+        self.watch.check()?;
+        Ok(guards::fold(steps))
     }
 }
 

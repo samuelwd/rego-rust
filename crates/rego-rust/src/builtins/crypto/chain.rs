@@ -2,8 +2,9 @@
 //! After `verify.go` and `cert_pool.go`.
 
 use super::cert::{self, Cert};
-use super::{Context, Failure, constraints, is_unable, policies, sign};
+use super::{Context, Failure, constraints, is_unable, policies};
 use crate::builtins::gourl;
+use crate::builtins::primitives::signatures;
 use std::net::IpAddr;
 
 /// What a policy asks of a chain.
@@ -81,7 +82,7 @@ pub fn verify<'c, 'a>(
         if policies::hold(context, &chain)?
             && usable(&chain, &options.uses)
             && constraints::hold(context, &chain)?
-            && !distrusted(&chain)
+            && !distrusted(&chain)?
         {
             return Ok(Some(chain));
         }
@@ -228,11 +229,14 @@ fn usable(chain: &[&Cert<'_>], wanted: &[i64]) -> bool {
     })
 }
 
-fn distrusted(chain: &[&Cert<'_>]) -> bool {
-    chain.iter().any(|cert| {
-        let hash = super::hex(&sign::sha256(cert.raw_key));
-        DISTRUSTED.contains(&hash.as_str())
-    })
+fn distrusted(chain: &[&Cert<'_>]) -> Result<bool, Failure> {
+    for cert in chain {
+        let hash = super::hex(&signatures::sha256(cert.raw_key)?);
+        if DISTRUSTED.contains(&hash.as_str()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Go's `VerifyHostname`: a common name is no name here.

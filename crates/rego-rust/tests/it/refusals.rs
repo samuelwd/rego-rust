@@ -22,7 +22,12 @@ fn a_built_in_this_engine_lacks() {
 }
 
 /// Run by `scripts/check-features.sh`: the other tests have every feature.
-#[cfg(not(any(feature = "crypto", feature = "graphql", feature = "json-schema")))]
+#[cfg(not(any(
+    feature = "digests",
+    feature = "fips",
+    feature = "graphql",
+    feature = "json-schema"
+)))]
 #[test]
 fn a_built_in_whose_feature_is_off() {
     for (name, feature) in [
@@ -31,6 +36,11 @@ fn a_built_in_whose_feature_is_off() {
         ("crypto.x509.parse_certificates", "crypto"),
         ("crypto.parse_private_keys", "crypto"),
         ("providers.aws.sign_req", "crypto"),
+        ("crypto.md5", "digests"),
+        ("crypto.sha1", "digests"),
+        ("crypto.sha256", "digests"),
+        ("crypto.hmac.md5", "digests"),
+        ("crypto.hmac.equal", "digests"),
         ("graphql.is_valid", "graphql"),
         ("json.match_schema", "json-schema"),
         ("json.verify_schema", "json-schema"),
@@ -41,6 +51,28 @@ fn a_built_in_whose_feature_is_off() {
             "{refused}"
         );
     }
+}
+
+/// Behind a `not` and in a query too, and nothing else of `crypto.*` is.
+#[cfg(feature = "fips")]
+#[test]
+fn md5_in_fips_mode() {
+    let engine = Engine::load(&[("t.rego", "package t")]).expect("the policy loads");
+    for call in ["crypto.md5(\"a\")", "crypto.hmac.md5(\"a\", \"b\")"] {
+        let name = call.split('(').next().expect("a name");
+        let query = engine.query(&format!("x := {call}"));
+        for refused in [
+            refusal(&format!("p := {call}")),
+            refusal(&format!("p if not {call}")),
+            query.expect_err("the query is refused").to_string(),
+        ] {
+            assert!(refused.contains("unsupported"), "{refused}");
+            assert!(refused.contains(name), "{refused}");
+            assert!(refused.contains("FIPS mode has no MD5"), "{refused}");
+        }
+    }
+    let policy = "package t\np := crypto.sha1(\"a\")\nq := crypto.hmac.sha1(\"a\", \"b\")";
+    assert!(Engine::load(&[("t.rego", policy)]).is_ok());
 }
 
 #[test]
@@ -582,5 +614,41 @@ fn a_text_that_ends_too_early_is_named() {
     ] {
         let refused = refusal(policy);
         assert!(refused.ends_with(said), "{policy}: {refused}");
+    }
+}
+
+/// What a comprehension gives an object pattern on its left is for the rule's
+/// head alone, and only if the comprehension reads a variable of the same body.
+/// OPA 1.22.2 refuses each of these too.
+#[test]
+fn an_object_pattern_gives_other_statements_nothing() {
+    let pattern = "{\"name\": n} = {k: v | some k, v in x}";
+    for policy in [
+        "p := n if { {\"name\": n} = {k: v | some k, v in input.x} }".into(),
+        "p := n if { x := input.x; {\"name\": n} = {k: v | some k, v in input.x} }".into(),
+        "p := n if { {\"name\": n} = [v | v := 1] }".into(),
+        // `x` is from around the body.
+        format!("f(x) := n if {{ {pattern} }}"),
+        format!("p if {{ every x in input.xs {{ {pattern} }} }}"),
+        format!("x := input.x\np := n if {{ {pattern} }}"),
+        // Something else reads `n`.
+        format!("p := n if {{ x := input.x; {pattern}; n == \"bob\" }}"),
+        format!("p := n if {{ x := input.x; {pattern}; not n == \"eve\" }}"),
+        format!("p := n if {{ x := input.x; {pattern}; n in [\"bob\"] }}"),
+        format!("p := n if {{ x := input.x; {pattern}; y := [n] }}"),
+        format!("p := n if {{ x := input.x; {pattern}; [n | true] }}"),
+        format!("p := n if {{ x := input.x; {pattern}; every y in [1] {{ y != n }} }}"),
+        format!("p := upper(n) if {{ x := input.x; {pattern} }}"),
+        format!("p := [n | true] if {{ x := input.x; {pattern} }}"),
+        "p := n if { x := input.x; {\"name\": n} = {k: n | some k, _ in x} }".into(),
+        // Another statement whose comprehension reads `x`.
+        "p := y if { x := input.x; y > count([1 | x]) }".into(),
+        format!("p := n if {{ x := input.x; not {pattern}; n = z }}"),
+    ] {
+        let refused = refusal(&policy);
+        assert!(
+            refused.contains("rego_unsafe_var_error"),
+            "{policy}: {refused}"
+        );
     }
 }

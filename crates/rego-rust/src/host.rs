@@ -3,6 +3,7 @@
 use crate::error::Location;
 use crate::function::Function;
 use crate::value::Value;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::net::IpAddr;
 use std::panic::AssertUnwindSafe;
@@ -27,6 +28,9 @@ pub struct Host {
     pub runtime: Option<Value>,
     /// The functions that policies can call in addition to the built-in ones.
     pub functions: Vec<Function>,
+    /// The built-in functions that policies can call. Defaults to `None`, which
+    /// allows all.
+    pub allowed_builtins: Option<BTreeSet<String>>,
     /// Receives the messages of `print`. Defaults to `None`, which ignores the calls
     /// without evaluating their arguments.
     pub print: Option<PrintHook>,
@@ -42,6 +46,52 @@ impl Host {
     pub fn with_function(mut self, function: Function) -> Host {
         self.functions.push(function);
         self
+    }
+
+    /// Sets [`Host::allowed_builtins`], the built-in functions that policies and
+    /// queries can call. Loading fails for any other, with
+    /// [`LoadCode::Type`](crate::LoadCode::Type) and the message
+    /// `undefined function` with the name. For a template string, it fails with
+    /// [`LoadCode::Compile`](crate::LoadCode::Compile) and
+    /// `template-strings are not supported`.
+    ///
+    /// The list does what `builtins` does in a
+    /// [capabilities file](https://www.openpolicyagent.org/docs/deployments#capabilities)
+    /// of OPA, and has the same names. Operators are functions too: a policy with
+    /// `=`, `:=`, `some x in xs`, or `every` needs `eq`, and `==` needs `equal`. See
+    /// [Allowed functions](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#allowed-functions).
+    ///
+    /// An unknown name has no effect. The functions in [`Host::functions`] are
+    /// always allowed. A listed function that needs a Cargo feature or another
+    /// setting of `Host` still needs it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rego_rust::{Engine, Host};
+    ///
+    /// let host = Host::default().with_allowed_builtins(["eq", "equal", "lower"]);
+    /// let load = |rule: &str| {
+    ///     let policy = format!("package example\n{rule}");
+    ///     Engine::load_with_host(&[("example.rego", &policy)], host.clone())
+    /// };
+    /// assert!(load(r#"allow if lower(input.role) == "admin""#).is_ok());
+    /// let error = load(r#"allow if upper(input.role) == "ADMIN""#).unwrap_err();
+    /// assert_eq!(error.message, "undefined function upper");
+    /// ```
+    #[must_use]
+    pub fn with_allowed_builtins<N: Into<String>>(
+        mut self,
+        names: impl IntoIterator<Item = N>,
+    ) -> Host {
+        self.allowed_builtins = Some(names.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Whether policies may call the built-in function.
+    pub(crate) fn allows(&self, name: &str) -> bool {
+        let allowed = self.allowed_builtins.as_ref();
+        allowed.is_none_or(|allowed| allowed.contains(name))
     }
 
     /// Sets [`Host::network`].

@@ -30,7 +30,7 @@ The following table lists the files that keep the order of steps, the rules or t
 
 ## Files that follow OPA's design
 
-The following files name OPA for the behavior that they give, or for a design that they share with it, and have code of their own: `builtins.rs`, `builtins/crypto.rs`, `builtins/raw.rs`, `error.rs`, `index.rs`, `lib.rs`, `lower.rs`, `lower/exact.rs`, `lower/expand.rs`, `lower/guards.rs`, `lower/inline.rs`, `number.rs`, `parser.rs`, `program/given.rs`, `program/recursion.rs`, `runes.rs`, `value.rs` and `value/change.rs`.
+The following files name OPA for the behavior that they give, or for a design that they share with it, and have code of their own: `builtins.rs`, `builtins/crypto.rs`, `builtins/raw.rs`, `error.rs`, `index.rs`, `lib.rs`, `lower.rs`, `lower/early.rs`, `lower/exact.rs`, `lower/expand.rs`, `lower/guards.rs`, `lower/inline.rs`, `number.rs`, `parser.rs`, `program/given.rs`, `program/recursion.rs`, `runes.rs`, `value.rs` and `value/change.rs`.
 
 ## Copyright and licenses
 

@@ -10,7 +10,9 @@
 - [Document errors](#document-errors)
 - [Change errors](#change-errors)
 - [Network configuration](#network-configuration)
+- [Allowed functions](#allowed-functions)
 - [Custom functions](#custom-functions)
+- [Input paths](#input-paths)
 - [Print](#print)
 - [Cargo features](#cargo-features)
 - [Unsupported functions](#unsupported-functions)
@@ -203,6 +205,7 @@ Set `steps` from measurements of your own policies. To limit the time, set a [de
 | `unsupported` | A language feature or function that rego-rust doesn't support, that needs a disabled [Cargo feature](#cargo-features), or that the `Host` doesn't [allow](#network-configuration). The message names it. |
 | `cancelled` | A [`Cancel` or the deadline](#cancellation) of `Engine::query_with` |
 | `policy_too_large` | A policy that exceeds a [fixed limit](#fixed-limits), or that has too many possible statement orders, rule dependencies, or types to check |
+| `fips_module_unavailable` | Only with the [`fips` feature](fips.md): the process doesn't use an OpenSSL FIPS module by default |
 | `invalid_function` | A [custom function](#custom-functions) with a name that a policy can't call, that OPA uses, or that another custom function has, or one that exceeds a fixed limit |
 
 ### Type checking
@@ -279,6 +282,7 @@ The evaluation ends with the error code `cancelled`, never with a result. If it 
 | `eval_builtin_error` | A failed built-in or custom function, in strict mode, or a `FunctionError::halt` in either mode |
 | `data_conflict` | [Data at the place of a rule](#data-at-the-place-of-a-rule) |
 | `wrong_engine` | A `Query` that another `Engine` prepared |
+| `fips_module_unavailable` | Only with the [`fips` feature](fips.md): the process no longer uses an OpenSSL FIPS module by default, or the module failed |
 | `eval_internal_error` | A result of OPA's that rego-rust can't compute, a custom function whose result isn't of its declared type, or a bug. [Differences from OPA](differences.md) lists the known cases. |
 
 The error message of `uri.parse` contains the whole URL, including any password in it, so don't return the message to a client or log it without checking it.
@@ -346,7 +350,7 @@ By default, a built-in function that fails is undefined, as in OPA, and `not` ca
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.1", features = ["network"] }
+rego-rust = { version = "0.2", features = ["network"] }
 ```
 
 ```rust
@@ -383,6 +387,38 @@ let engine = Engine::load_with_host(&[("example.rego", policy)], host)?;
 
 A policy that calls `opa.runtime` fails to load with `unsupported` unless you set the result with `Host::with_runtime`. rego-rust doesn't read the environment for it.
 
+## Allowed functions
+
+`Host::with_allowed_builtins` sets the built-in functions that policies and queries can call:
+
+```rust
+use rego_rust::{Engine, Host};
+
+let host = Host::default().with_allowed_builtins(["eq", "equal", "internal.member_2", "lower"]);
+let engine = Engine::load_with_host(&[("example.rego", policy)], host)?;
+```
+
+`Engine::load_with_host` and `Engine::query` refuse any other function with `rego_type_error`, such as `undefined function http.send`. This also applies to a function that `with` replaces, or uses as the replacement. A template string is refused with `rego_compile_error` and `template-strings are not supported`. Without the setting, all functions are allowed.
+
+The names are those of a [capabilities file](https://www.openpolicyagent.org/docs/deployments#capabilities) in OPA. `opa capabilities --current` prints all of them. Operators and some other syntax are functions too:
+
+| Syntax | Name |
+|---|---|
+| `=`, `:=` in a rule body or query, `some x in xs`, `every` | `eq` |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | `equal`, `neq`, `lt`, `lte`, `gt`, `gte` |
+| `+`, `-`, `*`, `/`, `%` | `plus`, `minus`, `mul`, `div`, `rem` |
+| `&`, <code>&#124;</code> | `and`, `or` |
+| `x in xs`, `k, v in xs` | `internal.member_2`, `internal.member_3` |
+| `$"{x}"` | `internal.template_string` |
+| `print`, with a [`print` hook](#print) | `internal.print` |
+
+The `builtins()` function of the `unstable` feature doesn't return `eq`, `internal.print`, or `internal.template_string`. A list made from it alone refuses every `=` and `:=`.
+
+- **Unknown names:** They have no effect. A misspelled name leaves out the function that you meant.
+- **Custom functions:** The functions that you add with `Host::with_function` are always allowed, as in OPA.
+- **Other settings:** The list doesn't turn anything on. `http.send` still needs the `network` feature and a `Network`.
+- **Functions of the policy:** They don't need a name in the list, but the built-in functions that they call do.
+
 ## Custom functions
 
 `Host::with_function` adds a function that policies call like a built-in function:
@@ -417,6 +453,55 @@ let engine = Engine::load_with_host(&[("example.rego", policy)], host)?;
 - **Strings that aren't UTF-8:** A call with one in its arguments ends the evaluation with `eval_internal_error`.
 - **Threads:** The closure is `Send + Sync`, and evaluations on several threads can call it at the same time.
 
+## Input paths
+
+Experimental: the API and the paths can change in a minor version.
+
+`Engine::input_paths` returns the paths in `input` that a query can read, so that you can check a policy before you use it:
+
+```rust
+use rego_rust::{Engine, Value};
+
+let engine = Engine::load(&[("example.rego", policy)])?;
+let query = engine.query("data.example.allow = x")?;
+let known = [vec![Value::from("method")], vec![Value::from("user"), Value::from("roles")]];
+for path in engine.input_paths(&query)? {
+    if !known.contains(&path) {
+        return Err(format!("the policy reads an unknown path: {path:?}").into());
+    }
+}
+```
+
+- **Query:** The result covers the query and every rule and function that it can reach. For all rules, use the query `data`. It reaches a function only if a rule can call it.
+- **Path:** `input.user.roles` is `["user", "roles"]`, and `input.items[0]` is `["items", 0]`. A path stands for the value there and everything below it. The result can also contain a path below another one.
+- **Guarantee:** Values of `input` outside the paths don't change the result of the evaluation. The exception is an `input` that exceeds the depth limit.
+- **Reachable, not used:** A path is included even if the rule that reads it never applies. `data.example[input.name]` can reach every rule below `data.example`.
+- **Loops:** `input.items[_].price` and `some item in input.items` read `input.items`.
+- **No enforcement:** The engine doesn't refuse any path.
+
+If the paths can't be determined, the function returns `UnknownInputPath` with the reason and the first location. The location is that of the rule, function call, or comprehension that contains the use of `input`. Causes:
+
+| Use | Examples |
+|---|---|
+| `input` as a whole value | `x := input`, `f(input)`, `count(input)`, `walk(input)`, `input == {}`, or a rule with the value `input` |
+| Loop over `input` | `input[_]`, `input[key]`, `some x in input`, `every x in input { ... }` |
+| Computed key | `input[data.example.key]`, `input.items[input.index]`, or a key in a variable, even with a constant value. Also a number with a fraction or exponent, such as `input.items[1e0]`. |
+| `with` that changes `input` | `with input as {}`, `with input.user as "a"` |
+
+A variable, function, or rule can hold a value below `input`. For `user := input.user`, the path is `input.user`, whatever the policy reads of `user` later.
+
+### Missing members
+
+A reported path that is present in `input` can still lack a member that the policy reads. The path doesn't name that member, and a missing value makes `not` hold:
+
+| Policy | Path | Holds or returns the default if |
+|---|---|---|
+| `some group in input.groups; not group.disabled` | `input.groups` | A group has no `disabled` |
+| `user := input.user; not user.mfa` | `input.user` | `mfa` is missing |
+| `object.get(input.user, "mfa", true)` | `input.user` | `mfa` is missing |
+
+Accept only paths whose whole value you validate, or check that everything below a reported path is complete. `null` and `false` are values, not missing. `not` also holds for `false`, but not for `null`.
+
 ## Print
 
 `Host::with_print` passes the messages of [`print`](https://www.openpolicyagent.org/docs/policy-reference/builtins/debugging) to a closure:
@@ -443,16 +528,18 @@ Without it, loading removes the `print` calls, as OPA's Go API does by default. 
 
 | Feature | Default | Functions |
 |---|---|---|
-| `crypto` | On | `io.jwt.*`, `crypto.x509.*`, `crypto.parse_private_keys`, `providers.aws.sign_req` |
+| `crypto` | On | `io.jwt.*`, `crypto.x509.*`, `crypto.parse_private_keys`, `providers.aws.sign_req`. Includes `digests`. |
+| `digests` | On | `crypto.md5`, `crypto.sha1`, `crypto.sha256`, `crypto.hmac.*` |
 | `graphql` | On | `graphql.*` |
 | `json-schema` | On | `json.match_schema`, `json.verify_schema` |
 | `network` | Off | `http.send`, `net.lookup_ip_addr` |
+| `fips` | Off | Those of `crypto` and `digests` except MD5, with an OpenSSL FIPS module. Can't be combined with `crypto`, `digests`, `graphql`, or `network`. See [FIPS mode](fips.md). |
 
-A policy that calls a function from a disabled feature fails to load with `unsupported`. To build without `crypto`, for example:
+A policy that calls a function from a disabled feature fails to load with `unsupported`. To build with only `json-schema`, for example:
 
 ```toml
 [dependencies]
-rego-rust = { version = "0.1", default-features = false, features = ["graphql", "json-schema"] }
+rego-rust = { version = "0.2", default-features = false, features = ["json-schema"] }
 ```
 
 rego-rust also enables `serde_json/arbitrary_precision` for your whole build. See [serde_json compatibility](../README.md#serde_json-compatibility).
@@ -494,6 +581,8 @@ RSA key sizes for signatures:
 | Verify RS384, PS256, PS384, or PS512 | 2,048 to 8,192 bits | `eval_internal_error`. Below 1,024 bits, the signature is invalid. | `eval_internal_error` |
 | Sign | 2,048 to 8,192 bits | `eval_internal_error`. Below 1,024 bits, the call fails. | `eval_internal_error` |
 
+With the [`fips` feature](fips.md#what-fips-mode-refuses), verifying with a key of 1,024 to 2,047 bits ends with `eval_internal_error`, unless the signature has the wrong length or the exponent is one that Go refuses. Then the signature is invalid.
+
 Signatures count toward `steps`, and larger RSA keys count more. The length of the JSON in a token or key and of the names in a certificate chain also counts.
 
 ## Nondeterministic functions
@@ -503,6 +592,7 @@ These functions can return different results for the same input and time:
 - `rand.intn` and `uuid.rfc4122`
 - `io.jwt.encode_sign` and `io.jwt.encode_sign_raw`, with PS and ES algorithms
 - `http.send` and `net.lookup_ip_addr`
+- [Allowed functions](#allowed-functions)
 - [Custom functions](#custom-functions) that depend on anything besides their arguments
 
 Within one evaluation, a rule or policy function that calls one of these has one result for the same arguments, as in OPA. A direct call of `io.jwt.encode_sign` returns a new token each time. `with` starts over: the results before it aren't used in its statement.

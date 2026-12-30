@@ -17,7 +17,7 @@
 | `serde_json`, `serde_core` | JSON parsing with the original number literals. See [serde_json compatibility](../README.md#serde_json-compatibility). |
 | `saphyr-parser` | YAML parsing. The YAML writer is part of rego-rust. |
 | `jiff` | Dates and time zones, with a bundled time zone database |
-| `base64`, `hmac`, `md-5`, `sha1`, `sha2` | Encoding, HMAC, and digest functions |
+| `base64` | Encoding functions |
 | `stacker` | Stack growth for deeply nested policies and values |
 
 ## Optional crates
@@ -25,8 +25,10 @@
 | Crate | Feature | Purpose | License |
 |---|---|---|---|
 | `aws-lc-rs` | `crypto`, `network` | Signatures, HMAC, public key derivation, and TLS cryptography | ISC AND (Apache-2.0 OR ISC) |
-| `der` | `crypto` | DER length parsing in certificates and keys | Apache-2.0 OR MIT |
-| `zeroize` | `crypto` | Clearing private keys from memory | Apache-2.0 OR MIT |
+| `hmac`, `md-5`, `sha1`, `sha2` | `digests` | HMAC and digest functions | MIT OR Apache-2.0 |
+| `openssl` | `fips` | Digests, HMAC, signatures, public key derivation, and random numbers from an [OpenSSL FIPS module](fips.md) | Apache-2.0 |
+| `der` | `crypto`, `fips` | DER length parsing in certificates and keys | Apache-2.0 OR MIT |
+| `zeroize` | `crypto`, `fips` | Clearing private keys from memory | Apache-2.0 OR MIT |
 | `apollo-compiler` | `graphql` | GraphQL schema and query validation | MIT OR Apache-2.0 |
 | `ureq` | `network` | Blocking HTTP client, without an async runtime | MIT OR Apache-2.0 |
 | `rustls` | `network` | TLS and server certificate verification | Apache-2.0 OR ISC OR MIT |
@@ -60,6 +62,8 @@ Only the tests use `rcgen`, to create certificates, and `authzen-rust-conformanc
 
 Every build needs a C compiler, because `stacker` depends on `psm`. The `crypto` and `network` features also use it to build AWS-LC, which is written in C and assembly.
 
+The `fips` feature needs the headers of OpenSSL 3.5 or later, and `pkg-config` to find them. It links to the system's `libcrypto` and `libssl`, and doesn't build OpenSSL.
+
 rego-rust doesn't use the FIPS build of AWS-LC, and hasn't been tested with it.
 
 ## Number of crates and their licenses
@@ -68,7 +72,8 @@ rego-rust, its server, and the crates in `vendor` don't count, nor do crates tha
 
 | Build | Crates, including transitive dependencies |
 |---|---|
-| No features | 41 |
+| No features | 28 |
+| `fips` and `json-schema` | 36 |
 | Default features | 94 |
 | Default features and `network` | 108 |
 | `rego-rust-server` | 145 |
@@ -81,6 +86,8 @@ All crates in a default build are available under the MIT license, except `aws-l
 | `aws-lc-sys` | `crypto`, `network` | `ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)` |
 | `rustls-webpki`, `untrusted` | `network` | ISC |
 | `subtle` | `network` | BSD-3-Clause |
+
+With `fips`, `openssl` is only available under Apache-2.0.
 
 The data in `unicode-ident` is also under the Unicode-3.0 license.
 

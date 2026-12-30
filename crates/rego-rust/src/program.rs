@@ -11,7 +11,7 @@ use crate::function;
 use crate::host::Host;
 use crate::index;
 use crate::ir::Callee;
-use crate::lower::{Lower, MAX_TRIES};
+use crate::lower::{Lower, most_tries};
 use crate::parser;
 use crate::plan::{Branch, Expr, Group, Node, Rule, Slot, Step};
 use crate::resolve::{Imports, Resolver, Symbols};
@@ -113,6 +113,7 @@ impl Program {
     /// Loads modules, each a name and its text. Without the index, every rule
     /// is always tried: the tests hold the one against the other.
     pub fn load(sources: &[(&str, &str)], indexed: bool, mut host: Host) -> Result<Program> {
+        crate::builtins::ready()?;
         function::prepare(&mut host.functions)?;
         let added = types::added(&host.functions);
         let total: usize = sources.iter().map(|(_, text)| text.len()).sum();
@@ -127,7 +128,7 @@ impl Program {
             .iter()
             .map(|(name, text)| parser::module(name, text))
             .collect::<Result<Vec<_>>>()?;
-        rego::annotations::answer(sources, &mut modules)?;
+        rego::annotations::answer(sources, &mut modules, &host)?;
         for module in modules.iter_mut().filter(|module| module.below_data) {
             module.package.insert(0, Value::string("data"));
         }
@@ -150,7 +151,7 @@ impl Program {
         let placed = program.place(&modules)?;
         program.check_places(&placed)?;
         given::prepare(&mut program.nodes);
-        program.lower(&modules, &placed, types::Meter::new(total))?;
+        program.lower(&modules, &placed, total)?;
         for group in program.groups.iter_mut().chain(&mut program.functions) {
             group.same = same(group, &program.nodes);
             let member = |rule: &Rule| rule.branches[0].tail.is_empty() && rule.branches[0].member;
@@ -376,17 +377,13 @@ impl Program {
         })
     }
 
-    fn lower(
-        &mut self,
-        modules: &[ast::Module],
-        placed: &[Placed],
-        meter: types::Meter,
-    ) -> Result<()> {
+    fn lower(&mut self, modules: &[ast::Module], placed: &[Placed], bytes: usize) -> Result<()> {
+        let meter = types::Meter::new(bytes);
         let imports = modules
             .iter()
             .map(Imports::new)
             .collect::<Result<Vec<_>>>()?;
-        let mut tries = MAX_TRIES;
+        let mut tries = most_tries(bytes);
         let mut places = Places::default();
         let mut typed = Vec::with_capacity(placed.len());
         let mut graph = recursion::Graph::new(&self.nodes, self.groups.len(), self.functions.len());
@@ -481,6 +478,7 @@ impl Program {
     }
 
     fn prepared(&self, text: &str, stop: &Stop) -> Result<Query> {
+        crate::builtins::ready()?;
         if text.len() > MAX_SOURCE {
             return refuse(
                 LoadCode::TooLarge,
@@ -494,12 +492,12 @@ impl Program {
         let mut resolver = Resolver::new(&[], &self.symbols, &imports, &mut places);
         resolver.watch = Watch::new(stop);
         let (stmts, names) = resolver.query(&stmts)?;
-        let mut tries = MAX_TRIES;
+        let mut tries = most_tries(text.len());
         let at = Location::default();
         let count = resolver.vars.len();
         let mut lower = Lower::new(&self.nodes, &self.arities, resolver.vars, at, &mut tries);
         lower.watch = Watch::new(stop);
-        let steps = lower.query(&stmts)?;
+        let steps = lower.query(&stmts, &names)?;
         let slots = lower.slots();
         let meter = types::Meter::watching(text.len(), stop);
         let policy = self.policy(&meter);

@@ -149,7 +149,7 @@ fn a_call_counts_the_texts_within_its_arguments() {
             format!("http://a/{}", "b/".repeat(50_000)).into(),
         ),
     ]));
-    let keys = r#""aws_access_key": "a", "aws_secret_access_key": "b", "aws_service": "c", "aws_region": "d""#;
+    let keys = r#""aws_access_key": "a", "aws_secret_access_key": "made-up-secret", "aws_service": "c", "aws_region": "d""#;
     let sign =
         format!(r#"providers.aws.sign_req({{"method": "get", "url": input.url}}, {{{keys}}}, 1)"#);
     let mut calls = vec![
@@ -164,7 +164,7 @@ fn a_call_counts_the_texts_within_its_arguments() {
         "net.cidr_merge([input.long])",
         "net.cidr_contains_matches([input.long], [input.long])",
     ];
-    if cfg!(feature = "crypto") {
+    if cfg!(any(feature = "crypto", feature = "fips")) {
         calls.push(&sign);
     }
     if cfg!(feature = "json-schema") {
@@ -758,5 +758,46 @@ fn a_schema_this_engine_cannot_judge_is_not_called_invalid() {
     ] {
         let ended = ends(call, "{}", &Options::default());
         assert_eq!(ended, Some(EvalCode::Internal), "{call}");
+    }
+}
+
+/// The FIPS module takes some milliseconds to derive the public half of a key on
+/// P-384 or P-521, which the other builds do in a tenth of one. A caller's list of
+/// keys must not take a host's minute within the limit on steps.
+#[cfg(feature = "fips")]
+#[test]
+fn what_the_fips_module_is_slow_at_costs_more() {
+    use super::certificates::{seq, tlv};
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    let keys = |curve: &[u8], size: usize, count: usize| {
+        let named = tlv(0xa0, &[&tlv(6, &[curve])]);
+        let der = seq(&[&[2, 1, 1], &tlv(4, &[&vec![1; size]]), &named]);
+        let text = STANDARD.encode(der);
+        let pem = format!("-----BEGIN EC PRIVATE KEY-----\n{text}\n-----END EC PRIVATE KEY-----\n");
+        format!("\"{}\"", STANDARD.encode(pem.repeat(count)))
+    };
+    let read = "crypto.parse_private_keys(input)";
+    let p256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7];
+    let budget = Some(EvalCode::Budget);
+    for (curve, size, each) in [
+        (p256, 32, 2000),
+        (&[0x2b, 0x81, 4, 0, 34], 48, 15_000),
+        (&[0x2b, 0x81, 4, 0, 35], 66, 45_000),
+    ] {
+        let one = keys(curve, size, 1);
+        assert_eq!(ends(read, &one, &steps(each - 1)), budget);
+        assert_eq!(ends(read, &one, &steps(each + 1000)), None);
+        let many = keys(curve, size, 40);
+        assert_eq!(ends(read, &many, &steps(40 * each - 1)), budget);
+    }
+    for (call, least) in [
+        ("crypto.hmac.equal(\"a\", \"b\")", 1000),
+        ("uuid.rfc4122(\"a\")", 1000),
+        ("crypto.sha256(\"a\")", 40),
+        ("crypto.hmac.sha256(\"a\", \"a-made-up-secret\")", 60),
+    ] {
+        assert_eq!(ends(call, "0", &steps(least - 1)), budget, "{call}");
+        assert_eq!(ends(call, "0", &steps(least + 20)), None, "{call}");
     }
 }

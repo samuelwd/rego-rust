@@ -43,6 +43,7 @@ impl Resolver<'_> {
             };
         }
         let name = name.join(".");
+        self.is_allowed(&name, at)?;
         self.refuse_off(&name, at)?;
         if let Some(builtin) = builtins::find(&name) {
             return Ok((Callee::Builtin(builtin), builtin.arity));
@@ -72,6 +73,16 @@ impl Resolver<'_> {
             return Err(LoadError::new(LoadCode::Type, at, message));
         }
         Ok(())
+    }
+
+    /// Refuses a built-in that isn't among those the host allows, which OPA then
+    /// doesn't know either. A function that the host adds is always allowed.
+    pub(super) fn is_allowed(&self, name: &str, at: &Location) -> Result<()> {
+        if self.symbols.host.allows(name) || function::find(self.added(), name).is_some() {
+            return Ok(());
+        }
+        let message = format!("undefined function {name}");
+        Err(LoadError::new(LoadCode::Type, at, message))
     }
 
     /// The call of `print` that a statement is, or that it is a plain `not` of. As
@@ -182,8 +193,13 @@ impl Resolver<'_> {
             let named = names::written(value).filter(|name| self.find(&name[0]).is_none());
             let by = named.as_ref().and_then(|name| self.function(name));
             if by.is_none()
-                && let Some(name) = named.map(|name| name.join("."))
+                && let Some(name) = named
             {
+                let is_builtin = self.global(&name[0]).is_none();
+                let name = name.join(".");
+                if is_builtin && builtins::is_known(&name) {
+                    self.is_allowed(&name, at)?;
+                }
                 self.refuse_off(&name, at)?;
                 refuse_unsupported(&name, at)?;
             }
@@ -206,8 +222,15 @@ impl Resolver<'_> {
                 value,
             });
         }
-        self.refuse_off(&name.join("."), at)?;
-        refuse_unsupported(&name.join("."), at)?;
+        let is_builtin = name
+            .first()
+            .is_some_and(|first| self.global(first).is_none());
+        let name = name.join(".");
+        if is_builtin && builtins::is_known(&name) {
+            self.is_allowed(&name, at)?;
+        }
+        self.refuse_off(&name, at)?;
+        refuse_unsupported(&name, at)?;
         let Term::Ref(reference) = self.term(target)? else {
             return fail(
                 at,

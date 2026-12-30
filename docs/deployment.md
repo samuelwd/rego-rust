@@ -106,8 +106,8 @@ The chart is in [`deploy/helm/rego-rust-server`](../deploy/helm/rego-rust-server
 1. Push the image to a registry that your cluster can pull from:
 
    ```sh
-   docker tag rego-rust-server registry.example.com/rego-rust-server:0.1.0
-   docker push registry.example.com/rego-rust-server:0.1.0
+   docker tag rego-rust-server registry.example.com/rego-rust-server:0.2.0
+   docker push registry.example.com/rego-rust-server:0.2.0
    ```
 
 2. Create a ConfigMap with the policies, and Secrets with the certificate and the [tokens](server.md#bearer-tokens). The certificate must have the name that clients connect to, such as `rego-rust-server.default.svc`. The key in the Secret must be `tokens`.
@@ -312,7 +312,7 @@ In the pod of an application, the server listens on the loopback address, which 
 ```yaml
 initContainers:
   - name: pdp
-    image: registry.example.com/rego-rust-server:0.1.0
+    image: registry.example.com/rego-rust-server:0.2.0
     restartPolicy: Always
     env:
       - name: REGO_SERVER_LISTEN

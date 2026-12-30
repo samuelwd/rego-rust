@@ -1,11 +1,11 @@
 //! What a private key leaves in memory once a policy has signed with it. The
 //! test looks through all the memory this process can write to, freed blocks
 //! included, so it has the process to itself.
-#![cfg(all(feature = "crypto", target_os = "linux"))]
+#![cfg(all(any(feature = "crypto", feature = "fips"), target_os = "linux"))]
 
-use aws_lc_rs::encoding::{AsDer as _, Pkcs8V1Der};
+use aws_lc_rs::encoding::{AsBigEndian as _, AsDer as _, EcPrivateKeyBin, Pkcs8V1Der};
 use aws_lc_rs::rsa::KeySize;
-use aws_lc_rs::signature::RsaKeyPair;
+use aws_lc_rs::signature::{self as lc, EcdsaKeyPair, Ed25519KeyPair, KeyPair as _, RsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use rego_rust::{Engine, Options, Value};
@@ -132,22 +132,7 @@ fn a_private_key_is_cleared_once_it_was_used() {
     let pem =
         format!("-----BEGIN PRIVATE KEY-----\n{first}\n{second}\n-----END PRIVATE KEY-----\n");
 
-    let policy = "package t
-rsa := io.jwt.encode_sign({\"alg\": \"RS256\"}, {}, input.rsa)
-mac := io.jwt.encode_sign({\"alg\": \"HS256\"}, {}, input.oct)
-bad := io.jwt.encode_sign({\"alg\": \"HS256\"}, {}, input.bad)
-pem := crypto.parse_private_keys(input.pem)
-all := [count([1 | rsa]), count([1 | mac]), count([1 | bad]), count([1 | pem])]";
-    let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
-    let query = engine.query("data.t.all = x").expect("the query loads");
-    let input = Value::object(vec![
-        ("rsa".into(), rsa),
-        ("oct".into(), oct),
-        ("bad".into(), bad),
-        ("pem".into(), Value::from(pem.as_str())),
-    ]);
-
-    let needles = [
+    let mut needles = vec![
         needle("d", d),
         needle("p", p),
         turned("d as words", d),
@@ -159,6 +144,52 @@ all := [count([1 | rsa]), count([1 | mac]), count([1 | bad]), count([1 | pem])]"
         needle("a secret from PEM", &other),
         needle("PEM without its line ends", lines.as_bytes()),
     ];
+    let mut others = Vec::new();
+    for (alg, curve, by) in [
+        ("ES256", "P-256", &lc::ECDSA_P256_SHA256_FIXED_SIGNING),
+        ("ES384", "P-384", &lc::ECDSA_P384_SHA384_FIXED_SIGNING),
+        ("ES512", "P-521", &lc::ECDSA_P521_SHA512_FIXED_SIGNING),
+    ] {
+        let pair = EcdsaKeyPair::generate(by).expect("a key is made");
+        let d: EcPrivateKeyBin<'_> = pair.private_key().as_be_bytes().expect("a number");
+        let point = &pair.public_key().as_ref()[1..];
+        let (x, y) = point.split_at(point.len() / 2);
+        let [x, y, text] = [x, y, d.as_ref()].map(|part| URL_SAFE_NO_PAD.encode(part));
+        let parts = [
+            ("kty", "EC"),
+            ("crv", curve),
+            ("x", &x),
+            ("y", &y),
+            ("d", &text),
+        ];
+        others.push(Value::array(vec![alg.into(), object(&parts)]));
+        needles.push(needle(curve, d.as_ref()));
+        needles.push(turned(curve, d.as_ref()));
+    }
+    let seed: Vec<u8> = d[60..92].iter().map(|b| b ^ 0x5a).collect();
+    let pair = Ed25519KeyPair::from_seed_unchecked(&seed).expect("a key is made");
+    let [x, text] = [pair.public_key().as_ref(), &seed].map(|part| URL_SAFE_NO_PAD.encode(part));
+    let parts = [("kty", "OKP"), ("crv", "Ed25519"), ("x", &x), ("d", &text)];
+    others.push(Value::array(vec!["EdDSA".into(), object(&parts)]));
+    needles.push(needle("Ed25519", &seed));
+
+    let policy = "package t
+rsa := io.jwt.encode_sign({\"alg\": \"RS256\"}, {}, input.rsa)
+mac := io.jwt.encode_sign({\"alg\": \"HS256\"}, {}, input.oct)
+bad := io.jwt.encode_sign({\"alg\": \"HS256\"}, {}, input.bad)
+pem := crypto.parse_private_keys(input.pem)
+others := [1 | some [alg, key] in input.others; io.jwt.encode_sign({\"alg\": alg}, {}, key)]
+all := [count([1 | rsa]), count([1 | mac]), count([1 | bad]), count([1 | pem]), count(others)]";
+    let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
+    let query = engine.query("data.t.all = x").expect("the query loads");
+    let input = Value::object(vec![
+        ("rsa".into(), rsa),
+        ("oct".into(), oct),
+        ("others".into(), Value::array(others)),
+        ("bad".into(), bad),
+        ("pem".into(), Value::from(pem.as_str())),
+    ]);
+
     let before = found(&needles);
     assert!(before[0] > 0 && before[4] > 0, "the search finds nothing");
     let results = engine
@@ -171,7 +202,7 @@ all := [count([1 | rsa]), count([1 | mac]), count([1 | bad]), count([1 | pem])]"
         .expect("the policy runs");
     let signed = results[0]["x"].to_string();
     let after = found(&needles);
-    assert_eq!(signed, "[1, 1, 0, 0]");
+    assert_eq!(signed, "[1, 1, 0, 0, 4]");
     for (Needle(what, _), (before, after)) in needles.iter().zip(before.iter().zip(&after)) {
         assert_eq!(after, before, "copies of {what}");
     }

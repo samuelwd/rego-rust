@@ -8,6 +8,7 @@ import pathlib
 import re
 import statistics
 import sys
+from fractions import Fraction
 
 SERVERS = {
     "floor": "HTTP only",
@@ -91,17 +92,32 @@ def conditions():
     )
 
 
+# Servers that use `PdpService`, each beside the product that has the same policy.
+SAME_POLICY = [("Rego", "rego-rust-server", "opa"), ("XACML", "xacml-rust-server", "authzforce")]
+# Those that both of a pair have.
+SHARED_APIS = {"Rego": ("evaluation", "evaluations"), "XACML": ("evaluation",)}
+
+
 def summary():
-    """Requests per second, for the README."""
-    lines = ["| Server | " + " | ".join(APIS.values()) + " |", "|---" * (len(APIS) + 1) + "|"]
-    for name, shown in SERVERS.items():
-        cells = []
-        for api in APIS:
-            of = [row for row in rows if (row["pdp"], row["api"]) == (name, api)]
-            steady = all(row["warm_up"]["steady"] for row in of)
-            rates = [row["most"]["rate"] for row in of]
-            cells.append("" if not of else cell(rates, spread=False) if steady else "NOT STEADY")
-        lines.append(f"| {shown} | " + " | ".join(cells) + " |")
+    """Requests per second with the same policy, for the README."""
+    lines = ["| Requests per second over HTTP | With authzen-rust | Compared with | Speedup |", "|---|---|---|---|"]
+    for language, ours, other in SAME_POLICY:
+        for api, title in APIS.items():
+            pair = [[row for row in rows if (row["pdp"], row["api"]) == (name, api)] for name in (ours, other)]
+            if not any(pair) or api not in SHARED_APIS[language]:
+                continue
+            if not all(pair):
+                sys.exit(f"no figures of {ours} or {other} for {title}")
+            title = f"{title}, {language} policy"
+            if not all(row["warm_up"]["steady"] for of in pair for row in of):
+                lines.append(f"| {title} | NOT STEADY | | |")
+                continue
+            first, second = (text(statistics.median(row["most"]["rate"] for row in of)) for of in pair)
+            # From the figures as they are shown, rounded down.
+            tenths = int(Fraction(first.replace(",", "")) * 10 / Fraction(second.replace(",", "")))
+            lines.append(
+                f"| {title} | {first} ({SERVERS[ours]}) | {second} ({SERVERS[other]}) | {tenths / 10:.1f}x |"
+            )
     return "\n".join(lines)
 
 

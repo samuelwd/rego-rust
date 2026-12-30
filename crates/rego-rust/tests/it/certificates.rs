@@ -15,9 +15,9 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use rego_rust::{Engine, EvalCode, EvalError, Limits, Options, Value};
 use std::time::{Duration, Instant};
 
-type Bytes = Vec<u8>;
+pub type Bytes = Vec<u8>;
 
-fn tlv(tag: u8, parts: &[&[u8]]) -> Bytes {
+pub fn tlv(tag: u8, parts: &[&[u8]]) -> Bytes {
     let body = parts.concat();
     let length = body.len().to_be_bytes();
     let short = &length[length.iter().position(|b| *b != 0).unwrap_or(7)..];
@@ -30,7 +30,7 @@ fn tlv(tag: u8, parts: &[&[u8]]) -> Bytes {
     out
 }
 
-fn seq(parts: &[&[u8]]) -> Bytes {
+pub fn seq(parts: &[&[u8]]) -> Bytes {
     tlv(0x30, parts)
 }
 
@@ -439,7 +439,8 @@ fn a_key_that_cannot_be_used_does_not_hide_the_next() {
 #[test]
 fn a_key_with_a_number_past_go_s_range_is_refused() {
     for (number, valid) in [("1e308", true), ("1e309", false), ("-1e400", false)] {
-        let key = format!("{{\"kty\": \"oct\", \"k\": \"AAAA\", \"zz\": {number}}}");
+        let key =
+            format!("{{\"kty\": \"oct\", \"k\": \"AAAAAAAAAAAAAAAAAAAA\", \"zz\": {number}}}");
         let body = format!("io.jwt.encode_sign_raw(`{{\"alg\": \"HS256\"}}`, `{{}}`, `{key}`)");
         assert_eq!(call(&body, &[], STEPS).is_ok(), valid, "{number}");
     }
@@ -504,7 +505,8 @@ fn a_key_comes_with_ten_certificates_at_most() {
     let certificate = STANDARD.encode(root());
     for (count, valid) in [(10, true), (11, false)] {
         let all = vec![format!("\"{certificate}\""); count].join(", ");
-        let key = format!("{{\"kty\": \"oct\", \"k\": \"AAAA\", \"x5c\": [{all}]}}");
+        let key =
+            format!("{{\"kty\": \"oct\", \"k\": \"AAAAAAAAAAAAAAAAAAAA\", \"x5c\": [{all}]}}");
         let body = format!("io.jwt.encode_sign_raw(`{{\"alg\": \"HS256\"}}`, `{{}}`, `{key}`)");
         assert_eq!(call(&body, &[], STEPS).is_ok(), valid, "{count}");
     }

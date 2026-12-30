@@ -23,7 +23,7 @@ impl Lower<'_> {
 
     /// Takes the references and comprehensions out of a statement, but for a
     /// side of a `=` or `==` that is one, and a term that is all of it.
-    fn parts(&mut self, kind: &mut Kind, out: &mut Vec<Step>) -> Res<()> {
+    pub(super) fn parts(&mut self, kind: &mut Kind, out: &mut Vec<Step>) -> Res<()> {
         match kind {
             Kind::Term(Term::Call(callee, args, _)) => {
                 let equal = is_equal(*callee) && args.len() == 2;
@@ -59,7 +59,7 @@ impl Lower<'_> {
     }
 
     /// Leaves nothing in the term that reads: steps before it do.
-    fn hoist(&mut self, term: &mut Term, out: &mut Vec<Step>) -> Res<()> {
+    pub(super) fn hoist(&mut self, term: &mut Term, out: &mut Vec<Step>) -> Res<()> {
         stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
             Term::Ref(reference) => {
                 let mut keys = reference.1.iter_mut();
@@ -120,7 +120,7 @@ impl Lower<'_> {
     /// one first.
     fn sides(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         match (a, b) {
-            _ if !may_give(a, b) => self.compared(a, b, out),
+            _ if !self.may_give(a, b) => self.compared(a, b, out),
             (Term::Ref(_), Term::Ref(_)) => {
                 let a = self.place(a, out)?;
                 self.match_to(&a, b, out)
@@ -194,6 +194,21 @@ impl Lower<'_> {
         done
     }
 
+    /// The variables that OPA takes an equation to give a value. `:=` gives none
+    /// to its right side.
+    pub(super) fn given(&self, kind: &Kind) -> BTreeSet<Var> {
+        let mut given = BTreeSet::new();
+        if let Kind::Unify(a, b) | Kind::Assign(a, b) = kind {
+            self.gives(a, b, &mut given);
+        }
+        if let Kind::Assign(_, b) = kind {
+            let mut right = BTreeSet::new();
+            all_of(b, &mut right);
+            given.retain(|var| !right.contains(var));
+        }
+        given
+    }
+
     /// The variables that OPA takes `a = b` to give a value (`Unify` in
     /// `v1/ast/unify.go`).
     fn gives(&self, a: &Term, b: &Term, given: &mut BTreeSet<Var>) {
@@ -232,6 +247,24 @@ impl Lower<'_> {
             _ => {}
         }
     }
+}
+
+/// The variables in a part of an equation that is a pattern for a comprehension
+/// which gives it nothing (`may_give`).
+pub(super) fn denied(a: &Term, b: &Term, lacking: &mut BTreeSet<Var>) {
+    stacker::maybe_grow(64 * 1024, 1024 * 1024, || match (a, b) {
+        (Term::Array(xs), Term::Array(ys)) if xs.len() == ys.len() => {
+            xs.iter().zip(ys).for_each(|(a, b)| denied(a, b, lacking));
+        }
+        (Term::Object(xs), Term::Object(ys)) => {
+            let pairs = same_keys(xs, ys).unwrap_or_default();
+            pairs.iter().for_each(|(a, b)| denied(a, b, lacking));
+        }
+        (pattern, other) | (other, pattern) if is_compr(other) && !may_give(a, b) => {
+            all_of(pattern, lacking);
+        }
+        _ => {}
+    });
 }
 
 /// What stands for each `_`, which is a variable of its own in OPA.
@@ -274,7 +307,7 @@ enum First {
     Any,
 }
 
-fn is_equal(callee: Callee) -> bool {
+pub(super) fn is_equal(callee: Callee) -> bool {
     matches!(callee, Callee::Builtin(builtin) if builtin.name == "equal")
 }
 

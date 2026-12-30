@@ -17,6 +17,7 @@ use super::{
     Context, Failure, Out, bounded, cert, failed, from_base64url, hex, is_unable, object, pem,
     text, unable,
 };
+use crate::builtins::primitives::{Work, extra, signatures};
 use crate::builtins::{jsons, time};
 use crate::number::Number;
 use crate::runes;
@@ -539,8 +540,8 @@ fn signed(context: &mut Context, keys: &[Jwk], header: &str, payload: &str) -> O
     let message = token.as_bytes();
     let signature = match (scheme_of(alg), &key.material) {
         (Some(Scheme::Mac(hash)), Material::Mac(secret)) => {
-            context.tick(10 + message.len() as u64 / 16)?;
-            sign::mac(secret, hash, message)
+            context.tick(10 + extra(Work::Mac) + message.len() as u64 / 16)?;
+            signatures::mac(hash, secret, message)?
         }
         (Some(Scheme::Mac(_)), Material::Public(Public::Ed25519(_))) => {
             return unable(sign::ED25519_SECRET);

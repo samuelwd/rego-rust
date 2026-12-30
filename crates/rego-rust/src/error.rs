@@ -53,6 +53,11 @@ pub enum LoadCode {
     /// [`Options::deadline`](crate::Options::deadline) ended
     /// [`Engine::query_with`](crate::Engine::query_with).
     Cancelled,
+    /// `fips_module_unavailable`: the crate was built with the `fips` feature, and
+    /// the OpenSSL FIPS module isn't the default provider of this process. The
+    /// message says what is missing. See
+    /// [FIPS](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md).
+    Fips,
 }
 
 impl LoadCode {
@@ -69,6 +74,7 @@ impl LoadCode {
             LoadCode::TooLarge => "policy_too_large",
             LoadCode::Function => "invalid_function",
             LoadCode::Cancelled => "cancelled",
+            LoadCode::Fips => "fips_module_unavailable",
         }
     }
 }
@@ -167,6 +173,10 @@ pub enum EvalCode {
     /// option that it's called with, such as a string that isn't UTF-8, or the
     /// evaluator has a bug.
     Internal,
+    /// `fips_module_unavailable`: a built-in function needed the OpenSSL FIPS
+    /// module, which was the default provider when the policy was loaded and can't
+    /// be used any more. Only with the `fips` feature.
+    Fips,
 }
 
 impl EvalCode {
@@ -185,6 +195,7 @@ impl EvalCode {
             EvalCode::DataConflict => "data_conflict",
             EvalCode::WrongEngine => "wrong_engine",
             EvalCode::Internal => "eval_internal_error",
+            EvalCode::Fips => "fips_module_unavailable",
         }
     }
 }
@@ -294,7 +305,7 @@ impl Places {
         next
     }
 
-    fn get(&self, at: At) -> Option<&Location> {
+    pub fn get(&self, at: At) -> Option<&Location> {
         self.all.get(at.checked_sub(self.first)? as usize)
     }
 }

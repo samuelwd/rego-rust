@@ -538,7 +538,8 @@ pub(crate) fn keyed<'v>(
                 let mut text = out.beside(left);
                 match other {
                     Value(Repr::Bytes(bytes)) => text.push_str(&runes::shown(bytes))?,
-                    _ => write_value(other, &Layout::default(), 0, &mut text)?,
+                    // A key in a key takes more of the stack than a value in a value.
+                    _ => with_room(|| write_value(other, &Layout::default(), 0, &mut text))?,
                 }
                 left -= text.len();
                 Cow::Owned(text.done())
@@ -586,7 +587,7 @@ pub(crate) fn key_text(key: &Value, mut out: Buffer) -> Result<String, Fault> {
     match key {
         Value(Repr::String(s, _)) => out.push_str(s)?,
         Value(Repr::Bytes(bytes)) => out.push_str(&runes::shown(bytes))?,
-        other => write_to(other, &mut out)?,
+        other => with_room(|| write_to(other, &mut out))?,
     }
     Ok(out.done())
 }

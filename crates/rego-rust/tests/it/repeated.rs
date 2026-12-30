@@ -51,7 +51,7 @@ fn a_function_gives_one_value_for_the_same_arguments() {
     }
 }
 
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 #[test]
 fn a_function_that_signs_gives_one_token() {
     let key = r#"{"kty": "EC", "crv": "P-256", "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0", "d": "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"}"#;
@@ -391,7 +391,7 @@ fn a_rule_is_tried_once_in_strict_mode() {
 }
 
 /// The same with OPA's own function that signs. OPA's answers are a token and `1`.
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 #[test]
 fn a_rule_that_signs_is_tried_once_in_strict_mode() {
     let sign = r#"io.jwt.encode_sign({"alg": "ES256"}, {}, {"kty": "EC", "crv": "P-256", "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0", "d": "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"})"#;

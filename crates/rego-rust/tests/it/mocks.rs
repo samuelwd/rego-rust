@@ -305,7 +305,7 @@ fn a_replacement_takes_as_many_arguments() {
 fn a_function_of_a_feature_replaces_another() {
     let sign = r#"p := y.headers["x-amz-date"] if y := object.get(
     {"method": "get", "url": "https://a.example.com/"},
-    {"aws_access_key": "a", "aws_secret_access_key": "b", "aws_region": "c", "aws_service": "s3"},
+    {"aws_access_key": "a", "aws_secret_access_key": "made-up-secret", "aws_region": "c", "aws_service": "s3"},
     0,
 ) with object.get as providers.aws.sign_req"#;
     let token =
@@ -314,18 +314,22 @@ fn a_function_of_a_feature_replaces_another() {
         "p := y if y := upper(\"type Query { a: Int }\") with upper as graphql.schema_is_valid";
     for (on, policy, want) in [
         (
-            cfg!(feature = "crypto"),
+            cfg!(any(feature = "crypto", feature = "fips")),
             token,
             "[{\"alg\": \"none\"}, {\"a\": 1}, \"\"]",
         ),
-        (cfg!(feature = "crypto"), sign, "\"19700101T000000Z\""),
         (
-            cfg!(feature = "crypto"),
+            cfg!(any(feature = "crypto", feature = "fips")),
+            sign,
+            "\"19700101T000000Z\"",
+        ),
+        (
+            cfg!(any(feature = "crypto", feature = "fips")),
             "p := y if y := upper(\"\") with upper as crypto.parse_private_keys",
             "null",
         ),
         (
-            cfg!(feature = "crypto"),
+            cfg!(any(feature = "crypto", feature = "fips")),
             "p := y if y := count([1 | upper(\"x\")]) with upper as crypto.x509.parse_certificates",
             "0",
         ),

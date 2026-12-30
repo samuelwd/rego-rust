@@ -278,7 +278,7 @@ fn ec(context: &mut Context, key: &Json, private: bool) -> Result<Material, Fail
     let x = point.len() - 1;
     point.extend(&*need(key, "y")?);
     context.tick(100)?;
-    if x != curve.size() || !curve.holds(&point) {
+    if x != curve.size() || !curve.holds(&point)? {
         return failed("a JWK's point is not on its curve");
     }
     if !private {

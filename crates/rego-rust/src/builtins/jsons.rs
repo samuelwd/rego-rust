@@ -153,7 +153,7 @@ pub fn read_document(context: &mut Context, text: &str) -> Result<Result<Value, 
 }
 
 /// The value of a JSON text, or why it has none.
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 pub fn read_json(context: &mut Context, text: &str) -> Result<Result<Value, String>, Failure> {
     match read(context, text)? {
         Ok(read) => counted(context, Ok(read)).map(Ok),

@@ -30,6 +30,8 @@ If rego-rust can't compute OPA's result, the evaluation ends with an [error](ref
 - `every` with a body under `with f as h`, where `f` is a function in the policy
 - A computed key in a `:=` pattern, such as `{input.f: v} := input.o`
 - `data.example[input.name]`, where `input.name` could select a function that depends on the same rule. rego-rust never returns a function there.
+- `y := y` or `y := [y]` in the body of an `every`, if a reference gave the outer `y` its value: `input.xs[y]; every x in input.zs { x == 1; y := y }`
+- With a list of [allowed functions](reference.md#allowed-functions) without `eq`, a policy that has no `=` of its own, such as `p := input.xs[input.i]`. OPA adds one when it compiles the policy.
 - Some rules that OPA rejects because of the order of their statements
 
 ## Policies that only rego-rust refuses
@@ -47,7 +49,7 @@ If rego-rust can't compute OPA's result, the evaluation ends with an [error](ref
 | A variable named `contains` | |
 | Importing `input` or `data` under its own name | `import input.input`, `import data.data` |
 | `input` in a pattern that declares other variables | `[input, x] := [1, 2]` |
-| An object pattern that gets a variable from an object comprehension | `{"name": n} := {k: v \| some k, v in x}` |
+| A variable that never gets a value, in a statement with a comprehension that reads another variable of the same body (`x`): as an argument, in a `with` value, or beside another such variable, or if the rule's head reads it although nothing makes it equal to a value | `y in [1 \| x]`, `z == [y, [1 \| x]]`, or `[y, [1 \| x]]` with `p := y` |
 | `input` or `data` in a key of a reference before `in`, if what follows `in` is under the same root (`data`, which includes rules, or `input`) as the reference. Leave out `some`. | `some data.b[input.id] in xs`, `some input.b[data.id] in input.xs` |
 | A variable that selects a rule in the same package, followed by a key | `data.example[n].a` |
 | A package without rules, below a rule of another package | `package example.u.z`, where `example` has a rule `u` |
@@ -233,6 +235,8 @@ These end the evaluation with `eval_internal_error` if the result depends on the
 | JWK with both `kty` and `Kty` | All |
 | Key or header with an unpaired surrogate, such as `\ud800` | All |
 | Header with a malformed number or escape | `io.jwt.encode_sign_raw` |
+
+With the [`fips` feature](fips.md#what-fips-mode-refuses), so do HMAC keys of less than 14 bytes, all RSA keys of less than 2,048 bits, and X25519 private keys. A policy that calls `crypto.md5` or `crypto.hmac.md5` fails to load.
 
 Other differences:
 

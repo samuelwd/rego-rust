@@ -136,6 +136,9 @@
 {"call": "sprintf(\"%v\", [[crypto.hmac.sha1(hex.decode(\"ff\"), \"k\")]])", "answer": "[\"b0ac7aff17ea25f142f923660a1f96c4063860fa\"]"}
 {"call": "sprintf(\"%v\", [[crypto.hmac.sha256(\"m\", hex.decode(\"fe\"))]])", "answer": "[\"35590877af4fdc2f6d7aa2fd3423aa59cc5478fba5f471304c90938c7f594868\"]"}
 {"call": "sprintf(\"%v\", [[crypto.hmac.sha512(hex.decode(\"ff\"), hex.decode(\"fe\"))]])", "answer": "[\"28a6cbe2ff8b839051415c628f69437d4b56d70848d6d7ea7bc0f0df38bb4e7deabd6b4ab2aab56fca166dee765ded93ae7c8c062833d2c9e6b3b9cdc6389007\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha1(hex.decode(\"ff\"), \"kkkkkkkkkkkkkkkk\")]])", "answer": "[\"f4dfc6da9b61cd4e1883948d165743aa33c9d451\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha256(\"m\", hex.decode(\"fefefefefefefefefefefefefefefefe\"))]])", "answer": "[\"02d771eaaf6e51d3cc9ed2e4527d703791eda3b9d9052ba20a44c3a0dc9e680b\"]"}
+{"call": "sprintf(\"%v\", [[crypto.hmac.sha512(hex.decode(\"ff\"), hex.decode(\"fefefefefefefefefefefefefefefefe\"))]])", "answer": "[\"dd0b0e70bc426449fba7d835433223b21baab3e87e7076201b56bcc3b2307bda875322d2670e87e7d88f66e096c889180b7ba5467567d937dce7554bddfc105b\"]"}
 {"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), hex.decode(\"ff\"))]])", "answer": "[true]"}
 {"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), hex.decode(\"fe\"))]])", "answer": "[false]"}
 {"call": "sprintf(\"%v\", [[crypto.hmac.equal(hex.decode(\"ff\"), \"\\ufffd\")]])", "answer": "[false]"}

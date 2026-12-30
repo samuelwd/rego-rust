@@ -1,18 +1,21 @@
-//! Base64, hexadecimal, digests and UUIDs. The digests are the `RustCrypto`
-//! crates'; nothing cryptographic is written here.
+//! Base64, hexadecimal, digests and UUIDs. The digests are those of
+//! `primitives`; nothing cryptographic is written here.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/encoding>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/crypto>
 
+use super::primitives;
 use super::raw::bytes;
+#[cfg(any(feature = "digests", feature = "fips"))]
+use super::{
+    Builtin,
+    primitives::{Digest, digests},
+};
 use super::{Context, Failure, Out, failed, text};
 use crate::value::Value;
 use base64::Engine as _;
 use base64::alphabet;
 use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
-use hmac::{Hmac, KeyInit, Mac};
-use md5::Digest;
 use std::fmt::Write as _;
-use std::hash::{BuildHasher, RandomState};
 
 /// As Go decodes: padding is needed, and stray bits at the end are let by.
 const STANDARD: GeneralPurpose = GeneralPurpose::new(
@@ -97,57 +100,74 @@ pub fn hex_decode(_: &mut Context, args: &[Value]) -> Out {
     Ok(Value::from_bytes(bytes))
 }
 
-pub fn md5(_: &mut Context, args: &[Value]) -> Out {
-    Ok(hex(&md5::Md5::digest(bytes(args, 0)?)))
-}
+/// The digests and MACs a policy asks for by name, but for those by MD5.
+#[cfg(any(feature = "digests", feature = "fips"))]
+pub static DIGESTS: &[Builtin] = table! {
+    "crypto.sha1" 1 named::sha1, raw named::sha1;
+    "crypto.sha256" 1 named::sha256, raw named::sha256;
+    "crypto.hmac.sha1" 2 named::hmac_sha1, raw named::hmac_sha1;
+    "crypto.hmac.sha256" 2 named::hmac_sha256, raw named::hmac_sha256;
+    "crypto.hmac.sha512" 2 named::hmac_sha512, raw named::hmac_sha512;
+    "crypto.hmac.equal" 2 named::hmac_equal, raw named::hmac_equal;
+};
 
-pub fn sha1(_: &mut Context, args: &[Value]) -> Out {
-    Ok(hex(&sha1::Sha1::digest(bytes(args, 0)?)))
-}
+#[cfg(all(feature = "digests", not(feature = "fips")))]
+pub static MD5: &[Builtin] = table! {
+    "crypto.md5" 1 named::md5, raw named::md5;
+    "crypto.hmac.md5" 2 named::hmac_md5, raw named::hmac_md5;
+};
 
-pub fn sha256(_: &mut Context, args: &[Value]) -> Out {
-    Ok(hex(&sha2::Sha256::digest(bytes(args, 0)?)))
-}
+#[cfg(any(feature = "digests", feature = "fips"))]
+mod named {
+    use super::primitives::{Work, extra};
+    use super::{Context, Digest, Out, Value, bytes, digests, hex};
 
-fn mac<M: Mac + KeyInit>(args: &[Value]) -> Out {
-    let (message, key) = (bytes(args, 0)?, bytes(args, 1)?);
-    let mut mac =
-        <M as KeyInit>::new_from_slice(key).map_err(|e| Failure::Failed(e.to_string()))?;
-    mac.update(message);
-    Ok(hex(&mac.finalize().into_bytes()))
-}
+    fn digest(context: &mut Context, kind: Digest, args: &[Value]) -> Out {
+        context.tick(extra(Work::Digest))?;
+        Ok(hex(&digests::digest(kind, bytes(args, 0)?)?))
+    }
 
-pub fn hmac_md5(_: &mut Context, args: &[Value]) -> Out {
-    mac::<Hmac<md5::Md5>>(args)
-}
+    pub fn sha1(context: &mut Context, args: &[Value]) -> Out {
+        digest(context, Digest::Sha1, args)
+    }
 
-pub fn hmac_sha1(_: &mut Context, args: &[Value]) -> Out {
-    mac::<Hmac<sha1::Sha1>>(args)
-}
+    pub fn sha256(context: &mut Context, args: &[Value]) -> Out {
+        digest(context, Digest::Sha256, args)
+    }
 
-pub fn hmac_sha256(_: &mut Context, args: &[Value]) -> Out {
-    mac::<Hmac<sha2::Sha256>>(args)
-}
+    fn mac(context: &mut Context, kind: Digest, args: &[Value]) -> Out {
+        context.tick(extra(Work::Mac))?;
+        let (message, key) = (bytes(args, 0)?, bytes(args, 1)?);
+        Ok(hex(&digests::mac(kind, key, message)?))
+    }
 
-pub fn hmac_sha512(_: &mut Context, args: &[Value]) -> Out {
-    mac::<Hmac<sha2::Sha512>>(args)
-}
+    pub fn hmac_sha1(context: &mut Context, args: &[Value]) -> Out {
+        mac(context, Digest::Sha1, args)
+    }
 
-/// Compares digests of the two with a key made for the comparison, so the time
-/// taken says nothing of where they differ.
-pub fn hmac_equal(_: &mut Context, args: &[Value]) -> Out {
-    let (a, b) = (bytes(args, 0)?, bytes(args, 1)?);
-    let key = RandomState::new().hash_one(0).to_be_bytes();
-    let digest = |bytes: &[u8]| {
-        let mac = <Hmac<sha2::Sha256> as KeyInit>::new_from_slice(&key);
-        mac.map(|mut mac| {
-            mac.update(bytes);
-            mac
-        })
-        .map_err(|e| Failure::Failed(e.to_string()))
-    };
-    let b = digest(b)?.finalize().into_bytes();
-    Ok(digest(a)?.verify_slice(&b).is_ok().into())
+    pub fn hmac_sha256(context: &mut Context, args: &[Value]) -> Out {
+        mac(context, Digest::Sha256, args)
+    }
+
+    pub fn hmac_sha512(context: &mut Context, args: &[Value]) -> Out {
+        mac(context, Digest::Sha512, args)
+    }
+
+    /// Takes a time that says nothing of where the two differ.
+    pub fn hmac_equal(context: &mut Context, args: &[Value]) -> Out {
+        context.tick(extra(Work::Random))?;
+        Ok(digests::equal(bytes(args, 0)?, bytes(args, 1)?)?.into())
+    }
+
+    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    pub fn md5(context: &mut Context, args: &[Value]) -> Out {
+        digest(context, Digest::Md5, args)
+    }
+
+    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    pub fn hmac_md5(context: &mut Context, args: &[Value]) -> Out {
+        mac(context, Digest::Md5, args)
+    }
 }
 
 /// A random UUID, the same for the same text all evaluation long. It names
@@ -157,8 +177,8 @@ pub fn uuid_rfc4122(context: &mut Context, args: &[Value]) -> Out {
     if let Some(value) = context.drawn.get(&args[0]) {
         return Ok(value.clone());
     }
-    let half = |salt: u8| u128::from(RandomState::new().hash_one(salt));
-    let bits = half(0) << 64 | half(1);
+    context.tick(primitives::extra(primitives::Work::Random))?;
+    let bits = primitives::random()?;
     // Version 4, and the variant RFC 4122 names.
     let bits = bits & !(0xf << 76) & !(0x3 << 62) | 0x4 << 76 | 0x2 << 62;
     let all = format!("{bits:032x}");

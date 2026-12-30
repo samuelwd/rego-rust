@@ -21,11 +21,11 @@
 //! touched is not in it, but a limit on the process ends one that asks for much.
 //!
 //! It needs every function there is, so it runs with all their features alone.
+//! In the FIPS build it runs those that this build has.
 #![cfg(all(
     target_os = "linux",
-    feature = "crypto",
-    feature = "graphql",
-    feature = "json-schema"
+    feature = "json-schema",
+    any(all(feature = "crypto", feature = "graphql"), feature = "fips")
 ))]
 
 mod shapes;
@@ -42,6 +42,14 @@ use std::time::{Duration, Instant};
 
 /// Each function with the kinds of its arguments.
 const FUNCTIONS: &str = include_str!("functions.txt");
+
+/// Those that this build has: with `fips` there is no `graphql` and no MD5.
+fn functions() -> impl DoubleEndedIterator<Item = &'static str> {
+    let is_here = |line: &&str| {
+        !cfg!(feature = "fips") || !(line.starts_with("graphql.") || line.contains("md5"))
+    };
+    FUNCTIONS.lines().filter(is_here)
+}
 
 /// Without optimisation everything is slower, so the test asks less of it.
 const DEBUG: bool = cfg!(debug_assertions);
@@ -108,8 +116,7 @@ fn is_stoppable() -> bool {
 
 #[test]
 fn every_function_has_its_arguments_here() {
-    let mut listed: Vec<(&str, usize)> = FUNCTIONS
-        .lines()
+    let mut listed: Vec<(&str, usize)> = functions()
         .map(|line| {
             let mut words = line.split(' ');
             (words.next().unwrap_or_default(), words.count())
@@ -188,7 +195,7 @@ static MUCH: Mutex<()> = Mutex::new(());
 
 /// Calls each function in a process of its own, with these variables.
 fn look_at_all(variables: &[(&str, &str)]) {
-    let left = Mutex::new(FUNCTIONS.lines().rev().collect::<Vec<_>>());
+    let left = Mutex::new(functions().rev().collect::<Vec<_>>());
     let bad = Mutex::new(String::new());
     let given = variables.iter().find(|(name, _)| *name == "BOUNDS_ONLY");
     let only = given.map_or_else(

@@ -45,11 +45,19 @@ See [Change data](https://github.com/samuelwd/rego-rust/blob/main/docs/reference
 - Limits the steps, memory, and recursion depth of each evaluation
 - Ends an evaluation at a [deadline](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#cancellation), or from another thread
 - Limits how many long calls each caller can run at the same time (`LongCalls`)
+- Can limit policies to the built-in functions that you [allow](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#allowed-functions)
+- Can return the [paths in `input`](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#input-paths) that a policy reads (experimental)
 - Restricts `http.send` and `net.lookup_ip_addr` to the hosts that you allow, and limits the number of requests, their total time, and the body size
 - Matches regular expressions without backtracking, which prevents ReDoS, and counts long searches toward the step limit
 - Contains no `unsafe` code. Some dependencies do.
+- Uses a FIPS 140-3 validated module, the OpenSSL FIPS Provider, for all cryptography in a build with the [`fips` feature](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md)
 
 ## Performance
+
+rego-rust introduces notable performance gains by leveraging Rust and algorithmic improvements, such as a rule index and hash lookups, over the following implementations:
+
+- [OPA](https://github.com/open-policy-agent/opa) 1.22.2: 14.6x to 6,820x in the table below, and 2.1x to 352x over HTTP
+- [regorus](https://github.com/microsoft/regorus) 0.15.0: 2.9x to 1,440x in the table below
 
 Median time per evaluation, compared with OPA 1.22.2 and [regorus](https://github.com/microsoft/regorus) 0.15.0:
 
@@ -104,7 +112,7 @@ For behavior that differs from OPA, see [Differences from OPA](https://github.co
 
 ```toml
 [dependencies]
-rego-rust = "0.1"
+rego-rust = "0.2"
 ```
 
 To use the version in the repository instead of a release:
@@ -216,9 +224,11 @@ With the default settings, the server needs up to 4 GiB of memory. [Sizes](https
 | Feature | Default | Functions |
 |---|---|---|
 | `crypto` | Yes | `io.jwt.*`, `crypto.x509.*`, `crypto.parse_private_keys`, `providers.aws.sign_req` |
+| `digests` | Yes | `crypto.md5`, `crypto.sha1`, `crypto.sha256`, `crypto.hmac.*`. Included in `crypto`. |
 | `graphql` | Yes | `graphql.*` |
 | `json-schema` | Yes | `json.match_schema`, `json.verify_schema` |
 | `network` | No | `http.send`, `net.lookup_ip_addr` |
+| `fips` | No | Those of `crypto` and `digests` except MD5, with an OpenSSL FIPS module. See [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md). |
 
 A policy that calls a function from a disabled feature fails to load.
 

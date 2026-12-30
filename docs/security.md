@@ -18,7 +18,7 @@ Report vulnerabilities as described in [SECURITY.md](../SECURITY.md).
 - **Callers that share an `Engine`:** They also share its limits on [long calls and requests](reference.md#cancellation). While one caller's calls reach a limit, the evaluations of the others that need such a call return `engine_busy` at once instead of waiting until their deadline. To keep callers apart, set [`Options::with_long_calls`](reference.md#cancellation) for each.
 - **Memory:** Limit the memory of the process, and set `Limits::size` well below that. `size` is an estimate, and doesn't include the policy, the data, the input, or the [lookup tables](lookups.md). A process that runs out of memory aborts, along with all its other requests.
 - **Untrusted policies:** Limit their length, and evaluate them in a separate process.
-- **Untrusted queries:** A query can do everything that a policy can, and read all of the data. Preparing one can take as long as loading a policy of the same length: up to 1.9 seconds and 0.6 GB of memory for 1 MB, and 33 seconds and 10 GB for the maximum of 16 MiB, on an Intel Xeon Platinum 8375C. Limit the length, and prepare the query with a deadline: [`Engine::query_with`](reference.md#cancellation).
+- **Untrusted queries:** A query can do everything that a policy can, and read all of the data. Preparing one can take as long as loading a policy of the same length: up to 4 seconds and 0.6 GB of memory for 1 MB, and 33 seconds and 10 GB for the maximum of 16 MiB, on an Intel Xeon Platinum 8375C. Limit the length, and prepare the query with a deadline: [`Engine::query_with`](reference.md#cancellation).
 - **Result length:** Serialize results with [`json::to_json_within`](reference.md#values). The JSON of a small value can take gigabytes.
 - **Private keys:** Don't log or return the results of `crypto.parse_private_keys`, `crypto.x509.parse_rsa_private_key`, and `crypto.x509.parse_keypair`. They contain the private key.
 - **Custom functions:** Return `FunctionError::halt` if an undefined call could allow a request, as in `not acme.is_blocked(input.user)`. Set a timeout on everything that a [custom function](reference.md#custom-functions) waits for: its time doesn't count toward `steps`.
@@ -108,7 +108,7 @@ The bound on memory also holds for arguments of 4 MB, with a size limit of 64 Mi
 Other arguments can exceed the bounds, which also don't cover:
 
 - **Rules and comprehensions that collect values:** In [tests](testing.md#limits-and-memory) with the default limits, an evaluation used at most 1.3 times the size limit.
-- **Loading:** The worst policy measured, with comprehensions nested 60 deep, used 600 bytes of memory for each byte of source: 0.6 GB for 1 MB, and 10 GB for the maximum of 16 MiB.
+- **Loading:** The worst policy measured, with comprehensions nested 60 deep, used 600 bytes of memory for each byte of source: 0.6 GB for 1 MB, and 10 GB for the maximum of 16 MiB. A small policy can use more for each byte, up to about 0.15 GB in all.
 
 ## Network access
 
@@ -140,7 +140,7 @@ Remaining risks:
 
 ## Tokens, certificates, and keys
 
-- **Cryptography:** `aws-lc-rs` creates and verifies all signatures, and compares HMACs in constant time.
+- **Cryptography:** `aws-lc-rs` creates and verifies all signatures, and compares HMACs in constant time. With the [`fips` feature](fips.md), an OpenSSL FIPS module does.
 - **Algorithm confusion:** `io.jwt.decode_verify` never uses a public key as an HMAC secret, and rejects `alg: none`. The `io.jwt.verify_hs*` functions [can't make that distinction](#checks-to-make-in-your-policy).
 - **Keys in the token:** The `jwk`, `jku`, `x5u`, and `x5c` headers are ignored.
 - **Error messages:** They never contain a key or a secret that you pass to a function for tokens, certificates, or signatures. They can contain other values from the data and input. The messages of [`uri.parse`](reference.md#evaluation-errors) and `http.send` contain the whole URL if it's invalid, with a password in it. Those of `http.send` always contain the query, such as `?key=...`. So put credentials into a header.
@@ -168,7 +168,7 @@ These functions behave as in OPA, and accept some tokens and certificates that a
 - **`io.jwt.verify_hs256`, `io.jwt.verify_hs384`, and `io.jwt.verify_hs512`:** Accept any string as the secret, including an empty one or a public key. Don't let the token or the caller select the function.
 - **`kid`:** A key that matches the token's `kid` is used for every algorithm that fits it, even if the `alg` of the key is different.
 - **Elliptic curves:** The curve doesn't have to match the algorithm. For example, an ES256 signature by a P-521 key is valid.
-- **RSA key size:** Keys of 1,024 bits can verify signatures.
+- **RSA key size:** Keys of 1,024 bits can verify signatures, except with the [`fips` feature](fips.md#what-fips-mode-refuses).
 - **Certificates as token keys:** The dates and issuer of the certificate aren't checked. Verify it first with `crypto.x509.parse_and_verify_certificates_with_options`.
 - **`crypto.x509.parse_and_verify_certificates`:** Trusts the first certificate in the list. Don't take that one from the caller.
 - **`DNSName`:** Without this option, the name in the certificate isn't checked.

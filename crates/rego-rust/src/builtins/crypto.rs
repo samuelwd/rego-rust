@@ -3,7 +3,7 @@
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/crypto>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/providers.aws>
 //!
-//! `aws-lc-rs` makes and checks every signature and MAC. What is written here
+//! `primitives` makes and checks every signature and MAC. What is written here
 //! is what OPA adds to that: which algorithm may be used with which key, how
 //! tokens, keys and certificates are read, and the rules of a chain. OPA takes
 //! these from Go's standard library and `lestrrat-go/jwx`, and so do we; each
@@ -68,7 +68,7 @@ const MAX_BITS: usize = 16_384;
 
 /// Ends the evaluation: OPA has an answer here that this engine cannot give.
 /// An ordinary failure would let `not` turn it into a yes.
-fn unable<T>(what: &str) -> Result<T, Failure> {
+pub fn unable<T>(what: &str) -> Result<T, Failure> {
     let message = format!("this engine cannot do what OPA would: {what}");
     Err(Fault::new(EvalCode::Internal, message).into())
 }

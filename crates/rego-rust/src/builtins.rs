@@ -5,7 +5,6 @@
 //! One this engine lacks is refused when the policy is loaded, by name.
 
 mod collections;
-mod encoding;
 mod glob;
 mod globs;
 // Each part is used by some feature.
@@ -20,6 +19,7 @@ pub(crate) mod kept;
 mod net;
 mod numbers;
 mod order;
+mod primitives;
 pub(crate) mod raw;
 pub(crate) mod regexes;
 pub mod rego;
@@ -31,7 +31,7 @@ mod units;
 mod uri;
 
 use crate::buffer::Buffer;
-use crate::error::{EvalCode, Fault};
+use crate::error::{EvalCode, Fault, LoadError};
 use crate::host::Host;
 use crate::number::{Digits, Number};
 use crate::stop::{Places, Stop};
@@ -492,14 +492,15 @@ macro_rules! table {
             name: $name,
             arity: $arity,
             run: $run,
-            raw: [$(Some($raw as Run),)? None][0],
+            raw: [$(Some($raw as crate::builtins::Run),)? None][0],
         }),*]
     };
 }
 
 // Here, and not above, because they use the macro.
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 mod crypto;
+mod encoding;
 #[cfg(feature = "graphql")]
 mod graphql;
 #[cfg(feature = "json-schema")]
@@ -509,7 +510,11 @@ mod network;
 
 /// Tables of functions that a feature of the crate brings.
 static MORE: &[&[Builtin]] = &[
-    #[cfg(feature = "crypto")]
+    #[cfg(any(feature = "digests", feature = "fips"))]
+    encoding::DIGESTS,
+    #[cfg(all(feature = "digests", not(feature = "fips")))]
+    encoding::MD5,
+    #[cfg(any(feature = "crypto", feature = "fips"))]
     crypto::TABLE,
     #[cfg(feature = "graphql")]
     graphql::TABLE,
@@ -639,14 +644,6 @@ static TABLE: &[Builtin] = table! {
     "base64url.decode" 1 encoding::base64url_decode, raw raw::unreadable;
     "hex.encode" 1 encoding::hex_encode, raw encoding::hex_encode;
     "hex.decode" 1 encoding::hex_decode, raw raw::unreadable;
-    "crypto.md5" 1 encoding::md5, raw encoding::md5;
-    "crypto.sha1" 1 encoding::sha1, raw encoding::sha1;
-    "crypto.sha256" 1 encoding::sha256, raw encoding::sha256;
-    "crypto.hmac.md5" 2 encoding::hmac_md5, raw encoding::hmac_md5;
-    "crypto.hmac.sha1" 2 encoding::hmac_sha1, raw encoding::hmac_sha1;
-    "crypto.hmac.sha256" 2 encoding::hmac_sha256, raw encoding::hmac_sha256;
-    "crypto.hmac.sha512" 2 encoding::hmac_sha512, raw encoding::hmac_sha512;
-    "crypto.hmac.equal" 2 encoding::hmac_equal, raw encoding::hmac_equal;
     "uuid.parse" 1 encoding::uuid_parse, raw raw::uuid_parse;
     "uuid.rfc4122" 1 encoding::uuid_rfc4122, raw encoding::uuid_rfc4122;
     "urlquery.encode" 1 uri::encode, raw uri::encode;
@@ -684,12 +681,31 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
     TABLE.iter().chain(MORE.iter().copied().flatten())
 }
 
+/// Whether what the built-ins need of the process is there, which a policy is
+/// refused without even when it calls none of them.
+pub fn ready() -> Result<(), LoadError> {
+    #[cfg(feature = "fips")]
+    if let Err(why) = primitives::ready() {
+        let message = format!("the OpenSSL FIPS module can't be used: {why}");
+        let at = crate::error::Location::default();
+        return Err(LoadError::new(crate::error::LoadCode::Fips, &at, message));
+    }
+    Ok(())
+}
+
 pub fn find(name: &str) -> Option<&'static Builtin> {
     BY_NAME.get(name).copied()
 }
 
 const NETWORK: &str = "this was built without the `network` feature";
 const KEYS: &str = "OPA has no such function, or this was built without the `crypto` feature";
+/// The digests by name, but for MD5.
+const DIGESTS: &str = "this was built without the `digests` feature";
+const MD5: &str = if cfg!(feature = "fips") {
+    "FIPS mode has no MD5"
+} else {
+    DIGESTS
+};
 const DEPRECATED: &str = "it is deprecated, and Rego v1 refuses it";
 
 const GRAPHQL: &str = "OPA has no such function, or this was built without the `graphql` feature";
@@ -703,6 +719,11 @@ static UNSUPPORTED: &[(&str, &str)] = &[
     ("graphql.", GRAPHQL),
     ("json.match_schema", SCHEMA),
     ("json.verify_schema", SCHEMA),
+    ("crypto.md5", MD5),
+    ("crypto.hmac.md5", MD5),
+    ("crypto.sha1", DIGESTS),
+    ("crypto.sha256", DIGESTS),
+    ("crypto.hmac.", DIGESTS),
     ("crypto.x509.", KEYS),
     ("crypto.parse_private_keys", KEYS),
     ("io.jwt.", KEYS),
@@ -771,6 +792,11 @@ pub fn before(name: &str) -> usize {
 pub fn last_before(place: usize) -> &'static str {
     let last = place.checked_sub(1).and_then(|at| NAMES.get(at));
     last.copied().unwrap_or_default()
+}
+
+/// Whether OPA has a built-in of this name, whether or not this engine does.
+pub fn is_known(name: &str) -> bool {
+    find(name).is_some() || unsupported(name).is_some()
 }
 
 pub fn unsupported(name: &str) -> Option<&'static str> {

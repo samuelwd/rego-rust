@@ -149,3 +149,50 @@ fn a_rule_index_changes_no_answer() {
     assert_eq!(p_with(&policy, r#"{"role": "none", "n": 8}"#), r#"{"all"}"#);
     assert_eq!(p_with(&policy, r#"{"n": 8}"#), r#"{"all"}"#);
 }
+
+/// Each with OPA 1.22.2's answer. An object pattern gets nothing from a
+/// comprehension on its right, but OPA takes the statement when the comprehension
+/// reads a variable of the same body and nothing but the head needs the result.
+#[test]
+fn an_object_pattern_takes_its_values_from_a_comprehension() {
+    const INPUT: &str = r#"{"x": {"name": "bob"}, "y": {"name": "bob", "z": 1}, "xs": [{"name": "a"}, {"name": "b"}]}"#;
+    let of = |key: &str, rest: &str| {
+        format!(
+            "p := n if {{ x := input.{key}; {{\"name\": n}} := {{k: v | some k, v in x}}{rest} }}"
+        )
+    };
+    for (policy, want) in [
+        (of("x", ""), "\"bob\""),
+        // Another key, or none.
+        (of("y", ""), "undefined"),
+        (of("xs[0]", ""), "\"a\""),
+        // The next statement compares what this one gave.
+        (of("x", "; n = \"bob\""), "\"bob\""),
+        (of("x", "; n = \"eve\""), "undefined"),
+        (of("x", "; {\"name\": n} = {k: \"eve\" | some k, _ in x}"), "undefined"),
+        // The comprehension reads what a later statement gives.
+        (
+            "p := n if { {\"name\": n} = {k: v | some k, v in x}; x = input.x }".into(),
+            "\"bob\"",
+        ),
+        (
+            "p := {n | some x in input.xs; {\"name\": n} = {k: v | some k, v in x}}".into(),
+            "{\"a\", \"b\"}",
+        ),
+        (
+            "p if { every o in input.xs { x := o; {\"name\": n} = {k: v | some k, v in x} } }".into(),
+            "true",
+        ),
+        (
+            "p := [n, z] if { x := input.y; {\"name\": n, \"z\": z} = {k: v | some k, v in x} }".into(),
+            "[\"bob\", 1]",
+        ),
+        // One within the other.
+        (
+            "p := n if { x := input.x; {\"name\": n} = {k: v | y := x; k := \"name\"; {\"name\": v} = {j: u | some j, u in y}} }".into(),
+            "\"bob\"",
+        ),
+    ] {
+        assert_eq!(p_with(&policy, INPUT), want, "{policy}");
+    }
+}

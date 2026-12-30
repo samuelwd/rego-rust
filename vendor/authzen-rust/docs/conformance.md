@@ -43,7 +43,7 @@
 Run it against the server, the client, and the blocking client of this repository:
 
 ```sh
-cargo test -p authzen-rust --all-features --test conformance -- --nocapture
+cargo test -p authzen-rust --features server,signed-metadata --test conformance -- --nocapture
 ```
 
 `scripts/check.sh` runs it too. A warning fails the test, like a failure, except for the known difference below.

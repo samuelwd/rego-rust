@@ -1,11 +1,14 @@
 //! Calls with the answers OPA 1.22.2 gave, one to a line in `recorded/`. A
 //! line with no `answer` has none in OPA either.
 
-use super::empty;
+use super::{empty, is_missing};
 use rego_rust::{Engine, Options, Value, json};
 use std::fmt::Write as _;
 
-#[cfg(all(feature = "crypto", feature = "graphql", feature = "json-schema"))]
+#[cfg(any(
+    all(feature = "crypto", feature = "graphql", feature = "json-schema"),
+    all(feature = "fips", feature = "json-schema")
+))]
 /// What a call and an answer look like as text: through JSON, where a set is an
 /// array, and with each number as it is written.
 fn as_json(value: &Value) -> String {
@@ -17,13 +20,25 @@ fn as_json(value: &Value) -> String {
 /// engine has none, the evaluation ends and says which limit it was: with no
 /// value, or `false`, a policy that forbids something would allow it. `ENDED`
 /// holds how many end, so that an error does not take the place of an answer.
-#[cfg(all(feature = "crypto", feature = "graphql", feature = "json-schema"))]
+#[cfg(any(
+    all(feature = "crypto", feature = "graphql", feature = "json-schema"),
+    all(feature = "fips", feature = "json-schema")
+))]
 #[test]
 fn a_limit_is_an_answer_or_an_error_and_never_silence() {
-    const ENDED: usize = 342;
-    let (mut ended, mut wrong) = (0, Vec::new());
-    for line in include_str!("recorded/limits.jsonl").lines() {
-        let line = json::parse(line).expect("a line is JSON");
+    /// Those that end in every build, those with a key that FIPS mode refuses, and
+    /// those of functions that the FIPS build lacks.
+    const ENDED: [usize; 3] = if cfg!(feature = "fips") {
+        [299, 87, 0]
+    } else {
+        [299, 0, 43]
+    };
+    let (mut ended, mut wrong) = ([0; 3], Vec::new());
+    for text in include_str!("recorded/limits.jsonl").lines() {
+        if is_missing(text) {
+            continue;
+        }
+        let line = json::parse(text).expect("a line is JSON");
         let call = line.get_str("call").and_then(Value::as_str);
         let policy = format!("package t\np := {}", call.expect("a call"));
         let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
@@ -31,7 +46,13 @@ fn a_limit_is_an_answer_or_an_error_and_never_silence() {
         let ours = match engine.eval(&query, &empty(), None, &Options::default()) {
             Err(error) => {
                 assert!(!error.message.is_empty(), "{line}");
-                ended += 1;
+                let refused = error.message.contains("FIPS mode refuses");
+                let elsewhere = text.contains("graphql.") || text.contains("md5");
+                ended[if refused {
+                    1
+                } else {
+                    2 * usize::from(elsewhere)
+                }] += 1;
                 continue;
             }
             Ok(results) => results.first().map(|row| as_json(&row["x"])),
@@ -48,8 +69,16 @@ fn a_limit_is_an_answer_or_an_error_and_never_silence() {
 /// Runs every call of a recording and compares the answers.
 #[track_caller]
 fn same_as_opa(recording: &str) {
+    // MACs with a key of one byte, which FIPS mode refuses.
+    let is_short = |line: &str| {
+        let keys = [r#"\"k\")"#, r#"decode(\"fe\"))"#];
+        cfg!(feature = "fips")
+            && line.contains("crypto.hmac.sha")
+            && keys.iter().any(|key| line.contains(key))
+    };
     let calls: Vec<Value> = recording
         .lines()
+        .filter(|line| !is_missing(line) && !is_short(line))
         .map(|line| json::parse(line).expect("a line is JSON"))
         .collect();
     let mut policy = String::from("package t\n");

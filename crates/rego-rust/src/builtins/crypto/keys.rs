@@ -8,24 +8,14 @@
 use super::der::{
     Bits, Der, Element, INTEGER, NULL, OCTETS, OID, Oid, SEQUENCE, inside, malformed,
 };
-use super::{Context, Failure, MAX_BITS, Secret, failed, sign, to_base64, too_large, unable};
+use super::{Context, Failure, MAX_BITS, Secret, failed, to_base64, too_large, unable};
+pub use crate::builtins::primitives::{Curve, Level};
+use crate::builtins::primitives::{Work, extra, signatures};
 use crate::number::Number;
 use crate::value::{Repr, Value};
-use aws_lc_rs::agreement;
-use aws_lc_rs::signature as lc;
 use num_bigint::{BigInt, BigUint, Sign};
 use num_traits::{One, Zero};
 use zeroize::Zeroizing;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Curve {
-    /// Its public keys are read and shown, and used for nothing: `aws-lc-rs`
-    /// does not have it.
-    P224,
-    P256,
-    P384,
-    P521,
-}
 
 impl Curve {
     /// A coordinate's length in bytes.
@@ -65,27 +55,19 @@ impl Curve {
     }
 
     /// Whether the point is on this curve.
-    pub fn holds(self, point: &[u8]) -> bool {
-        let algorithm = match self {
-            Curve::P224 => return on_p224(point),
-            Curve::P256 => &lc::ECDSA_P256_SHA256_ASN1,
-            Curve::P384 => &lc::ECDSA_P384_SHA384_ASN1,
-            Curve::P521 => &lc::ECDSA_P521_SHA512_ASN1,
-        };
-        point.len() == 1 + 2 * self.size()
-            && point[0] == 4
-            && lc::ParsedPublicKey::new(algorithm, point).is_ok()
+    pub fn holds(self, point: &[u8]) -> Result<bool, Failure> {
+        if self == Curve::P224 {
+            return Ok(on_p224(point));
+        }
+        Ok(point.len() == 1 + 2 * self.size() && point[0] == 4 && signatures::is_on(self, point)?)
     }
 
     /// The public key of a private one, or nothing when it is out of range.
     fn point(self, d: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
-        let algorithm = match self {
-            Curve::P224 => return unable("read a private key on the curve P-224"),
-            Curve::P256 => &agreement::ECDH_P256,
-            Curve::P384 => &agreement::ECDH_P384,
-            Curve::P521 => &agreement::ECDH_P521,
-        };
-        Ok(public_of(algorithm, d))
+        if self == Curve::P224 {
+            return unable("read a private key on the curve P-224");
+        }
+        signatures::ec_public(self, d)
     }
 }
 
@@ -111,19 +93,6 @@ fn on_p224(point: &[u8]) -> bool {
     // Three times the prime keeps what is taken away from passing zero.
     let right = &x * &x * &x + &prime * 3u32 - &x * 3u32 + number(&B);
     &y * &y % &prime == right % &prime
-}
-
-fn public_of(algorithm: &'static agreement::Algorithm, d: &[u8]) -> Option<Vec<u8>> {
-    let key = agreement::PrivateKey::from_private_key(algorithm, d).ok()?;
-    Some(key.compute_public_key().ok()?.as_ref().to_vec())
-}
-
-/// ML-DSA's three sizes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Level {
-    L44,
-    L65,
-    L87,
 }
 
 pub fn ml_dsa_level(oid: &[u32]) -> Option<Level> {
@@ -295,7 +264,7 @@ pub fn public(
         EC => {
             let curve = Curve::of(&Der(algorithm.parameters).oid("elliptic curve")?)?;
             context.tick(100)?;
-            if !curve.holds(&data) {
+            if !curve.holds(&data)? {
                 return malformed("elliptic curve point");
             }
             Public::Ec { curve, point: data }
@@ -322,7 +291,7 @@ pub fn public(
             None => return Ok(None),
             Some(level) => {
                 context.tick(300)?;
-                if !plain || lc::ParsedPublicKey::new(sign::ml_dsa(level), &data).is_err() {
+                if !plain || !signatures::is_ml_dsa(level, &data)? {
                     return malformed("ML-DSA public key");
                 }
                 Public::MlDsa(level, data)
@@ -372,7 +341,7 @@ pub fn pkcs8(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
         X25519 if plain => {
             let d = Der(key).element(OCTETS, WHAT)?.body;
             context.tick(500)?;
-            match public_of(&agreement::X25519, d) {
+            match signatures::x25519_public(d)? {
                 Some(public) => Ok(Private::X25519 {
                     d: Zeroizing::new(d.to_vec()),
                     public,
@@ -388,18 +357,10 @@ pub fn pkcs8(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
             let ([0x80, 32, seed @ ..], true) = (key, plain && key.len() == 34) else {
                 return failed("ML-DSA private keys are read as a seed only");
             };
-            context.tick(1500)?;
-            let algorithm = match level {
-                Level::L44 => &lc::ML_DSA_44_SIGNING,
-                Level::L65 => &lc::ML_DSA_65_SIGNING,
-                Level::L87 => &lc::ML_DSA_87_SIGNING,
-            };
-            match lc::PqdsaKeyPair::from_seed(algorithm, seed) {
-                Ok(pair) => {
-                    use lc::KeyPair as _;
-                    Ok(Private::MlDsa(level, pair.public_key().as_ref().to_vec()))
-                }
-                Err(_) => malformed("ML-DSA private key"),
+            context.tick(1500 + extra(Work::MlDsaRead(level)))?;
+            match signatures::ml_dsa_public(level, seed)? {
+                Some(public) => Ok(Private::MlDsa(level, public)),
+                None => malformed("ML-DSA private key"),
             }
         }
     }
@@ -414,14 +375,11 @@ impl Der<'_> {
 
 /// An Ed25519 key from its seed. `None` when the seed is not 32 bytes.
 pub fn ed25519(context: &mut Context, seed: &[u8]) -> Result<Option<Private>, Failure> {
-    use lc::KeyPair as _;
     context.tick(500)?;
-    let Ok(pair) = lc::Ed25519KeyPair::from_seed_unchecked(seed) else {
-        return Ok(None);
-    };
-    Ok(Some(Private::Ed25519 {
+    let public = signatures::ed25519_public(seed)?;
+    Ok(public.map(|public| Private::Ed25519 {
         seed: Zeroizing::new(seed.to_vec()),
-        public: pair.public_key().as_ref().to_vec(),
+        public,
     }))
 }
 
@@ -452,7 +410,7 @@ pub fn sec1(context: &mut Context, bytes: &[u8], named: Option<Oid>) -> Result<P
     }
     let mut d = Zeroizing::new(vec![0; size]);
     d[size - key.len()..].copy_from_slice(key);
-    context.tick(1000)?;
+    context.tick(1000 + extra(Work::EcRead(curve)))?;
     match curve.point(&d)? {
         Some(point) => Ok(Private::Ec { curve, d, point }),
         None => malformed(WHAT),
@@ -549,7 +507,7 @@ fn bits(number: &[u8]) -> usize {
 
 impl RsaPrivate {
     /// `dP`, `dQ` and `qInv`. Ordinary whole-number arithmetic: these say
-    /// nothing the key does not, and `aws-lc-rs` checks them before use.
+    /// nothing the key does not, and `primitives` checks them before use.
     ///
     /// The two primes may be far longer than a modulus that nobody has held them
     /// against, so they are what this is charged for.
@@ -574,7 +532,7 @@ impl RsaPrivate {
         })
     }
 
-    /// What Go's `checkPrivateKey` asks and `aws-lc-rs` does not. The library
+    /// What Go's `checkPrivateKey` asks and `primitives` does not. That
     /// checks the rest when it takes a key of two primes with all its numbers:
     /// that `n` is `pq`, that `d`, `dP` and `dQ` undo `e`, and that `qInv` undoes
     /// `q`. It does so in constant time, and clears what it used; so does this.

@@ -1,7 +1,7 @@
 //! Terms into expressions and patterns, and `=` between them.
 
 use super::expand::same;
-use super::{Fail, Lower, Res};
+use super::{Fail, Lower, READ, Res};
 use crate::error::{At, LoadCode};
 use crate::ir::{Callee, Head, Part, Term, Var};
 use crate::plan::{Call, Compr, Expr, Iter, Key, Op, Pattern, Root, Step, TextPart};
@@ -201,6 +201,7 @@ impl Lower<'_> {
                 return Ok(Source::One(Expr::Compare(op, Box::new((left, right)))));
             }
         }
+        self.spend(READ)?;
         Ok(Source::One(Expr::Call(Box::new(Call {
             callee,
             args: args.into(),
@@ -231,7 +232,10 @@ impl Lower<'_> {
                 Term::Wildcard => Key::Each(Pattern::Any),
                 Term::Var(var) if !self.is_bound(*var) => {
                     self.bind(*var)?;
-                    Key::Each(Pattern::Bind(*var))
+                    match self.has_value(*var) {
+                        true => Key::At(Expr::Slot(*var)),
+                        false => Key::Each(Pattern::Bind(*var)),
+                    }
                 }
                 _ => {
                     let mut steps = Vec::new();
@@ -272,6 +276,7 @@ impl Lower<'_> {
 
     /// Notes what a reference into `data` reads, and answers where it starts.
     fn data(&mut self, keys: &[Term]) -> Res<(Root, usize)> {
+        self.spend(READ + keys.len())?;
         self.reads.push(
             keys.iter()
                 .map(|key| match key {
@@ -324,11 +329,11 @@ impl Lower<'_> {
     }
 
     fn equal(&mut self, a: &Term, b: &Term, gives: Gives, out: &mut Vec<Step>) -> Res<()> {
-        if !may_give(a, b) {
+        if !self.may_give(a, b) {
             return self.compared(a, b, out);
         }
         match (a, b) {
-            (Term::Array(xs), Term::Array(ys)) => {
+            (Term::Array(xs), Term::Array(ys)) if xs.len() == ys.len() => {
                 return self.pairs(xs.iter().zip(ys).collect(), gives, out);
             }
             (Term::Object(xs), Term::Object(ys)) => {
@@ -358,6 +363,12 @@ impl Lower<'_> {
             },
             done => done,
         }
+    }
+
+    /// Whether one side may give the other its values. In a statement that is
+    /// lowered early (`early.rs`), evaluation makes any two equal.
+    pub(super) fn may_give(&self, a: &Term, b: &Term) -> bool {
+        self.loose || may_give(a, b)
     }
 
     /// Compares two sides of which neither gives the other a value.
@@ -418,12 +429,17 @@ impl Lower<'_> {
     /// The term as a pattern. A part that takes steps of its own to evaluate
     /// is left as a variable, and compared `later`.
     pub(super) fn pattern(&mut self, term: &Term, later: &mut Vec<(Var, Term)>) -> Res<Pattern> {
+        self.spend(1)?;
         Ok(match term {
+            Term::Wildcard if self.negated => return Err(Fail::Unsafe("_".into())),
             Term::Wildcard => Pattern::Any,
             Term::Var(var) if self.is_bound(*var) => Pattern::Eq(Expr::Slot(*var)),
             Term::Var(var) => {
                 self.bind(*var)?;
-                Pattern::Bind(*var)
+                match self.has_value(*var) {
+                    true => Pattern::Eq(Expr::Slot(*var)),
+                    false => Pattern::Bind(*var),
+                }
             }
             Term::Const(value) => Pattern::Eq(Expr::Const(value.clone())),
             Term::Array(items) => Pattern::Array(

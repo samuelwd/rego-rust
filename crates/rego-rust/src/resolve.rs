@@ -313,6 +313,7 @@ impl<'a> Resolver<'a> {
                 // in OPA.
                 self.used_by_print(args, at)?;
                 if self.symbols.host.print.is_some() {
+                    self.is_allowed("internal.print", at)?;
                     out.push(Stmt {
                         location: at.clone(),
                         kind: self.printed(args, at)?,
@@ -446,10 +447,12 @@ impl<'a> Resolver<'a> {
             }
             StmtKind::Unify(a, b) => {
                 self.is_free("eq", at)?;
+                self.is_allowed("eq", at)?;
                 Kind::Unify(self.term(a)?, self.term(b)?)
             }
             StmtKind::Assign(pattern, value) => {
                 self.is_free("assign", at)?;
+                self.is_allowed("eq", at)?;
                 let value = self.term(value)?;
                 self.declare_pattern(pattern, at, "assigned")?;
                 Kind::Assign(self.term(pattern)?, value)
@@ -465,9 +468,11 @@ impl<'a> Resolver<'a> {
                 return Ok(None);
             }
             StmtKind::SomeIn(key, value, domain) => {
+                self.is_allowed("eq", at)?;
                 self.some_in(key.as_ref(), value, domain, at)?
             }
             StmtKind::Every(key, value, domain, body) => {
+                self.is_allowed("eq", at)?;
                 self.every(key.as_ref(), value, domain, body, at)?
             }
             StmtKind::Not(body, true) if matches!(&body[..], [stmt] if stmt.operand) => {
@@ -682,6 +687,9 @@ impl<'a> Resolver<'a> {
     }
 
     fn template(&mut self, parts: &[TemplatePart], at: &Location) -> Result<Vec<Part>> {
+        if !self.symbols.host.allows("internal.template_string") {
+            return fail(at, "template-strings are not supported");
+        }
         let mut out = Vec::new();
         for part in parts {
             out.push(match part {

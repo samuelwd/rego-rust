@@ -3,9 +3,10 @@
 //! After OPA 1.22.2's `internal/providers/aws/signing_v4.go` and
 //! `v1/topdown/providers.go`.
 
-use super::sign::{Hash, mac, sha256};
 use super::{Context, Failure, MAX_TEXT, Out, failed, hex, object, too_large};
 use crate::builtins::gourl::Url;
+use crate::builtins::primitives::signatures::{mac, sha256};
+use crate::builtins::primitives::{Hash, Work, extra};
 use crate::builtins::{jsons, whole};
 use crate::value::{Repr, Value};
 use std::borrow::Cow;
@@ -109,9 +110,9 @@ pub fn sign_req(context: &mut Context, args: &[Value]) -> Out {
     }
     let texts = [secret_key, access_key, service, region, method, body];
     let texts: usize = texts.iter().map(|text| text.len()).sum();
-    context.tick(50 + texts as u64 / 16 + 40 * given.len() as u64)?;
+    context.tick(50 + extra(Work::Aws) + texts as u64 / 16 + 40 * given.len() as u64)?;
     let content = match config.get_str("disable_payload_signing") {
-        None | Some(Value(Repr::Bool(false))) => hex(&sha256(body.as_bytes())),
+        None | Some(Value(Repr::Bool(false))) => hex(&sha256(body.as_bytes())?),
         Some(Value(Repr::Bool(true))) => "UNSIGNED-PAYLOAD".to_string(),
         Some(_) => return kind("operand 2 has an invalid value for \"disable_payload_signing\""),
     };
@@ -150,7 +151,7 @@ pub fn sign_req(context: &mut Context, args: &[Value]) -> Out {
     canonical.extend(format!("\n{names}\n{content}").into_bytes());
     context.tick(canonical.len() as u64 / 16)?;
     let scope = format!("{date}/{region}/{service}/aws4_request");
-    let canonical = hex(&sha256(&canonical));
+    let canonical = hex(&sha256(&canonical)?);
     let message = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{canonical}");
 
     let mut key = Zeroizing::new(format!("AWS4{secret_key}").into_bytes());
@@ -161,7 +162,7 @@ pub fn sign_req(context: &mut Context, args: &[Value]) -> Out {
         "aws4_request",
         message.as_str(),
     ] {
-        key = Zeroizing::new(mac(&key, Hash::Sha256, part.as_bytes()));
+        key = Zeroizing::new(mac(Hash::Sha256, &key, part.as_bytes())?);
     }
     let signature = hex(&key);
     let authorization = format!(

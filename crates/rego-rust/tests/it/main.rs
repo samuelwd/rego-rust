@@ -5,22 +5,25 @@
 //! cases do not: the limits, the refusals and the public API. A few examples
 //! of the language stand here too, for a run without OPA's cases.
 
+mod allowed;
 mod api;
 mod builtins;
 mod cancel;
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 mod certificates;
 mod changes;
 mod costs;
-#[cfg(feature = "crypto")]
+#[cfg(any(feature = "crypto", feature = "fips"))]
 mod crypto;
 mod data;
 mod deep;
 mod documents;
+mod early;
 mod functions;
 mod given;
 mod hostile;
 mod index;
+mod input_paths;
 mod language;
 mod limits;
 mod locations;
@@ -30,17 +33,30 @@ mod mocks;
 mod network;
 mod order;
 mod planted;
+#[cfg(any(feature = "crypto", feature = "fips"))]
+mod primitives;
 mod print;
 mod raw;
 mod reading;
 mod recorded;
 mod refusals;
 mod repeated;
+#[cfg(any(feature = "crypto", feature = "fips"))]
+mod signatures;
 mod syntax;
 mod types;
 
 use rego_rust::{Engine, EvalError, Options, Value, json};
 use std::time::{Duration, Instant};
+
+/// Whether a call is of a function that this build lacks: a feature brings it, and
+/// none brings MD5 with `fips`.
+fn is_missing(call: &str) -> bool {
+    let digests = cfg!(any(feature = "digests", feature = "fips"));
+    !cfg!(feature = "digests") && call.contains("md5")
+        || !digests && (call.contains("crypto.sha") || call.contains("crypto.hmac."))
+        || !cfg!(feature = "graphql") && call.contains("graphql.")
+}
 
 /// Every answer to `data.t.p = x`, each as Rego writes it.
 fn answers(policy: &str, input: &str, options: &Options) -> Result<Vec<String>, EvalError> {

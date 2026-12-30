@@ -21,10 +21,10 @@ fn ec(x: &str, y: &str, more: &str) -> String {
     format!(r#"{{"kty": "EC", "crv": "P-256", "x": "{x}", "y": "{y}"{more}}}"#)
 }
 
-/// An HS256 token with these claims, and the secret `made-up`.
+/// An HS256 token with these claims, and the secret `made-up-secret`.
 fn token(claims: &str) -> String {
     format!(
-        "t := io.jwt.encode_sign({{\"alg\": \"HS256\"}}, {claims}, {{\"kty\": \"oct\", \"k\": \"bWFkZS11cA\"}})\n"
+        "t := io.jwt.encode_sign({{\"alg\": \"HS256\"}}, {claims}, {{\"kty\": \"oct\", \"k\": \"bWFkZS11cC1zZWNyZXQ\"}})\n"
     )
 }
 
@@ -142,7 +142,7 @@ fn a_loose_ed25519_key_ends_the_evaluation() {
 fn an_issuer_that_is_no_text_has_no_answer() {
     for claims in ["{\"iss\": [\"me\"]}", "{\"iss\": 1}", "{\"iss\": null}"] {
         let policy = token(claims)
-            + "p := io.jwt.decode_verify(t, {\"secret\": \"made-up\", \"iss\": \"me\"})";
+            + "p := io.jwt.decode_verify(t, {\"secret\": \"made-up-secret\", \"iss\": \"me\"})";
         assert_eq!(p(&policy), "undefined", "{claims}");
     }
 }
@@ -161,8 +161,8 @@ fn a_key_this_engine_cannot_use_ends_the_evaluation() {
 #[test]
 fn the_time_is_the_evaluations_own_when_none_is_given() {
     let policy = token("{\"exp\": 100}")
-        + "p := [io.jwt.decode_verify(t, {\"secret\": \"made-up\"})[0], \
-           io.jwt.decode_verify(t, {\"secret\": \"made-up\", \"time\": 1})[0]]";
+        + "p := [io.jwt.decode_verify(t, {\"secret\": \"made-up-secret\"})[0], \
+           io.jwt.decode_verify(t, {\"secret\": \"made-up-secret\", \"time\": 1})[0]]";
     let at = |now_ns| {
         let options = Options::default().with_now_ns(now_ns);
         answers(&policy, "{}", &options).expect("the policy evaluates")
@@ -261,7 +261,7 @@ fn nested(levels: usize) -> String {
 /// Every one of them is right but for its depth.
 fn deep(levels: usize) -> Vec<(&'static str, String)> {
     let zz = nested(levels);
-    let oct = r#""kty": "oct", "k": "bWFkZS11cA""#;
+    let oct = r#""kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ""#;
     let part = |json: &str| format!("base64url.encode_no_pad(`{json}`)");
     let decoded = |header: &str, payload: &str| {
         let (header, payload) = (part(header), part(payload));
@@ -329,9 +329,9 @@ fn half_a_surrogate_pair_is_read_in_a_token_and_not_in_a_key() {
     let sign = |claims: &str, key: &str| {
         format!("p := io.jwt.encode_sign_raw(`{{\"alg\": \"HS256\"}}`, `{claims}`, `{key}`)")
     };
-    let key = r#"{"kty": "oct", "k": "bWFkZS11cA"}"#;
+    let key = r#"{"kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ"}"#;
     assert_ne!(p(&sign(r#"{"a": "\ud800"}"#, key)), "undefined");
-    let half = r#"{"kty": "oct", "k": "bWFkZS11cA", "zz": "\ud800"}"#;
+    let half = r#"{"kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ", "zz": "\ud800"}"#;
     let error = fails(&sign("{}", half), Limits::default());
     assert_eq!(error.code, EvalCode::Internal);
 }
@@ -351,7 +351,7 @@ fn a_key_may_name_many_operations() {
 fn an_aws_header_is_signed_under_go_s_lower_case() {
     let answer = p("p := s if {
             request := {\"method\": \"get\", \"url\": \"https://example.com\", \"headers\": {\"\u{130}\": \"a\", \"\u{391}\u{3a3}\": \"b\"}}
-            config := {\"aws_access_key\": \"made-up\", \"aws_secret_access_key\": \"made-up\", \"aws_region\": \"a\", \"aws_service\": \"s3\"}
+            config := {\"aws_access_key\": \"made-up\", \"aws_secret_access_key\": \"made-up-secret\", \"aws_region\": \"a\", \"aws_service\": \"s3\"}
             all := providers.aws.sign_req(request, config, 1).headers.Authorization
             s := regex.find_n(`SignedHeaders=[^,]*`, all, 1)
         }");
@@ -407,7 +407,7 @@ fn a_long_list_of_critical_names_is_read_at_once() {
     };
     let valid = |token: &str| {
         p(&format!(
-            "p := [io.jwt.decode_verify(\"{token}\", {{\"secret\": \"made-up\"}})[0], \
+            "p := [io.jwt.decode_verify(\"{token}\", {{\"secret\": \"made-up-secret\"}})[0], \
              io.jwt.verify_es256(\"{token}\", `{}`)]",
             ec(X1, Y1, "")
         ))
@@ -425,8 +425,8 @@ fn a_long_list_of_critical_names_is_read_at_once() {
 fn a_critical_name_in_the_header_refuses_the_token() {
     let valid = |header: &str| {
         p(&format!(
-            "t := io.jwt.encode_sign_raw(`{header}`, `{{}}`, `{{\"kty\": \"oct\", \"k\": \"bWFkZS11cA\"}}`)\n\
-             p := io.jwt.decode_verify(t, {{\"secret\": \"made-up\"}})[0]"
+            "t := io.jwt.encode_sign_raw(`{header}`, `{{}}`, `{{\"kty\": \"oct\", \"k\": \"bWFkZS11cC1zZWNyZXQ\"}}`)\n\
+             p := io.jwt.decode_verify(t, {{\"secret\": \"made-up-secret\"}})[0]"
         ))
     };
     for (critical, holds) in [
@@ -441,7 +441,7 @@ fn a_critical_name_in_the_header_refuses_the_token() {
     }
 }
 
-const REQUEST: &str = "config := {\"aws_access_key\": \"made-up\", \"aws_secret_access_key\": \"made-up\", \
+const REQUEST: &str = "config := {\"aws_access_key\": \"made-up\", \"aws_secret_access_key\": \"made-up-secret\", \
                        \"aws_region\": \"a\", \"aws_service\": \"es\"}\n";
 
 /// A URL can name a host of any bytes. OPA 1.22.2 signs them as they are, and
@@ -452,17 +452,17 @@ fn an_aws_host_is_signed_by_its_bytes() {
         (
             "https://a%e2%82.test/",
             "61e2822e74657374",
-            "6d9eeb7eb00d675900f6801294b19190df201a75013555f658c5e866690d4e7d",
+            "06d340f3cfbb2e1d79ab3512b587b391e3864c969a4639ae49151dbdc0d24961",
         ),
         (
             "https://%ff:80/?a=%ff",
             "ff3a3830",
-            "4ebf722f07991292d020df3a75477f5925eb0686fc31780945f1dac884f5c0fd",
+            "6b53ec4f991232395a9dded54a54496ac10f4c9c43e8b9ab5d0f8ed59229260f",
         ),
         (
             "https://a%e2%82%ac.test/x%ff",
             "61e282ac2e74657374",
-            "aad534e5f2a9f10222ed288f851353be3a9b88ab1d2ea5e4ecd3e5b68b8c461e",
+            "2472d8db55de356f76d0f98def3b813a518fa097e620be2d26d64bc92845a6d7",
         ),
     ] {
         let answer = p(&format!(
@@ -513,7 +513,7 @@ fn long_secrets_urls_and_headers_are_charged_for() {
 #[test]
 fn a_token_is_held_to_what_the_policy_asks_for() {
     let answers = |claims: &str, asked: &str| {
-        let ask = "p := [io.jwt.decode_verify(t, object.union({\"secret\": \"made-up\"}, more))[0]";
+        let ask = "p := [io.jwt.decode_verify(t, object.union({\"secret\": \"made-up-secret\"}, more))[0]";
         p(&format!("{}{ask} | some more in {asked}]", token(claims)))
     };
     let algorithms = r#"[{"alg": "HS256"}, {"alg": "HS512"}, {"alg": "RS256"}]"#;

@@ -8,6 +8,7 @@
 - [AuthZEN](#authzen)
 - [Generated certificate chains](#generated-certificate-chains)
 - [Index and lookups disabled](#index-and-lookups-disabled)
+- [Input paths](#input-paths)
 - [Fuzzing](#fuzzing)
 - [Limits and memory](#limits-and-memory)
 - [Mutation testing](#mutation-testing)
@@ -23,6 +24,7 @@
 | [AuthZEN](#authzen) | Requirements of the specification | 134 cases, no differences |
 | [Generated certificate chains](#generated-certificate-chains) | Go's `crypto/x509` | No difference in 980,000 chains |
 | [Index and lookups disabled](#index-and-lookups-disabled) | rego-rust with both enabled | No difference in 4.8 million evaluations |
+| [Input paths](#input-paths) | The same evaluation with everything else in `input` changed | No difference in 191,000 pairs of evaluations |
 | [Fuzzing](#fuzzing) | None. Finds crashes and slow inputs. | No failure in the latest runs |
 | [Limits and memory](#limits-and-memory) | Fixed bounds on time and memory | All pass |
 | [Mutation testing](#mutation-testing) | None. Tests the test suite. | 147 of 150 faults detected in one set, and the other 3 change no result. In a second set of 103, at least 10 still have no test. |
@@ -38,6 +40,7 @@ From the root of the repository:
 | `cargo test --workspace` | Unit and integration tests |
 | `sh scripts/check.sh` | The same tests, the integration tests in a release build, `cargo fmt`, Clippy, and a build with each Cargo feature alone |
 | `sh scripts/check-features.sh` | The tests without any Cargo feature |
+| `sh scripts/check-fips.sh <module folder>` | The tests with the [`fips` feature](fips.md#run-the-tests). Without a folder, only a check of its dependencies, as in `check.sh`. |
 | `sh quality.sh coverage` | The tests with line coverage. Needs `cargo-llvm-cov`. |
 
 None of these run OPA's compliance tests or the comparisons with OPA and Go. The sections below have the commands for those.
@@ -190,6 +193,16 @@ A fault in the [rule index](rule-index.md) or in [lookups](lookups.md) could ski
 
 ```sh
 cargo run --release -p rego-rust-bench --bin differential -- indexed 5000 7
+```
+
+## Input paths
+
+A path that [`Engine::input_paths`](reference.md#input-paths) misses would let a policy read a value that the host doesn't know of. Generated policies are evaluated twice: with an `input`, and with the same `input` after everything outside the reported paths changed. The results must match. To check that the test detects a missing path, it also removes one path from the list of each policy.
+
+`cargo test` does this for 1,000 generated policies. In a longer run with 40,000, 23,920 loaded and had known paths, and 191,000 pairs of evaluations had no difference. For a longer run, set the number of policies:
+
+```sh
+REGO_RUST_RUNS=40000 cargo test --release -p rego-rust --test it input_paths
 ```
 
 ## Fuzzing

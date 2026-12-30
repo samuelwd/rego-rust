@@ -9,6 +9,7 @@
 use super::super::gourl::Url;
 use crate::ast::{Module, Rule, Stmt, StmtKind, TemplatePart, Term, TermKind};
 use crate::error::{LoadCode, LoadError, Location};
+use crate::host::Host;
 use crate::json::Refused;
 use crate::lexer::{self, Comment};
 use crate::stop::Stop;
@@ -40,7 +41,7 @@ struct Block {
 }
 
 /// Puts the annotations in the place of each call that asks for them.
-pub fn answer(sources: &[(&str, &str)], modules: &mut [Module]) -> Result<()> {
+pub fn answer(sources: &[(&str, &str)], modules: &mut [Module], host: &Host) -> Result<()> {
     // The rules that ask, as module and place in it.
     let mut asking = Vec::new();
     for (module, tree) in modules.iter_mut().enumerate() {
@@ -49,9 +50,22 @@ pub fn answer(sources: &[(&str, &str)], modules: &mut [Module]) -> Result<()> {
         }
         for (at, rule) in tree.rules.iter_mut().enumerate() {
             let mut asks = false;
+            let mut refused = None;
             each_term(rule, &mut |_, term| {
-                asks |= calls(term, &CHAIN) || calls(term, &RULE)
+                for name in [&CHAIN, &RULE] {
+                    if calls(term, name) {
+                        asks = true;
+                        let name = name.join(".");
+                        if refused.is_none() && !host.allows(&name) {
+                            refused = Some((name, term.location.clone()));
+                        }
+                    }
+                }
             });
+            if let Some((name, at)) = refused {
+                let message = format!("undefined function {name}");
+                return Err(LoadError::new(LoadCode::Type, &at, message));
+            }
             if asks {
                 asking.push((module, at));
             }

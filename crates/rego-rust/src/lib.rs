@@ -54,6 +54,22 @@
 
 #![warn(missing_docs)]
 
+// The FIPS build may contain no other cryptography, used or not.
+#[cfg(all(feature = "fips", any(feature = "crypto", feature = "digests")))]
+compile_error!(
+    "the feature `fips` takes the place of `crypto` and `digests`, which bring other \
+     cryptography: build rego-rust with `default-features = false`"
+);
+#[cfg(all(feature = "fips", feature = "graphql"))]
+compile_error!(
+    "the feature `fips` can't be used with `graphql`, whose crates draw random numbers \
+     outside the FIPS module"
+);
+#[cfg(all(feature = "fips", feature = "network"))]
+compile_error!(
+    "the feature `fips` can't be used with `network`, whose TLS isn't the FIPS module's"
+);
+
 mod ast;
 mod buffer;
 mod builtins;
@@ -62,6 +78,7 @@ mod eval;
 mod function;
 mod host;
 mod index;
+mod input_paths;
 mod ir;
 pub mod json;
 mod lexer;
@@ -85,12 +102,13 @@ pub use error::{
 };
 pub use function::{Function, FunctionError, Type};
 pub use host::{Host, Network, PrintHook};
+pub use input_paths::UnknownInputPath;
 pub use number::Number;
 pub use stop::{Cancel, LongCalls};
 pub use value::{Entries, Value, ValueRef};
 pub use yaml::parse as parse_yaml;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::time::Instant;
 
@@ -472,6 +490,57 @@ impl Engine {
         Ok(Query {
             query: self.program.query(text, &stop)?,
         })
+    }
+
+    /// Returns the paths in `input` that evaluating the query can read.
+    ///
+    /// Experimental: the API and the paths can change in a minor version. It works
+    /// only on the query and the rules that it can reach, so other rules don't matter.
+    /// For all rules, use the query `data`. It reaches a function only if a rule can
+    /// call it.
+    ///
+    /// A path is a list of keys: `input.user.roles` is `["user", "roles"]`. It stands
+    /// for the value there and everything below it. A list can also contain a path
+    /// below another one. Values of `input` outside the paths don't change the result
+    /// of [`Engine::eval`], except if `input` exceeds the depth limit. The engine
+    /// doesn't refuse any path: check the list before you evaluate the query.
+    ///
+    /// The paths don't say which members the policy expects below them. With
+    /// `user := input.user` and `not user.mfa`, the path is `["user"]`, and the rule
+    /// holds if `mfa` is missing. Accept only paths whose whole value you validate.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`UnknownInputPath`] if the paths can't be determined, such as for
+    /// `input[key]`, `x := input`, or `with input.user as "a"`.
+    /// [Input paths](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#input-paths)
+    /// lists the causes. It returns one too if another `Engine` prepared the query.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rego_rust::{Engine, Value};
+    ///
+    /// let policy = r#"
+    ///     package example
+    ///     allow if input.method == "GET"
+    ///     allow if "admin" in input.user.roles
+    ///     debug := input
+    /// "#;
+    /// let engine = Engine::load(&[("example.rego", policy)])?;
+    /// let paths = engine.input_paths(&engine.query("data.example.allow = x")?)?;
+    /// let paths: Vec<Vec<_>> = paths
+    ///     .iter()
+    ///     .map(|path| path.iter().filter_map(Value::as_str).collect())
+    ///     .collect();
+    /// assert_eq!(paths, [vec!["method"], vec!["user", "roles"]]);
+    ///
+    /// let error = engine.input_paths(&engine.query("data.example.debug = x")?).unwrap_err();
+    /// assert_eq!(error.to_string(), "example.rego:5:5: input is used as a whole");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn input_paths(&self, query: &Query) -> Result<BTreeSet<Vec<Value>>, UnknownInputPath> {
+        input_paths::of(&self.program, &query.query)
     }
 
     /// Evaluates a query against `data` and `input`.

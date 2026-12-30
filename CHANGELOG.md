@@ -2,6 +2,28 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version can contain breaking API changes.
 
+## 0.2.0
+
+- The `fips` feature uses a FIPS 140-3 validated module, the OpenSSL FIPS Provider, for all cryptography. See [FIPS mode](docs/fips.md).
+- `LoadCode::Fips` and `EvalCode::Fips`, both `fips_module_unavailable` as text. Only a build with `fips` returns them.
+- `Host::with_allowed_builtins` sets the built-in functions that policies can call. See [Allowed functions](docs/reference.md#allowed-functions).
+- `Engine::input_paths` returns the paths in `input` that a query can read. Experimental. See [Input paths](docs/reference.md#input-paths).
+- **Breaking:** `crypto.md5`, `crypto.sha1`, `crypto.sha256`, and `crypto.hmac.*` need the new `digests` feature. It's on by default, and part of `crypto`. With `default-features = false` and without `crypto`, add `digests`.
+- Fixes a stack overflow, which ends the process, when a value with hundreds of nested object keys (`{{{"a": 1}: 1}: 1}`) is written as JSON or YAML with 512 to 640 KiB of the thread's stack left. `json.marshal`, `yaml.marshal`, and `io.jwt.encode_sign` could do that in an optimized build.
+
+Other results with the default features are the same.
+
+## 0.1.1
+
+- Loads more statements in which only a comprehension gives a variable its value, as OPA does: `{"name": n} := {k: v | some k, v in x}` and `y == [1 | x]`, with `x := input.x`. `Engine::load` returned `rego_unsafe_var_error`. [Policies that only rego-rust refuses](docs/differences.md#policies-that-only-rego-rust-refuses) has the exceptions.
+- `Engine::load` returns `rego_unsafe_var_error`, as OPA does, for:
+  - An object pattern in an array or object that gets a variable from an object comprehension: `[{"name": n}] := [{k: v | some k, v in input.x}]`
+  - `_` in a negated comparison or call: `not input.x = _`, `not count(input.x, _)`
+- `Engine::query` returns `rego_unsafe_var_error` for a query with a variable that never gets a value: `some x; input.n == 1`. Its evaluation ended with `eval_internal_error`.
+- Loading counts `with`, calls, patterns, and references to `data` toward the limit on possible statement orders, so a policy with deeply nested comprehensions, or with hundreds of statements in reverse order, can fail with `policy_too_large`. A policy of 35 KB could take 6 GB of memory. The limit now grows with the size of the policy.
+
+Other policies that 0.1.0 loads have the same results.
+
 ## 0.1.0
 
 First release.

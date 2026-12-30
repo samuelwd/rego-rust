@@ -1,4 +1,5 @@
 #!/bin/sh
+# Every check: scripts/check.sh [folder of an OpenSSL FIPS module]
 set -eu
 cd "$(dirname "$0")/.."
 sh scripts/third-party.sh
@@ -16,9 +17,15 @@ cargo test -p rego-rust-server --locked --no-fail-fast
 cargo test --release --locked -p rego-rust --features network --test it --no-fail-fast
 # A policy that needs a feature the build doesn't have is refused by name.
 sh scripts/check-features.sh
+# Without the folder, only what the FIPS build depends on is checked.
+sh scripts/check-fips.sh "${1:-}"
 # The fuzz targets are a workspace of their own, which the check above misses.
 cargo check --manifest-path fuzz/Cargo.toml --features server --locked
 # The library has to build with each feature alone, and with none.
-for feature in "" crypto graphql json-schema network; do
+for feature in "" crypto digests graphql json-schema network; do
   cargo check -p rego-rust --lib --no-default-features --features "$feature" --locked
 done
+if [ -z "${1:-}" ]; then
+  echo "Everything passed. SKIPPED, because no OpenSSL FIPS module was given:"
+  echo "  the FIPS build itself, its lints, and its tests (scripts/check-fips.sh <module folder>)"
+fi

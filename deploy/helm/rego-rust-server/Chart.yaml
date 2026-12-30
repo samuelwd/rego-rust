@@ -2,7 +2,7 @@ apiVersion: v2
 name: rego-rust-server
 description: Rego decisions over HTTP, on the paths of the REST API of Open Policy Agent (OPA)
 type: application
-version: 0.1.0
+version: 0.2.0
 # The default tag of the image.
-appVersion: 0.1.0
+appVersion: 0.2.0
 kubeVersion: ">=1.29.0-0"

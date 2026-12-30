@@ -1,4 +1,4 @@
-//! What is refused at load, and by what name.
+//! Tests which policies are refused when they are loaded, and with which error.
 
 use crate::refusal;
 use rego_rust::Engine;
@@ -21,7 +21,8 @@ fn a_built_in_this_engine_lacks() {
     }
 }
 
-/// Run by `scripts/check-features.sh`: the other tests have every feature.
+/// `scripts/check-features.sh` runs this test, in a build without the default
+/// features. Builds with any of the features below leave it out.
 #[cfg(not(any(
     feature = "digests",
     feature = "fips",
@@ -53,7 +54,8 @@ fn a_built_in_whose_feature_is_off() {
     }
 }
 
-/// Behind a `not` and in a query too, and nothing else of `crypto.*` is.
+/// MD5 is also refused inside a `not` and in a query. The other `crypto.*`
+/// functions aren't.
 #[cfg(feature = "fips")]
 #[test]
 fn md5_in_fips_mode() {
@@ -107,7 +109,8 @@ fn an_assignment_gives_its_right_side_no_value() {
             "{body}: {refused}"
         );
     }
-    // Another statement may give it one, before or after.
+    // Another statement can give `usr` its value, before or after the one that
+    // reads `usr`.
     let given = "p := u if { u := [usr, i]; usr = i; i = 2 }";
     assert_eq!(crate::p(given), "[2, 2]");
     assert_eq!(crate::p("p := u if { u := usr; usr = u; u = 3 }"), "3");
@@ -145,7 +148,7 @@ fn a_function_named_without_its_call() {
             "{body}: {refused}"
         );
     }
-    // In the place of a function it is a function.
+    // The name of a function is allowed where it replaces another function.
     let replaced = "f(x) := [x]\np := [a, b] if { a := count([1]) with count as f; \
         b := f([1, 2]) with data.t.f as count }";
     assert_eq!(crate::p(replaced), "[[[1]], 2]");
@@ -163,7 +166,7 @@ fn a_document_below_a_function() {
     assert!(refused.contains("cannot partially replace"), "{refused}");
 }
 
-/// Every one of these is refused by OPA 1.22.2 too.
+/// OPA 1.22.2 refuses each of these policies too.
 #[track_caller]
 fn all_refused(why: &str, policies: &[&str]) {
     for policy in policies {
@@ -224,7 +227,7 @@ fn a_built_in_whose_name_something_else_has() {
             "p if { count([1]); count := 1 }",
         ],
     );
-    // A function of the policy takes the name over.
+    // A function of the policy replaces the built-in function with that name.
     assert_eq!(
         crate::p("print(x) := false\np if print(\"a\")"),
         "undefined"
@@ -302,13 +305,14 @@ fn what_a_comprehension_reads_from_its_own_statement() {
             "p if { {\"a\": z, \"b\": x} = {\"a\": 1, \"b\": [z | true]}; z = 1 }",
             "f(a) := a\np if { z = [1]; f([1 | w = z], z) }",
             "p if { some [x, z] in [[1, 1]]; count([z | true], z) }",
-            // Where the key of a `some … in` is declared after it was read.
+            // The key of a `some … in` is declared after it was read.
             "p if { z := [y | true]; some input.l[y] in input.l; z == [0] }",
             "p := [1 | some z in [y | true]; some input.l[y] in input.l]",
             "p if { every x in [1 | every y in [1] { y == x }] { x } }\nx := 1",
-            // OPA's own, where `x` has a value.
+            // OPA refuses this one too, although `x` has a value.
             "p if { x := \"a\"; input.g[x] == [x | true] }",
-            // The `w` of the domain is the new one, unless one was declared.
+            // The `w` in the domain is the new variable, unless `w` was
+            // declared before.
             "p if { w = [1]; every w in w { w == 1 } }",
             "w := [1]\np if every w in w { w == 1 }",
             "p if { every y in data.d[w] { w := y }; z = w }",
@@ -352,7 +356,7 @@ fn what_a_comprehension_reads_from_its_own_statement() {
         &[
             "x := 1\np := y if { y := [x | x := x + 1] }",
             "p if { z := [w | w := w]; w = 1; z == [1] }",
-            // What a rule gives is read apart from its body.
+            // The head of a rule is evaluated separately from its body.
             "p := [w | w := w] if { w := 1 }",
             "p := [1 | [1 | y > 0; y := 1]] if { y := 1 }",
             "p if { [1 | [1 | y = 1; y := 1]]; y = 1 }",
@@ -378,7 +382,7 @@ fn what_with_may_not_replace() {
 fn rules_that_depend_on_themselves() {
     assert!(refusal("p if q\nq if p").contains("rego_recursion_error"));
     assert!(refusal("f(x) := f(x - 1)").contains("rego_recursion_error"));
-    // Through a key only the evaluation knows.
+    // The key is only known during the evaluation.
     assert!(refusal("p if data.t[input.name]").contains("rego_recursion_error"));
 }
 
@@ -387,7 +391,7 @@ fn rules_that_cannot_share_a_name() {
     assert!(refusal("p := 1\np contains 2").contains("conflicting rules"));
     assert!(refusal("default p := 1\ndefault p := 2").contains("multiple default rules"));
     assert!(refusal("p.a := 1\np := 2").contains("conflict"));
-    // Below a variable too, whatever each rule calls it.
+    // This also applies below a variable, whatever name each rule uses for it.
     all_refused(
         "conflicting rules",
         &[
@@ -435,8 +439,9 @@ fn variables_of_every_that_are_unused_or_declared_again() {
     assert!(refusal("p if { not f(input.xs[_]) }\nf(x) := x").contains("var _ is unsafe"));
 }
 
-/// The pattern of a `some … in` declares no name that its domain has too, even
-/// as a comprehension's own. It is the variable from around, if there is one.
+/// The pattern of `some … in` doesn't declare a name that also occurs in its
+/// domain, even as a variable of a comprehension there. The name then refers to
+/// the variable from outside, if there is one.
 #[test]
 fn a_pattern_declares_nothing_that_its_domain_has() {
     for policy in [
@@ -476,8 +481,8 @@ fn a_pattern_declares_nothing_that_its_domain_has() {
     }
 }
 
-/// As in OPA, a name that the body of an `every` or a `not` declares is that
-/// name in all of the body, and hides a rule around it.
+/// As in OPA, a name that is declared in the body of an `every` or a `not` has
+/// that meaning in the whole body, and hides a rule with the same name.
 #[test]
 fn names_that_a_body_of_every_declares() {
     let refused = [
@@ -504,7 +509,8 @@ fn names_that_a_body_of_every_declares() {
     }
 }
 
-/// Each of these loaded with a planted fault, and no other test noticed.
+/// With faults that were planted on purpose, each of these policies loaded, and
+/// no other test detected that.
 #[test]
 fn what_opa_refuses_for_its_names_is_refused() {
     let below = Engine::load(&[
@@ -529,8 +535,9 @@ fn what_opa_refuses_for_its_names_is_refused() {
     );
 }
 
-/// Two keys of a pattern that came out equal found one entry of the object, and
-/// left `role` unseen: a yes where OPA says no.
+/// If two keys of a pattern turn out to be equal, the evaluation must end with
+/// a conflict. Otherwise, both would find the same entry of the object, `role`
+/// wouldn't be checked, and the policy could allow what OPA denies.
 #[test]
 fn keys_of_a_pattern_that_come_out_equal_are_no_match() {
     let request = r#"{"f": "user", "g": "user", "req": {"user": "bob", "role": "admin"}}"#;
@@ -550,21 +557,22 @@ fn keys_of_a_pattern_that_come_out_equal_are_no_match() {
         let error = answer.expect_err(body);
         assert_eq!(error.code, rego_rust::EvalCode::Conflict, "{body}");
     }
-    // Of an object of another size no pattern of two is a match.
+    // A pattern with two keys doesn't match an object of another size.
     let one = r#"{"f": "user", "req": {"user": "bob"}}"#;
     let policy = "p if { {\"user\": u, input.f: v} = input.req }";
     assert_eq!(crate::p_with(policy, one), "undefined");
     let two = r#"{"f": "role", "req": {"user": "bob", "role": "admin"}}"#;
     assert_eq!(crate::p_with(policy, two), "true");
-    // No order of its parts gives each key a value first.
+    // No order of the pattern's parts gives each key a value before it is
+    // needed.
     all_refused(
         "rego_unsafe_var_error",
         &["p := v if { {\"a\": k, k: v} = input.o }"],
     );
 }
 
-/// Of several variables that are declared and never used, the error names the
-/// first as it is written, each time.
+/// If several variables are declared but never used, the error always names the
+/// first one in the source.
 #[test]
 fn the_first_unused_variable_is_named() {
     for (policy, name) in [
@@ -581,8 +589,8 @@ fn the_first_unused_variable_is_named() {
     }
 }
 
-/// A text that ends too early is named: the query, the policy, or the
-/// expression in a template string.
+/// If a text ends too early, the error says which one: the query, the policy,
+/// or the expression in a template string.
 #[test]
 fn a_text_that_ends_too_early_is_named() {
     let engine = Engine::load(&[("t.rego", "package t")]).expect("a policy");
@@ -594,9 +602,9 @@ fn a_text_that_ends_too_early_is_named() {
             "x := $\"{1 +}\"",
             "unexpected end of the template expression",
         ),
-        // After a template string, the text around it has its own name again.
+        // After a template string, the error names the surrounding text again.
         ("x := $\"{1}\" +", "unexpected end of the query"),
-        // The word itself, as a string, is no end.
+        // A string that contains these words isn't the end.
         ("1 \"the end\"", "unexpected \"the end\""),
     ] {
         let error = engine.query(text).err();
@@ -617,9 +625,9 @@ fn a_text_that_ends_too_early_is_named() {
     }
 }
 
-/// What a comprehension gives an object pattern on its left is for the rule's
-/// head alone, and only if the comprehension reads a variable of the same body.
-/// OPA 1.22.2 refuses each of these too.
+/// Only the head of the rule can use the values that a comprehension gives to
+/// an object pattern on its left, and only if the comprehension reads a
+/// variable of the same body. OPA 1.22.2 refuses these policies too.
 #[test]
 fn an_object_pattern_gives_other_statements_nothing() {
     let pattern = "{\"name\": n} = {k: v | some k, v in x}";
@@ -627,11 +635,11 @@ fn an_object_pattern_gives_other_statements_nothing() {
         "p := n if { {\"name\": n} = {k: v | some k, v in input.x} }".into(),
         "p := n if { x := input.x; {\"name\": n} = {k: v | some k, v in input.x} }".into(),
         "p := n if { {\"name\": n} = [v | v := 1] }".into(),
-        // `x` is from around the body.
+        // `x` comes from outside the body.
         format!("f(x) := n if {{ {pattern} }}"),
         format!("p if {{ every x in input.xs {{ {pattern} }} }}"),
         format!("x := input.x\np := n if {{ {pattern} }}"),
-        // Something else reads `n`.
+        // Another statement reads `n`.
         format!("p := n if {{ x := input.x; {pattern}; n == \"bob\" }}"),
         format!("p := n if {{ x := input.x; {pattern}; not n == \"eve\" }}"),
         format!("p := n if {{ x := input.x; {pattern}; n in [\"bob\"] }}"),
@@ -641,7 +649,8 @@ fn an_object_pattern_gives_other_statements_nothing() {
         format!("p := upper(n) if {{ x := input.x; {pattern} }}"),
         format!("p := [n | true] if {{ x := input.x; {pattern} }}"),
         "p := n if { x := input.x; {\"name\": n} = {k: n | some k, _ in x} }".into(),
-        // Another statement whose comprehension reads `x`.
+        // The comprehension that reads `x` is an argument of a comparison or in
+        // a `not`.
         "p := y if { x := input.x; y > count([1 | x]) }".into(),
         format!("p := n if {{ x := input.x; not {pattern}; n = z }}"),
     ] {

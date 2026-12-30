@@ -1,6 +1,6 @@
-//! Certificate policies along a chain (RFC 5280, 6.1), after Go's
-//! `policiesValid`. OPA asks for no policy of its own, so only what the
-//! chain's certificates ask for can fail here.
+//! Checks the certificate policies of a chain (RFC 5280, 6.1). Follows Go's
+//! `policiesValid`. OPA doesn't require any policy itself, so the check can
+//! fail only because of requirements in the certificates of the chain.
 
 use super::cert::Cert;
 use super::{Context, Failure};
@@ -17,8 +17,8 @@ struct Node {
     children: BTreeSet<usize>,
 }
 
-/// Each depth's policies, and which came from which. A graph in place of a
-/// tree, so that it stays small (RFC 9618).
+/// The policies at each depth, and the links between them. This is a graph
+/// instead of a tree, so that it stays small (RFC 9618).
 struct Graph {
     nodes: Vec<Node>,
     depths: Vec<BTreeMap<Vec<u8>, usize>>,
@@ -71,7 +71,7 @@ impl Graph {
         Ok(())
     }
 
-    /// Takes a policy away at a depth, and gives those it came from.
+    /// Removes a policy at a depth, and returns its parents.
     fn remove(&mut self, depth: usize, policy: &[u8]) -> BTreeSet<usize> {
         let Some(own) = self.depths[depth].remove(policy) else {
             return BTreeSet::new();
@@ -86,13 +86,15 @@ impl Graph {
         parents
     }
 
-    /// Takes away what leads to no policy at the last depth. Everything further
-    /// up led to one before, so only what comes before something taken away is
-    /// looked at there: all of it, for each certificate, would take time by the
-    /// square of the chain's length.
+    /// Removes policies that lead to no policy at the last depth. All earlier
+    /// policies led to one before this depth was added, so only the policies at
+    /// the depth before the last and the parents of removed policies are
+    /// checked. Checking all policies for each certificate would take time that
+    /// grows with the square of the chain's length.
     fn prune(&mut self) {
-        // The youngest first: `map` puts a policy after `anyPolicy` of its own
-        // depth, so a parent is not always one depth up, but always older.
+        // The newest policies are checked first. `map` can add a policy whose
+        // parent is `anyPolicy` at the same depth, so a parent isn't always one
+        // depth up, but it's always older.
         let last = &self.depths[self.depths.len() - 2];
         let mut near: BTreeSet<usize> = last.values().copied().collect();
         while let Some(own) = near.pop_last() {
@@ -104,7 +106,8 @@ impl Graph {
         }
     }
 
-    /// Whether any policy is left that the chain's authorities stand behind.
+    /// Returns whether any policy is left that is valid for all authorities in
+    /// the chain.
     fn any_valid(&self) -> bool {
         self.last().contains_key(ANY)
             || self.depths.iter().flat_map(BTreeMap::values).any(|own| {
@@ -118,7 +121,7 @@ impl Graph {
             })
     }
 
-    /// One certificate's policies, at a new depth.
+    /// Adds the policies of a certificate at a new depth.
     fn add(
         &mut self,
         context: &mut Context,
@@ -152,8 +155,10 @@ impl Graph {
         Ok(())
     }
 
-    /// What an authority says is the same policy under another name. `false`
-    /// when it maps `anyPolicy`, which nothing may.
+    /// Applies the policy mappings of an authority, which name equivalent
+    /// policies. Returns `false` if a mapping contains `anyPolicy`, which isn't
+    /// valid. If mappings aren't `allowed`, removes the policies that they map
+    /// from instead.
     fn map(
         &mut self,
         context: &mut Context,
@@ -183,8 +188,9 @@ impl Graph {
     }
 }
 
-/// Whether the chain, from the leaf to the root, has a policy where one of its
-/// certificates asks for one.
+/// Returns whether the chain has a valid policy, or none of its certificates
+/// requires one. An invalid mapping always makes the result `false`. The chain
+/// goes from the leaf to the root, and the policies of the root aren't used.
 pub fn hold(context: &mut Context, chain: &[&Cert<'_>]) -> Result<bool, Failure> {
     let [leaf, .., _] = chain else {
         return Ok(true);
@@ -241,7 +247,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     impl Graph {
-        /// A policy at the last depth, after these.
+        /// Adds a policy with these parents at the last depth.
         fn put(&mut self, policy: Vec<u8>, parents: BTreeSet<usize>) {
             let own = self.nodes.len();
             for parent in &parents {
@@ -258,8 +264,9 @@ mod tests {
             });
         }
 
-        /// The rule itself: at each depth but the ends, a policy that leads
-        /// to none goes, until each leads to one (RFC 5280, 6.1.3, (d) (3)).
+        /// Prunes exactly as the rule describes: repeatedly removes every
+        /// policy without children at each depth except the first and the last
+        /// (RFC 5280, 6.1.3, (d) (3)).
         fn prune_all(&mut self) {
             let mut goes_on = true;
             while std::mem::take(&mut goes_on) {
@@ -274,7 +281,8 @@ mod tests {
             }
         }
 
-        /// Every policy left, by its place, and which are before and after it.
+        /// Returns the parents and the children of every remaining policy, in
+        /// order.
         fn links(&self) -> Vec<&BTreeSet<usize>> {
             let left = self.depths.iter().flat_map(BTreeMap::values);
             left.flat_map(|own| [&self.nodes[*own].parents, &self.nodes[*own].children])
@@ -286,7 +294,8 @@ mod tests {
         }
     }
 
-    /// Two graphs grow alike, one pruned by the rule and one as we do it.
+    /// Builds two equal graphs, and checks that `prune` and `prune_all` always
+    /// leave the same policies.
     #[test]
     fn pruning_leaves_what_the_rule_leaves() {
         let mut state = 7_u64;
@@ -309,14 +318,15 @@ mod tests {
                     let mut parents: BTreeSet<usize> = (0..1 + draw(3))
                         .map(|_| before[draw(before.len())])
                         .collect();
-                    // As `map` puts one after `anyPolicy` of the same depth.
+                    // Like `map`, sometimes adds a policy whose parent is at
+                    // the same depth.
                     if let (0, Some(any)) = (draw(3), both[0].last().get(&[0][..])) {
                         parents = BTreeSet::from([*any]);
                     }
                     let put = |g: &mut Graph| g.put(vec![policy], parents.clone());
                     both.iter_mut().for_each(put);
                 }
-                // As `map` may, some go from the last depth.
+                // Like `map`, removes some policies at the last depth.
                 for _ in 0..1 + draw(2) {
                     let [ours, rule] = &mut both;
                     ours.prune();
@@ -336,8 +346,8 @@ mod tests {
         assert!(gone > 1000, "{gone}");
     }
 
-    /// A long chain with `anyPolicy` carries every policy to each depth. To
-    /// look at them all for each certificate took seconds.
+    /// In a long chain with `anyPolicy`, each depth contains every policy.
+    /// Checking all of them for each certificate took seconds.
     #[test]
     fn pruning_does_not_go_through_the_whole_graph() {
         let pruned = |depths: usize| {

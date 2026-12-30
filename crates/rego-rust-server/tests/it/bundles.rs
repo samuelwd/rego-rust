@@ -1,4 +1,4 @@
-//! Bundles from disk.
+//! Bundles from files and folders.
 
 use std::fs::{create_dir_all, write};
 use std::path::{Path, PathBuf};
@@ -9,13 +9,14 @@ use flate2::write::GzEncoder;
 use crate::signing::{Files, Signer};
 use crate::support::{ALLOWED, DENIED, EMPTY, JSON, Server, folder, folder_with, run, until};
 
-/// Writes a bundle, whose files are given as names and texts.
+/// Writes a bundle with files given by name and text.
 fn archive(files: &[(&str, &str)]) -> PathBuf {
     let path = folder().join("bundle.tar.gz");
     let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
     for (name, text) in files {
         let mut header = tar::Header::new_gnu();
-        // `set_path` refuses names that lead out of the folder.
+        // The name is written directly, because `set_path` refuses names that lead out of
+        // the folder.
         header.as_old_mut().name[..name.len()].copy_from_slice(name.as_bytes());
         header.set_size(text.len() as u64);
         header.set_mode(0o600);
@@ -37,7 +38,7 @@ const MANIFEST: (&str, &str) = (".manifest", "{\"revision\":\"r1\",\"roots\":[\"
 const POLICY: (&str, &str) = ("app/a.rego", "package app\nallow := data.app.open\n");
 const DATA: (&str, &str) = ("app/data.json", "{\"open\":true}");
 
-/// Why the program doesn't start.
+/// Runs the program with settings that it must refuse, and returns its log.
 fn refusal(arguments: &[&str]) -> String {
     let output = run(
         &[
@@ -57,7 +58,7 @@ fn text(path: &Path) -> &str {
 
 #[test]
 fn an_archive_and_a_folder_are_the_same() {
-    // The last is no file of a bundle, and isn't read.
+    // The last file isn't one of the kinds that a bundle can have, so it isn't read.
     let files = [MANIFEST, POLICY, DATA, ("app/other.json", "{")];
     let archived = archive(&files);
     let unpacked = folder();
@@ -74,7 +75,7 @@ fn an_archive_and_a_folder_are_the_same() {
             "{}",
             answer.body
         );
-        // Its data is the bundle's alone to change.
+        // Clients can't change the data below the roots of the bundle.
         for path in ["/v1/data/app/open", "/v1/data/app", "/v1/data/app/new/x"] {
             let answer = server.change("PUT", path, "false");
             assert!(
@@ -132,7 +133,7 @@ fn what_cannot_be_checked_is_refused() {
     assert!(log.contains("overlaps"), "{log}");
 }
 
-/// A megabyte can hold a thousand.
+/// A compressed megabyte can unpack to a thousand.
 #[test]
 fn an_archive_that_grows_is_refused() {
     let large = format!("{{\"open\":\"{}\"}}", " ".repeat(20_000_000));
@@ -144,13 +145,15 @@ fn an_archive_that_grows_is_refused() {
     );
 }
 
-/// Policies have a limit together, wherever they are from, and it holds before they're read.
+/// Files, bundles, and uploads share one limit on the size of all policies, which is checked
+/// before they are compiled. A single policy over the limit isn't even parsed.
 #[test]
 fn all_policies_have_one_limit() {
     let policy = |package: &str| format!("package {package}\n# {}\n", "x".repeat(600));
     let limit = ["--policy-bytes", "1000"];
     let why = "1000 bytes that policy-bytes allows";
-    // The text isn't valid, which nobody gets to see.
+    // The text isn't valid Rego. The error is still about the size, because the text is
+    // never parsed.
     let long = format!("{}{{", policy("b").repeat(2));
     let bundle = |text: &str| archive(&[(".manifest", r#"{"roots":["b"]}"#), ("b.rego", text)]);
     let folder = folder_with(&policy("a"));
@@ -212,7 +215,7 @@ fn with_a_key_a_bundle_must_be_signed() {
     let server = Server::start(&folder(), &all);
     assert_eq!(server.decide(EMPTY).body, ALLOWED);
 
-    // A policy that nobody has signed isn't used, and the last good one stays.
+    // An unsigned change isn't loaded, and the last valid bundle stays in use.
     files.insert("p.rego", "package app\nallow := false\n".into());
     put(&files);
     assert_eq!(server.reload().status, 500);
@@ -223,7 +226,7 @@ fn with_a_key_a_bundle_must_be_signed() {
     });
 }
 
-/// However a package is written, it's the one that the engine loads.
+/// However a package is written, the check of the roots uses the same package as the engine.
 #[test]
 fn no_spelling_of_a_package_leads_out_of_the_roots() {
     let outside = [
@@ -240,7 +243,7 @@ fn no_spelling_of_a_package_leads_out_of_the_roots() {
         let error = refusal(&["--bundle", text(&path)]);
         assert!(error.contains("outside the roots"), "{package}: {error}");
     }
-    // Policies of a folder don't get below the roots of a bundle either.
+    // A policy from a folder can't have a package below a root of a bundle either.
     let folder = folder_with("package app[`more`]\nx := 1\n");
     let path = archive(&[MANIFEST, POLICY]);
     let error = refusal(&["--bundle", text(&path), "--policies", text(&folder)]);

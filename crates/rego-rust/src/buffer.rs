@@ -1,20 +1,22 @@
-//! A string being written that knows how long it may become.
+//! A buffer for text that has a size limit.
 
 use crate::error::{EvalCode, Fault};
 use crate::stop::Stop;
 use crate::value::Value;
 
-/// How many bytes are written between two looks at whether to stop.
+/// The number of bytes that a watched buffer accepts between two checks of
+/// whether to stop. A single write can be longer, and is checked once before
+/// it.
 const TURN: usize = 1 << 16;
 
-/// Stops at its limit, before it takes the memory.
+/// Refuses a write that would make the text longer than the limit.
 #[derive(Debug)]
 pub struct Buffer {
-    /// Text, but for what `push_bytes` was given.
+    /// UTF-8, unless `push_bytes` added other bytes.
     bytes: Vec<u8>,
     most: usize,
-    /// How long it may become before `far` is asked: `most`, or less when
-    /// something may stop the evaluation.
+    /// The length up to which `far` isn't called. This is `most`, or less if
+    /// something can stop the evaluation.
     next: usize,
     stop: Option<Stop>,
 }
@@ -30,7 +32,7 @@ impl Buffer {
         }
     }
 
-    /// The same, which asks meanwhile whether to stop.
+    /// Like `new`, but also checks regularly whether the evaluation must stop.
     pub fn watched(most: u64, stop: &Stop) -> Buffer {
         let mut out = Buffer::new(most);
         if stop.is_set() {
@@ -40,7 +42,8 @@ impl Buffer {
         out
     }
 
-    /// Another of so many bytes, which stops as this one does.
+    /// Creates another buffer with this limit in bytes, which stops for the
+    /// same reasons.
     pub fn beside(&self, most: u64) -> Buffer {
         match &self.stop {
             Some(stop) => Buffer::watched(most, stop),
@@ -53,7 +56,8 @@ impl Buffer {
         self.push_bytes(text.as_bytes())
     }
 
-    /// Bytes that may be no text. Whoever pushes any ends with `value`.
+    /// Appends bytes that may not be UTF-8. `value` keeps them as they are,
+    /// and `done` replaces invalid bytes with U+FFFD.
     #[inline]
     pub fn push_bytes(&mut self, bytes: &[u8]) -> Result<(), Fault> {
         self.room(bytes.len())?;
@@ -71,7 +75,7 @@ impl Buffer {
         self.push_str(c.encode_utf8(&mut [0; 4]))
     }
 
-    /// The same character so many times.
+    /// Appends the same character `times` times.
     pub fn fill(&mut self, c: char, times: usize) -> Result<(), Fault> {
         self.room(c.len_utf8().saturating_mul(times))?;
         let mut encoded = [0; 4];
@@ -82,7 +86,7 @@ impl Buffer {
         Ok(())
     }
 
-    /// Whether so many bytes more would fit.
+    /// Fails if this many more bytes don't fit.
     #[inline]
     pub fn room(&mut self, more: usize) -> Result<(), Fault> {
         if self.next.saturating_sub(self.bytes.len()) < more {
@@ -111,7 +115,7 @@ impl Buffer {
         self.bytes.len() as u64
     }
 
-    /// How many bytes more would fit.
+    /// Returns how many more bytes fit.
     pub fn left(&self) -> u64 {
         self.most.saturating_sub(self.bytes.len()) as u64
     }
@@ -120,14 +124,14 @@ impl Buffer {
         self.bytes.ends_with(c.encode_utf8(&mut [0; 4]).as_bytes())
     }
 
-    /// The text written.
+    /// Returns the text.
     pub fn done(self) -> String {
-        // Bytes that are no text are shown, and never dropped.
+        // Invalid UTF-8 is replaced by visible characters, not dropped.
         String::from_utf8(self.bytes)
             .unwrap_or_else(|error| crate::runes::shown(error.as_bytes()).into_owned())
     }
 
-    /// The string written, of whatever bytes it holds.
+    /// Returns the content as a string value, even if it isn't UTF-8.
     pub fn value(self) -> Value {
         Value::from_bytes(self.bytes)
     }

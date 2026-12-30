@@ -1,4 +1,4 @@
-//! The certificates and settings of TLS.
+//! Reads certificates and keys, and builds the TLS settings.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,7 +27,7 @@ fn certificates(path: &Path) -> Result<Vec<CertificateDer<'static>>, Failure> {
 
 fn private_key(setting: &str, path: &Path) -> Result<PrivateKeyDer<'static>, Failure> {
     files::check_secret(path).map_err(|error| Failure(format!("{setting}: {error}")))?;
-    // The error of a key file says nothing of what is in it.
+    // Errors about a key file never include its content.
     let text = files::read_bytes(path, LARGEST_PEM)?;
     PrivateKeyDer::from_pem_slice(&text)
         .map_err(|_| Failure::of(path, "no private key can be read"))
@@ -42,15 +42,15 @@ pub(crate) fn server_certificate(files: &TlsFiles) -> Result<Arc<CertifiedKey>, 
         .map_err(|error| Failure::of(&files.certificate, error))
 }
 
-/// Whether the machine has CA certificates.
+/// Returns whether the system has CA certificates.
 pub(crate) fn has_machine_roots() -> bool {
     machine_roots().is_ok()
 }
 
-/// The CA certificates that the machine trusts.
+/// Returns the CA certificates that the system trusts.
 fn machine_roots() -> Result<RootCertStore, Failure> {
     let mut roots = RootCertStore::empty();
-    // One that can't be read is a CA less, and no reason to trust more.
+    // A certificate that can't be read is skipped, so one less CA is trusted.
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     match roots.is_empty() {
         true => Err(Failure(
@@ -73,8 +73,9 @@ fn roots_of(
     Ok(roots)
 }
 
-/// Reads what a client needs that checks a server by these CAs or those of the
-/// machine, and shows it this certificate.
+/// Builds the TLS settings of a client. It verifies servers with the CA
+/// certificates in the file `authorities`, or with the system's if there's no
+/// file, and presents `certificate` if one is given.
 pub(crate) fn client(
     authorities: Option<&Path>,
     certificate: Option<&(PathBuf, PathBuf)>,
@@ -98,7 +99,7 @@ pub(crate) fn client(
     Ok(Arc::new(config))
 }
 
-/// What client certificates are checked with.
+/// The CA certificates that client certificates are verified with.
 #[derive(Clone)]
 pub(crate) struct ClientCa {
     pub certificates: Vec<CertificateDer<'static>>,
@@ -106,8 +107,9 @@ pub(crate) struct ClientCa {
 }
 
 impl ClientCa {
-    /// With `or_token`, a client that shows no certificate can send a token
-    /// instead. A certificate that it shows must be valid either way.
+    /// Reads the CA certificates. If `or_token` is true, a client may connect
+    /// without a certificate, because it can authenticate with a token. A
+    /// certificate that a client does present must always be valid.
     pub fn read(path: &Path, or_token: bool) -> Result<Self, Failure> {
         let certificates = certificates(path)?;
         let roots = roots_of(&certificates, path)?;
@@ -116,7 +118,8 @@ impl ClientCa {
         if or_token {
             verifier = verifier.allow_unauthenticated();
         }
-        // Otherwise there's no handshake without a certificate from one of these.
+        // Without `allow_unauthenticated`, the handshake fails unless the client
+        // presents a certificate from one of these CAs.
         let verifier = verifier.build().map_err(|error| Failure::of(path, error))?;
         Ok(ClientCa {
             certificates,
@@ -125,7 +128,7 @@ impl ClientCa {
     }
 }
 
-/// A configuration that serves HTTP/1.1.
+/// Builds the TLS settings of the server, for HTTP/1.1.
 pub(crate) fn config(
     certificate: &Arc<CertifiedKey>,
     ca: Option<&ClientCa>,
@@ -142,7 +145,7 @@ pub(crate) fn config(
     let mut config =
         builder.with_cert_resolver(Arc::new(SingleCertAndKey::from(Arc::clone(certificate))));
     if ca.is_some() {
-        // A resumed session has no new check of the client's certificate.
+        // Resuming a session would skip the check of the client's certificate.
         config.session_storage = Arc::new(NoServerSessionStorage {});
         config.send_tls13_tickets = 0;
     }

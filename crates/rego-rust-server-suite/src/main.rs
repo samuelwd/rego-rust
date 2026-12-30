@@ -123,7 +123,8 @@ fn record_all(areas: &mut [Area], servers: &Servers, options: &Options) -> Resul
     Ok(failed == 0)
 }
 
-/// A script with a misspelled name must not go on as if the cases had passed.
+/// The error for a run without any case. A script with a misspelled name must
+/// not continue as if the cases had passed.
 const NOTHING: &str = "no case was run: check --only, --rounds, and the servers";
 
 fn rounds_of(

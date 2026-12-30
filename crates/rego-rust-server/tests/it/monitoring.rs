@@ -1,4 +1,4 @@
-//! `--metrics-listen`, which has the metrics and the health alone.
+//! `--metrics-listen`, which offers only the metrics and the health.
 
 use std::net::SocketAddr;
 
@@ -12,7 +12,7 @@ fn start(policy: &str, more: &[&str]) -> (Server, SocketAddr) {
     (server, address)
 }
 
-/// The exit codes of the health check, for `live` and `ready`.
+/// Returns the exit codes of the health check for `live` and `ready`.
 fn check(settings: &[&str]) -> [Option<i32>; 2] {
     ["live", "ready"].map(|what| {
         let all = [&["--health-check", what], settings].concat();
@@ -37,7 +37,8 @@ fn it_has_metrics_and_health_and_nothing_else() {
         "{}",
         health.body
     );
-    // Nobody holds one of its few connections.
+    // Each response closes its connection, so a client can't hold one of the
+    // few places.
     assert_eq!(health.header("connection"), Some("close"));
 
     for path in [
@@ -72,7 +73,7 @@ fn it_has_metrics_and_health_and_nothing_else() {
     assert_eq!(server.decide("{}").status, 200);
 }
 
-/// `print` tells whether anything was evaluated.
+/// The message of `print` shows whether anything was evaluated.
 #[test]
 fn it_evaluates_nothing() {
     let policy = "package system
@@ -85,7 +86,7 @@ health.live if { print(\"evaluated\") }
         .map(|path| server.ask(address, "GET", path, &[]).status);
     assert_eq!(statuses, [200, 200, 404, 404]);
     assert!(!server.log().contains("evaluated"));
-    // The admin listener asks the policy.
+    // The admin listener does evaluate the policy that authorizes requests.
     server.ask(server.admin, "GET", "/metrics", &[]);
     server.wait_for_log("evaluated");
 }
@@ -99,12 +100,13 @@ fn a_web_page_cannot_use_it() {
     assert_eq!(ask(&[("Sec-Fetch-Site", "cross-site")]).status, 403);
 }
 
-/// The health check asks it alone, whatever other listeners there are.
+/// The health check uses only the metrics listener, even if there are other
+/// listeners.
 #[test]
 fn the_health_check_asks_it() {
     let (server, address) = start(ALLOWS, &[]);
     let at = address.to_string();
-    // The other addresses lead nowhere.
+    // Nothing listens on the other addresses.
     let settings = [
         "--listen=127.0.0.1:1",
         "--admin-listen=127.0.0.1:2",
@@ -116,7 +118,8 @@ fn the_health_check_asks_it() {
     assert_eq!(check(&settings), [Some(1), Some(1)]);
 }
 
-/// Without a bundle there's nothing to decide with, but the process is fine.
+/// Without its bundle, the server can't make decisions, but the process is
+/// healthy.
 #[test]
 fn it_is_live_and_not_ready_without_a_bundle() {
     let folder = folder();
@@ -138,7 +141,7 @@ fn it_is_live_and_not_ready_without_a_bundle() {
     assert_eq!(check(&["--metrics-listen", &at]), [Some(0), Some(1)]);
 }
 
-/// Other machines may reach it without a further setting.
+/// Other machines can reach the metrics listener without an additional setting.
 #[test]
 fn it_listens_on_all_addresses() {
     let folder = folder_with(ALLOWS);

@@ -1,16 +1,16 @@
-//! Compares an answer with the recorded one, and names every difference.
+//! Compares an answer with the recorded one, and describes every difference.
 //!
-//! A part of a JSON body that the case declares as varying is recorded as
-//! `{"$kind": "number"}`, with `$has` for the members it must have. A text
-//! whose wording is OPA's own is recorded as `{"$kind": "string", "$seen":
-//! "the text"}`.
+//! A part of a JSON body that the case declares as varying is recorded as its
+//! type, such as `{"$kind": "number"}`, with `$has` for the members that it
+//! must have. A text whose wording is OPA's own is recorded as `{"$kind":
+//! "string", "$seen": "the text"}`.
 
 use crate::case::{Answer, Case};
 use crate::http::Received;
 use serde_json::{Map, Value, json};
 
-/// How the received answer differs from the expected one. With `wording`, the
-/// texts recorded as `$seen` have to be the same too.
+/// Returns the differences between the received answer and the expected one.
+/// With `wording`, the texts recorded as `$seen` must be the same too.
 #[must_use]
 pub fn differences(expected: &Answer, got: &Received, wording: bool) -> Vec<String> {
     let mut found = Vec::new();
@@ -138,7 +138,7 @@ fn value(expected: &Value, got: &Value, path: &str, wording: bool, found: &mut V
                 value(wanted, got, &format!("{path}/{place}"), wording, found);
             }
         }
-        // Numbers are compared as they're written: 1.0 isn't 1.
+        // Numbers are compared as written: 1.0 isn't 1.
         _ if expected != got => {
             let (got, expected) = (short(&got.to_string()), short(&expected.to_string()));
             found.push(format!("{at} is {got} instead of {expected}"));
@@ -147,8 +147,8 @@ fn value(expected: &Value, got: &Value, path: &str, wording: bool, found: &mut V
     }
 }
 
-/// The expected answer without the members that a server may leave out, where
-/// it left them out.
+/// Returns the expected answer without the members in `may_lack` that the
+/// received answer doesn't have.
 #[must_use]
 pub fn without_lacking(expected: &Answer, got: &Received, may_lack: &[String]) -> Answer {
     let mut expected = expected.clone();
@@ -181,10 +181,11 @@ fn remove_lacking(expected: &mut Value, got: &Value, names: &[&str]) {
     }
 }
 
-/// An answer to record: what the case declares as open is left open.
+/// Returns the answer to record. The parts that the case declares as varying
+/// are recorded without their values.
 ///
 /// # Errors
-/// When a varying part lacks a member that the case says it has.
+/// If a varying part has no member of a name that the case requires.
 pub fn recorded(case: &Case, got: &Received, exact_bytes: bool) -> Result<Answer, String> {
     let mut answer = got.answer(exact_bytes);
     if case.varying.contains_key("") {
@@ -224,7 +225,7 @@ pub fn recorded(case: &Case, got: &Received, exact_bytes: bool) -> Result<Answer
     Ok(answer)
 }
 
-/// The parts that a pointer names, `*` standing for any member or item.
+/// Returns the parts that a pointer names. `*` stands for any member or item.
 fn parts<'a>(body: &'a mut Value, pointer: &str) -> Vec<&'a mut Value> {
     let mut parts = vec![body];
     for name in pointer.split('/').skip(1) {
@@ -237,7 +238,8 @@ fn parts<'a>(body: &'a mut Value, pointer: &str) -> Vec<&'a mut Value> {
     parts
 }
 
-/// What a value holds, each with its name or its place.
+/// Returns the items of an array or the members of an object, each with its
+/// index or name.
 fn members(value: &mut Value) -> Vec<(String, &mut Value)> {
     match value {
         Value::Array(items) => items

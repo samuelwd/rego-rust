@@ -1,11 +1,11 @@
-//! Times inputs that once took far more time than their size explains.
+//! Times inputs that once took far longer than their size explains.
 //!
 //! ```sh
 //! cargo run --release -p rego-rust-bench --bin slow
 //! ```
 //!
-//! Each line has the middle of three runs. `docs/speed-improvements.md` has the
-//! results of this version and of the version before each fix.
+//! Each line gives the median of three runs. `docs/speed-improvements.md` has
+//! the results of this version and of the versions before each fix.
 
 use rego_rust::{Engine, Options, Value, json};
 use std::process::ExitCode;

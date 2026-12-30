@@ -1,9 +1,10 @@
-//! Chains of certificates, where a rule or a charge once went wrong. OPA 1.22.2
-//! gives the same answer in each case here, unless the test says otherwise.
+//! Tests of certificate chains, for rules and step counts that are easy to get
+//! wrong. OPA 1.22.2 gives the same result in each case, unless the test says
+//! otherwise.
 //!
-//! The certificates are written byte by byte, so that any rule can be broken,
-//! and signed with keys made up here. What OPA says of chains made at random is
-//! in `docs/testing.md`.
+//! The certificates are written byte by byte, so that a test can break any
+//! rule, and are signed with keys made for these tests. `docs/testing.md`
+//! describes the comparison with OPA on randomly generated chains.
 
 use crate::empty;
 use aws_lc_rs::encoding::{AsDer as _, Pkcs8V1Der};
@@ -55,7 +56,8 @@ fn name(of: &str) -> Bytes {
     seq(&[&tlv(0x31, &[&part])])
 }
 
-/// A certificate for `subject`'s key, by `issuer`, valid from 2020 to 2030.
+/// A certificate for the key of `subject`, issued by `issuer`, and valid from
+/// 2020 to 2030.
 struct Cert<'a> {
     subject: &'a str,
     issuer: &'a str,
@@ -82,7 +84,8 @@ impl Cert<'_> {
     }
 }
 
-/// A certificate by the key of this seed.
+/// Returns a certificate that is signed with the key made from the seed
+/// `signer`.
 fn cert(subject: &str, key: Bytes, issuer: &str, signer: u8, extensions: &[Bytes]) -> Bytes {
     let cert = Cert {
         subject,
@@ -94,7 +97,8 @@ fn cert(subject: &str, key: Bytes, issuer: &str, signer: u8, extensions: &[Bytes
     cert.signed(|bytes| signed(signer, bytes))
 }
 
-/// One of X.509's own extensions, by the last part of its identifier.
+/// Returns one of X.509's own extensions, by the last part of its object
+/// identifier.
 fn extension(number: u8, value: &[u8]) -> Bytes {
     seq(&[&[6, 3, 0x55, 0x1d, number], &tlv(4, &[value])])
 }
@@ -112,7 +116,8 @@ fn names(all: &[(u8, String)]) -> Bytes {
     extension(17, &seq(&[&all.concat()]))
 }
 
-/// What an authority permits (`0xa0`) or excludes (`0xa1`).
+/// Returns the name constraints of an authority: names that it permits (`0xa0`)
+/// or excludes (`0xa1`).
 fn constraints(how: u8, all: &[(u8, String)]) -> Bytes {
     let rule = |(t, n): &(u8, String)| seq(&[&tlv(*t, &[n.as_bytes()])]);
     let all: Vec<Bytes> = all.iter().map(rule).collect();
@@ -123,7 +128,8 @@ fn root() -> Bytes {
     cert("root", public(1), "root", 1, &[authority()])
 }
 
-/// A root, an authority below it with these rules, and a leaf with these names.
+/// Returns a chain of a root, an authority with these name constraints, and a
+/// leaf with these names.
 fn constrained(how: u8, rules: &[(u8, String)], leaf: &[(u8, String)]) -> Bytes {
     let below = [authority(), constraints(how, rules)];
     let below = cert("mid", public(2), "root", 1, &below);
@@ -143,7 +149,8 @@ fn call(body: &str, bytes: &[u8], steps: u64) -> Result<Value, EvalError> {
     Ok(results.first().map_or(Value::null(), |r| r["x"].clone()))
 }
 
-/// Whether the chain is valid in 2027, or the error it ends with.
+/// Returns whether the chain is valid in 2027, or the error that ends the
+/// evaluation.
 fn holds(chain: &[u8], steps: u64) -> Result<bool, EvalError> {
     let body = "crypto.x509.parse_and_verify_certificates_with_options(input, \
                 {\"CurrentTime\": 1800000000000000000})[0]";
@@ -152,9 +159,9 @@ fn holds(chain: &[u8], steps: u64) -> Result<bool, EvalError> {
 
 const STEPS: u64 = 100_000_000;
 
-/// That the time grows with the size and not with its square: one run at ten
-/// times the size takes about as long as ten runs, and not ten times that. A
-/// busy machine gets more than one try.
+/// Checks that the time grows about in proportion to the size, and not to its
+/// square: one run with ten times the size may take at most four times as long
+/// as ten runs. Tries up to three times, because the machine can be busy.
 #[track_caller]
 pub fn grows_with_its_size(run: impl Fn(usize)) {
     let time = |size, runs| {
@@ -166,8 +173,9 @@ pub fn grows_with_its_size(run: impl Fn(usize)) {
     assert!((0..3).take_while(slow).count() < 3, "it grows too fast");
 }
 
-/// Each rule was once read again for each name, and only the pairs were
-/// counted: half a minute for the first of these.
+/// A constraint must not be parsed again for every name, and the steps must
+/// cover more than the number of pairs. Otherwise, the first of these chains
+/// takes half a minute.
 #[test]
 fn a_long_name_constraint_is_read_once() {
     let long = "a".repeat(380_000);
@@ -188,7 +196,7 @@ fn a_long_name_constraint_is_read_once() {
             many(dns("*.a")),
             true,
         ),
-        // The other way round: one name with a wildcard, and many rules.
+        // The reverse: one name with a wildcard, and many constraints.
         (
             0xa1,
             many(dns("b.x")),
@@ -203,8 +211,8 @@ fn a_long_name_constraint_is_read_once() {
     assert!(taken < Duration::from_secs(20), "it took {taken:?}");
 }
 
-/// As many rules and names each time, and longer ones: what is compared counts
-/// too, and not the pairs alone.
+/// Both chains have the same number of constraints and names, but the second
+/// has longer ones. The length of the compared names counts too.
 #[test]
 fn long_names_cost_more_than_short_ones() {
     let chain = |length| {
@@ -216,11 +224,12 @@ fn long_names_cost_more_than_short_ones() {
     assert_eq!(error.code, EvalCode::Budget);
 }
 
-/// Go's `net.SplitHostPort` takes no bracket but those around the whole host.
+/// Go's `net.SplitHostPort` only accepts brackets around the whole host.
 #[test]
 fn a_host_with_a_stray_bracket_is_not_held_to_be_below_a_domain() {
     let rules = [(URI, "example.com".to_string())];
-    // Whether it holds where the domain is permitted, and where it is excluded.
+    // The URI, whether the chain is valid if the domain is permitted, and
+    // whether it is valid if the domain is excluded.
     for (uri, permitted, excluded) in [
         ("https://a.example.com:80/", true, false),
         ("https://a.example.com/", true, false),
@@ -239,7 +248,7 @@ fn a_host_with_a_stray_bracket_is_not_held_to_be_below_a_domain() {
 
 const SHA256: &[u8] = &[0x30, 13, 6, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1, 5, 0];
 
-/// Each form was put to Go's own reader too.
+/// The expected results also match those of Go's own parser.
 #[test]
 fn pss_parameters_are_read_as_go_reads_them() {
     let rsa = RsaKeyPair::generate(KeySize::Rsa2048).expect("a key is made");
@@ -257,7 +266,7 @@ fn pss_parameters_are_read_as_go_reads_them() {
         ("as they should be", whole.clone(), true),
         ("with the trailer", and(&[0xa3, 3, 2, 1, 1]), true),
         ("with another trailer", and(&[0xa3, 3, 2, 1, 2]), false),
-        // Go passes over what follows, unless it is an element with nothing in it.
+        // Go ignores additional elements, but not an element without content.
         ("a number more", and(&[2, 1, 1]), true),
         ("a null more", and(&[5, 0]), false),
         ("an empty trailer", and(&[0xa3, 0]), false),
@@ -294,7 +303,7 @@ fn pss_parameters_are_read_as_go_reads_them() {
     }
 }
 
-/// The generator of P-224, which is the public key of the private key 1.
+/// The generator point of P-224, which is the public key of the private key 1.
 const G224: [u8; 57] = [
     4, 0xb7, 0x0e, 0x0c, 0xbd, 0x6b, 0xb4, 0xbf, 0x7f, 0x32, 0x13, 0x90, 0xb9, 0x4a, 0x03, 0xc1,
     0xd3, 0x56, 0xc2, 0x11, 0x22, 0x34, 0x32, 0x80, 0xd6, 0x11, 0x5c, 0x1d, 0x21, 0xbd, 0x37, 0x63,
@@ -309,8 +318,9 @@ fn p224(point: &[u8]) -> Bytes {
     seq(&[&seq(&[&id]), &tlv(3, &[&[0], point])])
 }
 
-/// `aws-lc-rs` has no P-224. A certificate with such a key is as good as any
-/// other until a signature needs the key.
+/// `aws-lc-rs` doesn't support P-224. A valid P-224 key can still be in a
+/// chain. The evaluation ends with an error only if a signature has to be
+/// checked with that key.
 #[test]
 fn a_key_that_cannot_be_used_matters_only_when_it_is() {
     const ECDSA: &[u8] = &[0x30, 10, 6, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2];
@@ -339,14 +349,16 @@ fn a_key_that_cannot_be_used_matters_only_when_it_is() {
     assert_eq!(chain(&[&root, &odd, &leaf]).ok(), Some(false));
     let own = cert("leaf", p224(&G224), "root", 1, &[]);
     assert_eq!(chain(&[&root, &own]).ok(), Some(true));
-    // A number longer than the curve's: a signature by some other key.
+    // This `r` has 32 bytes, more than P-224 allows. The signature is therefore
+    // invalid, and the engine doesn't need the key to tell.
     let foreign = by_odd(&[1; 32]);
     assert_eq!(chain(&[&root, &odd, &good, &foreign]).ok(), Some(false));
-    // This one may be right. Nothing here can tell, and to say so ends it.
+    // This signature may be valid. This engine can't check it, so the
+    // evaluation ends with an error.
     let own = by_odd(&[1; 28]);
     let error = chain(&[&root, &odd, &good, &own]).expect_err("it cannot be told");
     assert_eq!(error.code, EvalCode::Internal);
-    // A key that is no point of the curve makes a list that cannot be read.
+    // A key that isn't a point on the curve makes the whole list unreadable.
     let mut off = G224;
     off[56] ^= 1;
     let off = cert("other", p224(&off), "other", 5, &[authority()]);
@@ -363,7 +375,8 @@ fn a_key_on_p224_is_shown() {
     assert_eq!(shown.ok().as_deref(), Some(want));
 }
 
-/// Writing a number in tens takes time by the square of its length.
+/// The time for writing a number in decimal grows with the square of its
+/// length.
 #[test]
 fn a_huge_number_in_a_policys_name_is_charged_for() {
     let policy = |length| {
@@ -380,7 +393,8 @@ fn a_huge_number_in_a_policys_name_is_charged_for() {
     assert_eq!(error.code, EvalCode::Budget);
 }
 
-/// OPA's library knows the name, and then finds that no key fits it.
+/// OPA's library accepts the name `EDDSA`, but then finds no key that matches
+/// it.
 #[test]
 fn a_token_that_names_eddsa_in_capitals_is_refused() {
     let url = |bytes: &[u8]| URL_SAFE_NO_PAD.encode(bytes);
@@ -398,8 +412,8 @@ fn a_token_that_names_eddsa_in_capitals_is_refused() {
     }
 }
 
-/// A key of 2,047 bits, which this engine has no way to use here, and one of
-/// 2,048 whose signatures are as long.
+/// A key of 2,047 bits, which this engine can't use here, comes before a key of
+/// 2,048 bits. Signatures of both keys have the same length.
 #[test]
 fn a_key_that_cannot_be_used_does_not_hide_the_next() {
     let rsa = RsaKeyPair::generate(KeySize::Rsa2048).expect("a key is made");
@@ -414,7 +428,7 @@ fn a_key_that_cannot_be_used_does_not_hide_the_next() {
         &mut signature,
     )
     .expect("the key signs");
-    // The modulus is the first number of the public key, past two headers.
+    // The modulus is the first number of the public key, after two headers.
     let good = &rsa.public_key().as_ref()[9..265];
     let mut odd = good.to_vec();
     odd[0] = 0x7f;
@@ -434,8 +448,8 @@ fn a_key_that_cannot_be_used_does_not_hide_the_next() {
     assert_eq!(error.code, EvalCode::Internal);
 }
 
-/// Go reads every number in a key as a `float64`, and one past the largest
-/// makes the key an error.
+/// Go parses every number in a key as a `float64`, and rejects the key if a
+/// number is too large for that.
 #[test]
 fn a_key_with_a_number_past_go_s_range_is_refused() {
     for (number, valid) in [("1e308", true), ("1e309", false), ("-1e400", false)] {
@@ -446,8 +460,11 @@ fn a_key_with_a_number_past_go_s_range_is_refused() {
     }
 }
 
-/// Each number of a key is held against the others before it signs. The key's
-/// own three are checked by the library, and the rest of Go's rules here.
+/// Before a key signs, its numbers are checked against each other, as in Go's
+/// `checkPrivateKey`. If the key has `dp`, `dq`, and `qi`, the library checks
+/// the modulus and how the exponents and `qi` follow from the primes. This
+/// engine checks the rest: the size of `d`, and the distance between the
+/// primes.
 #[test]
 fn an_rsa_key_signs_only_when_its_parts_belong_together() {
     let pair = RsaKeyPair::generate(KeySize::Rsa2048).expect("a key is made");
@@ -464,7 +481,7 @@ fn an_rsa_key_signs_only_when_its_parts_belong_together() {
         call(&body, pem.as_bytes(), STEPS).is_ok()
     };
     assert!(sign("{}"));
-    // The two primes the other way round, whose `qi` is then another number.
+    // The two primes are swapped, so `qi` would have to be a different number.
     assert!(!sign("{\"p\": k.q, \"q\": k.p}"));
     for name in ["n", "d", "p", "q", "dp", "dq", "qi"] {
         assert!(!sign(&format!("{{\"{name}\": \"AQAB\"}}")), "{name}");
@@ -472,13 +489,14 @@ fn an_rsa_key_signs_only_when_its_parts_belong_together() {
     assert!(!sign("{\"d\": k.n}"));
 }
 
-/// Go passes over an element at the end that it does not know, and reads its
-/// tag and its length all the same.
+/// Go ignores unknown elements at the end of a key, but still reads their tags
+/// and lengths.
 #[test]
 fn an_rsa_key_ends_with_whole_elements() {
     let pair = RsaKeyPair::generate(KeySize::Rsa2048).expect("a key is made");
     let der: Pkcs8V1Der<'_> = pair.as_der().expect("the key is written");
-    // PKCS#1, after what PKCS#8 puts before it and its own first bytes.
+    // The end of the PKCS#1 key, after the header of PKCS#8 and the first bytes
+    // of the key.
     let own = &der.as_ref()[30..];
     let ends: [(&[u8], bool); 7] = [
         (&[], true),
@@ -499,7 +517,7 @@ fn an_rsa_key_ends_with_whole_elements() {
     }
 }
 
-/// OPA's library reads at most 10 certificates with one key.
+/// OPA's library accepts at most 10 certificates with a key.
 #[test]
 fn a_key_comes_with_ten_certificates_at_most() {
     let certificate = STANDARD.encode(root());
@@ -512,7 +530,7 @@ fn a_key_comes_with_ten_certificates_at_most() {
     }
 }
 
-/// A request for a certificate with these attributes.
+/// Returns a certificate request with these attributes.
 fn request(attributes: &[u8]) -> Bytes {
     let inner = seq(&[
         &[2, 1, 0],
@@ -524,8 +542,8 @@ fn request(attributes: &[u8]) -> Bytes {
     seq(&[&inner, ED25519, &tlv(3, &[&[0], &signature])])
 }
 
-/// A request with more attributes than we read ends the evaluation. It once
-/// had no value, as one that is malformed.
+/// A request with more attributes than the limit ends the evaluation. If it
+/// were undefined instead, it would look like a malformed request.
 #[test]
 fn a_request_with_too_many_attributes_is_not_called_malformed() {
     let attribute = seq(&[&[6, 3, 0x2a, 3, 4], &tlv(0x31, &[])]);
@@ -537,7 +555,8 @@ fn a_request_with_too_many_attributes_is_not_called_malformed() {
     assert_eq!(read(1001), Err(EvalCode::Size));
 }
 
-/// An attribute that asks for extensions, by the last part of their names.
+/// Returns an attribute that requests extensions, by the last part of their
+/// object identifiers.
 fn asking(numbers: impl Iterator<Item = u32>) -> Bytes {
     let low = |n: u32| u8::try_from(n % 128).expect("seven bits");
     let one = |n: u32| {
@@ -549,8 +568,8 @@ fn asking(numbers: impl Iterator<Item = u32>) -> Bytes {
     seq(&[&name, &tlv(0x31, &[&seq(&[&all.concat()])])])
 }
 
-/// The limit holds for each attribute, so one request can ask for very many
-/// extensions. Each was once compared with all before it.
+/// The limit on extensions applies to each attribute, so one request can have
+/// very many. An extension must not be compared with all earlier ones.
 #[test]
 fn a_request_with_very_many_extensions_is_read_at_once() {
     let read = |attributes: &[u8]| {
@@ -563,15 +582,17 @@ fn a_request_with_very_many_extensions_is_read_at_once() {
         let count = i64::try_from(7000 * size).expect("a small number");
         assert_eq!(read(&many.concat()).ok(), Some(Value::from(count)));
     });
-    // Two of one name are refused, in one attribute or in two.
+    // Two extensions with the same identifier are refused, in one attribute or
+    // in two.
     let in_two = [asking(0..5), asking(4..6)].concat();
     for twice in [asking([1, 1].into_iter()), in_two] {
         assert_eq!(read(&twice).map_err(|e| e.code), Err(EvalCode::Builtin));
     }
 }
 
-/// A name asked for can be long, and a leaf can have very many names with a
-/// wildcard. The first label was once looked for again for each of them.
+/// The requested name can be long, and a leaf can have very many names with a
+/// wildcard. The end of the requested name's first label must not be searched
+/// for again for each of them.
 #[test]
 fn a_long_name_is_held_against_many_wildcards_at_once() {
     let holds = |wildcards: usize, length: usize, end: &str| {
@@ -594,7 +615,7 @@ fn a_long_name_is_held_against_many_wildcards_at_once() {
     assert_eq!(holds(2, 20, ".b.a"), Some(Value::from(false)));
 }
 
-/// A use that is asked for many times is looked for once.
+/// A requested usage is only looked for once, even if it is listed many times.
 #[test]
 fn a_use_named_many_times_is_asked_for_once() {
     let server: &[u8] = &[6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 1];
@@ -612,9 +633,10 @@ fn a_use_named_many_times_is_asked_for_once() {
     });
 }
 
-/// The primes of a key can be far longer than its modulus, and working out what
-/// a key of three primes lacks goes by the primes. Go's rules for such a key do
-/// not hold them against the modulus.
+/// The primes of a key can be far longer than its modulus. The time to compute
+/// the missing values of a key with three primes depends on the length of the
+/// primes, so the steps must too. Go's rules for such a key don't compare the
+/// primes with the modulus.
 #[test]
 fn an_rsa_key_is_charged_for_its_primes() {
     let number = |last: u8| tlv(2, &[&[1], &[0; 2040], &[last]]);

@@ -1,5 +1,5 @@
-//! A client for HTTP/1.1 that sends exactly what a case says, and shows what
-//! came back. It follows RFC 9112 for the frame of an answer.
+//! An HTTP/1.1 client that sends exactly what a case says, and returns what the
+//! server sent. It reads the answer's framing as RFC 9112 describes.
 
 use crate::case::{Answer, Body, HEADERS, Request};
 use crate::gzip;
@@ -8,35 +8,38 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-/// The most bytes that one answer can have.
+/// The maximum size of an answer's body in bytes. A body that ends only with
+/// the connection can be up to twice as large.
 const LARGEST: usize = 64 << 20;
 
-/// How long a server has to close a connection, or to send what it shouldn't.
+/// How long to wait for the server to close a connection, or to send bytes that
+/// no request asked for.
 const QUIET: Duration = Duration::from_millis(300);
 
 pub struct Connection {
     stream: TcpStream,
-    /// Read, and not yet part of an answer.
+    /// Bytes that were read and don't belong to an answer yet.
     waiting: Vec<u8>,
     host: String,
     patience: Duration,
 }
 
-/// An answer as it was received, its body decompressed.
+/// An answer as it was received, with its body decompressed.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Received {
     pub status: u16,
-    /// Those of [`HEADERS`]. Several of one name are joined with a comma.
+    /// The headers in [`HEADERS`] that the answer has. Several headers of one
+    /// name are joined with a comma.
     pub headers: BTreeMap<String, String>,
     pub body: Vec<u8>,
     /// Whether the connection can't be used again.
     pub ends: bool,
 }
 
-/// The `host:port` of `http://host:port`.
+/// Returns the `host:port` part of `http://host:port`.
 ///
 /// # Errors
-/// When the address has another form.
+/// If the address has another form.
 pub fn host(url: &str) -> Result<String, String> {
     let host = url.strip_prefix("http://").map(|h| h.trim_end_matches('/'));
     match host.and_then(|h| h.rsplit_once(':')) {
@@ -49,10 +52,10 @@ pub fn host(url: &str) -> Result<String, String> {
     }
 }
 
-/// The bytes of a request.
+/// Returns the bytes of a request.
 ///
 /// # Errors
-/// When its body can't be made.
+/// If the body has invalid hexadecimal digits.
 pub fn bytes(request: &Request, host: &str) -> Result<Vec<u8>, String> {
     let mut head = format!(
         "{} {} HTTP/1.1\r\nHost: {host}\r\n",
@@ -120,8 +123,10 @@ fn from_hex(digits: &str) -> Result<Vec<u8>, String> {
 }
 
 impl Connection {
+    /// Connects to a server.
+    ///
     /// # Errors
-    /// When nobody accepts at the address.
+    /// If the connection fails.
     pub fn open(host: &str, patience: Duration) -> Result<Connection, String> {
         let stream = TcpStream::connect(host).map_err(|e| format!("can't connect: {e}"))?;
         stream.set_nodelay(true).map_err(|e| e.to_string())?;
@@ -139,27 +144,31 @@ impl Connection {
     /// Sends a request and reads its answer.
     ///
     /// # Errors
-    /// When no whole answer comes back in time.
+    /// If no complete answer arrives in time.
     pub fn ask(&mut self, request: &Request) -> Result<Received, String> {
         self.send(&bytes(request, &self.host)?);
         self.answer(&request.method)
     }
 
-    /// A server may answer and close before it has read everything, so a
-    /// failure to send shows as the lack of an answer.
+    /// Sends bytes and ignores a failure. A server may answer and close the
+    /// connection before it has read everything. If there is no answer either,
+    /// `answer` returns the error.
     pub fn send(&mut self, bytes: &[u8]) {
         let _ = self.stream.write_all(bytes);
     }
 
-    /// The next answer. The method decides whether it has a body.
+    /// Reads the next answer. The method and the status decide whether the
+    /// answer has a body.
     ///
     /// # Errors
-    /// When no whole answer comes in time, or it isn't valid HTTP/1.1.
+    /// If no complete answer arrives in time, if the answer isn't valid
+    /// HTTP/1.0 or HTTP/1.1, if it is too large, or if the client doesn't
+    /// support its encoding.
     pub fn answer(&mut self, method: &str) -> Result<Received, String> {
         let until = Instant::now() + self.patience;
         let head = loop {
             let head = self.line_end(b"\r\n\r\n", until)?;
-            // An interim answer says nothing yet.
+            // `100 Continue` comes before the real answer, so it is skipped.
             if !head.starts_with("HTTP/1.1 100 ") {
                 break head;
             }
@@ -221,8 +230,8 @@ impl Connection {
         })
     }
 
-    /// Whether the server closes the connection now. `None`: it sent something
-    /// that no request asked for.
+    /// Returns whether the server closes the connection within `QUIET`, or
+    /// `None` if the server sent bytes that no request asked for.
     pub fn closes(&mut self) -> Option<bool> {
         let until = Instant::now() + QUIET;
         if !self.waiting.is_empty() {
@@ -235,7 +244,7 @@ impl Connection {
         }
     }
 
-    /// Whether something came that belongs to no answer.
+    /// Returns whether bytes were read that belong to no answer.
     #[must_use]
     pub fn has_more(&self) -> bool {
         !self.waiting.is_empty()
@@ -262,7 +271,8 @@ impl Connection {
         }
     }
 
-    /// The text up to a mark, which is taken too.
+    /// Returns the text before `mark`, and removes both from the bytes that
+    /// were read.
     fn line_end(&mut self, mark: &[u8], until: Instant) -> Result<String, String> {
         loop {
             if let Some(end) = self.waiting.windows(mark.len()).position(|w| w == mark) {
@@ -294,7 +304,8 @@ impl Connection {
         Ok(self.waiting.drain(..length).collect())
     }
 
-    /// Reads what there is. `false` at the end of the connection.
+    /// Reads the bytes that are available. Returns `false` at the end of the
+    /// connection.
     fn more(&mut self, until: Instant) -> Result<bool, String> {
         let left = until.saturating_duration_since(Instant::now());
         let late = || "no whole answer in time".to_string();
@@ -322,7 +333,7 @@ impl Connection {
 }
 
 impl Received {
-    /// The answer in the form of a case, with nothing left open.
+    /// Returns the answer in the format of a case, with every value recorded.
     #[must_use]
     pub fn answer(&self, exact_bytes: bool) -> Answer {
         let mut answer = Answer {

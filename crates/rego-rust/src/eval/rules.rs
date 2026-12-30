@@ -1,4 +1,5 @@
-//! Rules' and functions' values, and the documents they make together.
+//! The values of rules and functions, and the documents that rules form
+//! together.
 
 use super::env::{Known, Torn, over};
 use super::{Machine, Res, node};
@@ -10,26 +11,28 @@ use crate::value::Value;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// A document while its rules still add to it.
+/// A document to which rules still add values.
 enum Build {
     Object(BTreeMap<Value, Build>),
     Set(Vec<Value>),
-    /// A rule's own value, which no other rule may add to.
+    /// A finished value from a rule or the data. Rules can't add members to it.
     Value(Value),
-    /// Rules disagree here: whatever reads this place ends in an error. It is the
-    /// rule's that gave the second value, unless a rule of that very name did.
+    /// Reading this path returns a conflict error. The position identifies a rule
+    /// that caused the conflict. If `merge` found the conflict, `NOWHERE` tells
+    /// `torn` to look up the rule along this path.
     Torn(At),
 }
 
 impl Build {
-    /// Notes that rules disagree here, and the first that did.
+    /// Marks a conflict here, and keeps the position of the first one.
     fn tear(&mut self, rule: At) {
         if !matches!(self, Build::Torn(_)) {
             *self = Build::Torn(rule);
         }
     }
 
-    /// Whether no rule has added to it. A rule's own `{}` is no such document.
+    /// Returns whether no rule has added anything. `{}` as a rule's own value
+    /// doesn't count as empty.
     fn is_empty(&self) -> bool {
         match self {
             Build::Object(entries) => entries.is_empty(),
@@ -39,8 +42,8 @@ impl Build {
     }
 }
 
-/// Counts what one more entry of an object takes. Nodes are about half full
-/// when keys come in order.
+/// Counts the memory for one more entry of an object. If keys are added in
+/// order, nodes are about half full.
 fn grow(context: &mut Context, entries: &BTreeMap<Value, Build>) -> Res<()> {
     context.grow(match entries.is_empty() {
         true => node::<Value, Build>(),
@@ -57,8 +60,9 @@ pub(super) fn not_unique() -> Fault {
 }
 
 impl<'p> Machine<'p> {
-    /// The document at a place in the tree: a rule's value, or an object of
-    /// what is below it together with the data given there.
+    /// Returns the document at a node of the tree: the value of a rule, or an
+    /// object with everything below the node, merged with the original data
+    /// there.
     pub fn node(&mut self, node: NodeId) -> Res<Option<Value>> {
         match self.env.known.get(&node) {
             Some(Known::Value(value)) => return Ok(value.clone()),
@@ -73,7 +77,8 @@ impl<'p> Machine<'p> {
         if self.env.is_replaced(&here.path) {
             return Ok(self.data(&here.path)?.map(|(value, _)| value));
         }
-        // A function's name can come out of a key that is known only now.
+        // A key that is known only during the evaluation can name a function,
+        // which isn't a document.
         if here.function {
             return Ok(None);
         }
@@ -102,8 +107,8 @@ impl<'p> Machine<'p> {
         Ok(value)
     }
 
-    /// The same for a reader that goes on down by these keys, as far as they
-    /// are known: what rules disagree about elsewhere doesn't concern it.
+    /// Like `node`, for a reader that then follows these keys, as far as they
+    /// are known. Conflicts at other paths don't matter to this reader.
     pub fn node_for(
         &mut self,
         node: NodeId,
@@ -134,9 +139,9 @@ impl<'p> Machine<'p> {
         Ok(Some(torn.value.clone()))
     }
 
-    /// The error for a document whose rules disagree at these places. OPA evaluates
-    /// the rules of a name before those of the names below it, and ends at the
-    /// first that gives a second value.
+    /// Returns the error for a document with conflicts at these paths. OPA evaluates the
+    /// rules of a name before the rules of the names below it, and stops at the first
+    /// rule that gives a second value.
     #[cold]
     fn torn(&self, node: NodeId, places: &[(Vec<Value>, At)]) -> Fault {
         let first = places.iter().map(|(_, at)| *at).min().unwrap_or(NOWHERE);
@@ -152,7 +157,8 @@ impl<'p> Machine<'p> {
         })
     }
 
-    /// Where the first rule is whose name goes furthest along a path.
+    /// Returns the position of the first rule with the longest name along a
+    /// path.
     fn rule_at(&self, node: NodeId, path: &[Value]) -> At {
         let (mut node, mut at) = (&self.program.nodes[node], NOWHERE);
         let mut path = path.iter();
@@ -167,8 +173,8 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The document that was built, without the places rules disagree about,
-    /// which are added to `torn`.
+    /// Returns the finished document, omitting conflicting paths and recording
+    /// them in `torn`. A conflict at the root returns an error immediately.
     fn built(
         &mut self,
         build: Build,
@@ -197,7 +203,8 @@ impl<'p> Machine<'p> {
         self.made(value).map(Some)
     }
 
-    /// The whole document of a node, for a reader of all of it.
+    /// Returns the whole document of a node, or an error if it has any
+    /// conflict.
     fn whole(&mut self, node: NodeId, build: Build) -> Res<Value> {
         let mut torn = Vec::new();
         match self.built(build, &mut Vec::new(), &mut torn)? {
@@ -206,9 +213,9 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The objects that lead to the rules below a node, without what these give:
-    /// OPA adds them to a value that a `with` puts there (`evalTree.leaves` in
-    /// `v1/topdown/eval.go`), where the document around it is read as a whole.
+    /// Returns the objects that lead to the rules below a node, without the values of the
+    /// rules. If a document is read as a whole, OPA adds these objects to a value that a
+    /// `with` put at the node (`evalTree.leaves` in `v1/topdown/eval.go`).
     fn packages(&mut self, node: NodeId) -> Res<Value> {
         let mut entries = Vec::new();
         for (key, child) in &self.program.nodes[node].children {
@@ -221,14 +228,15 @@ impl<'p> Machine<'p> {
         self.made(Value::object(entries))
     }
 
-    /// The document at a place as something other rules may add to.
+    /// Returns the document at a node in a form to which other rules can add values.
     ///
-    /// `under` a rule with a variable in its head, `p.a` is one more rule of
-    /// `p` in OPA (`buildRuleIndices` in `v1/ast/compile.go`): it adds what it
-    /// gives and nothing else, no default and, when none holds, no empty set.
+    /// `under` is true below a rule with a variable in its head. In OPA, `p.a` is then
+    /// one more rule of `p` (`buildRuleIndices` in `v1/ast/compile.go`). It only adds
+    /// the values that it gives: no default, and no empty set if no rule holds.
     ///
-    /// `given` says whether the data around it has its key. `a[1]` finds a
-    /// `"1"` of the data given, but in the whole of `a` the two are apart.
+    /// `given` allows a lookup in the data. A direct lookup of `a[1]` can find
+    /// the string key `"1"` in the original data. When building all of `a`, the
+    /// parent checks for an exact key match so that `1` and `"1"` stay separate.
     fn build(&mut self, node: NodeId, under: bool, given: bool) -> Res<Option<Build>> {
         let here = &self.program.nodes[node];
         if self.env.is_replaced(&here.path) {
@@ -252,8 +260,8 @@ impl<'p> Machine<'p> {
                 if given {
                     base = self.data(&here.path)?;
                 }
-                // Data that is no object stays as it is, as in OPA. A rule can
-                // only be here with a key that is no text: see `in_data`.
+                // As in OPA, data that isn't an object stays unchanged. Rules
+                // can only be here if their key isn't a string: see `in_data`.
                 if let Some((value, _)) = &base
                     && value.pairs().is_none()
                 {
@@ -276,7 +284,7 @@ impl<'p> Machine<'p> {
             if below.function {
                 continue;
             }
-            // What a `with` put there is in the data already.
+            // The data already contains the value that a `with` put there.
             if here.rules.is_none() && self.replaced(*child) {
                 if let Build::Object(entries) = &mut out
                     && let Some(Build::Value(value)) = entries.get_mut(key)
@@ -290,8 +298,8 @@ impl<'p> Machine<'p> {
             }
             let there = base.as_ref().and_then(|(value, _)| value.get(key));
             let there = there.is_some();
-            // What could come out otherwise the next time is evaluated once,
-            // whether it is asked for by itself or as a part of this.
+            // Outside of a partial rule, a rule whose value can vary is evaluated only
+            // once, whether it is read by itself or as a part of this document.
             let once = !under
                 && below
                     .rules
@@ -304,8 +312,8 @@ impl<'p> Machine<'p> {
                 if under && build.is_empty() {
                     continue;
                 }
-                // A rule meets data only where a `with` put some below it, and
-                // that goes first.
+                // A rule and data can only be at the same path if a `with`
+                // replaced something below it. The data then takes precedence.
                 if below.rules.is_some()
                     && there
                     && let Some((data, _)) = self.data(&below.path)?
@@ -334,10 +342,11 @@ impl<'p> Machine<'p> {
         self.env.is_replaced(&self.program.nodes[node].path)
     }
 
-    /// The rules of a group that can hold, in order.
+    /// Returns the indices of the rules to try, in rule order.
     fn tried(&mut self, group: &'p Group, args: &[Value]) -> Res<Tried<'p>> {
         match &group.index {
-            // What the rules compare with may be a function that was replaced.
+            // The rules may compare with the result of a function that was
+            // replaced.
             Some(index) if self.env.mocks.is_empty() => {
                 let input = self.env.input.as_ref();
                 index.tried(input, args, self.strict, &mut self.context)
@@ -346,8 +355,9 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// Whether a body with a constant value may stop at the first way through:
-    /// when OPA would, or when no other way could end in an error.
+    /// Returns whether a body with a constant value can stop at its first
+    /// solution. It can if OPA does too, or if no other solution could end in
+    /// an error.
     fn once(&self, group: &Group) -> bool {
         let heard = if self.strict {
             Noise::None
@@ -357,8 +367,9 @@ impl<'p> Machine<'p> {
         group.same.is_some() || (group.noise <= heard && self.env.mocks.is_empty())
     }
 
-    /// The one value of a rule that is no set and no object of members, its
-    /// default's when none holds and that is asked for.
+    /// Returns the value of a complete rule. If no rule holds and `default`
+    /// is true, tries the default rule if present. Returns `None` if no rule
+    /// produces a value.
     fn complete(&mut self, group: &'p Group, default: bool) -> Res<Option<Value>> {
         let mut found: Option<Value> = None;
         for at in self.tried(group, &[])? {
@@ -382,7 +393,7 @@ impl<'p> Machine<'p> {
         self.applied(group, args)
     }
 
-    /// Evaluates a function's rules for these arguments.
+    /// Evaluates the rules of a function for these arguments.
     pub(super) fn applied(&mut self, group: &'p Group, args: &[Value]) -> Res<Option<Value>> {
         let mut found: Option<Value> = None;
         for at in self.tried(group, args)? {
@@ -398,8 +409,8 @@ impl<'p> Machine<'p> {
         Ok(found)
     }
 
-    /// Evaluates one rule, or its first `else` that holds, into `found`. Every
-    /// way the body holds must give the same value.
+    /// Evaluates one rule, or its first `else` that holds, into `found`. All
+    /// solutions of the body must give the same value.
     fn rule(
         &mut self,
         rule: &'p Rule,
@@ -443,10 +454,12 @@ impl<'p> Machine<'p> {
                         Some(_) => {}
                         None => *found = Some(value),
                     }
-                    // Another way through could only give the same.
+                    // If the value is constant, any other solution would give the
+                    // same value.
                     Ok(constant)
                 })
-                // One of a statement that is in no call: a key that is there twice.
+                // Sets the position of an error from a statement without a call, such as
+                // a duplicate key.
                 .map_err(|fault| fault.at(branch.at))?;
                 if held {
                     break;
@@ -456,7 +469,7 @@ impl<'p> Machine<'p> {
         })
     }
 
-    /// What a group's rules add member by member.
+    /// Evaluates a partial set or object, to which each rule adds members.
     fn partial(&mut self, group: &'p Group) -> Res<Build> {
         let mut out = if group.set {
             Build::Set(Vec::new())
@@ -471,7 +484,8 @@ impl<'p> Machine<'p> {
                 for branch in &rule.branches {
                     let mut held = false;
                     m.run(&branch.steps, &mut |m| {
-                        // An `else` has the keys of the rule's own head.
+                        // An `else` has the keys from the head of the rule
+                        // itself.
                         let tail = &rule.branches[0].tail;
                         let mut keys = Vec::with_capacity(tail.len());
                         for key in tail {
@@ -486,7 +500,8 @@ impl<'p> Machine<'p> {
                         held = true;
                         let value = (value, branch.at);
                         add(&mut m.context, &mut out, &keys, value, branch.member)?;
-                        // Constant keys and a constant value: once is enough.
+                        // With constant keys and a constant value, any other
+                        // solution would give the same result.
                         let constant = matches!(branch.value, Expr::Const(_));
                         Ok(once && tail.is_empty() && constant)
                     })
@@ -502,7 +517,7 @@ impl<'p> Machine<'p> {
     }
 }
 
-/// Adds one rule's answer at its keys.
+/// Adds the value of a rule at its keys.
 fn add(
     context: &mut Context,
     out: &mut Build,
@@ -550,7 +565,7 @@ fn add(
     }
     match at {
         Build::Set(items) => {
-            // A list starts with room for four.
+            // A list starts with room for four items.
             let room = if items.is_empty() { 4 } else { 1 };
             context.grow(room * size_of::<Value>() as u64)?;
             items.push(value);
@@ -560,7 +575,7 @@ fn add(
     Ok(())
 }
 
-/// Two parts of one document together.
+/// Merges two parts of a document.
 fn merge(context: &mut Context, a: Build, b: Build) -> Res<Build> {
     Ok(match (a, b) {
         (Build::Object(mut a), Build::Object(b)) => {

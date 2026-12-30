@@ -1,7 +1,7 @@
-//! Addresses as Go's `net/url` reads, joins and writes them, whose answers
-//! `uri.parse`, a schema's `$ref`, `http.send`, a certificate's names and the
-//! requests that AWS signs go by. The WHATWG rules other libraries follow give
-//! others.
+//! URLs, parsed, resolved, and written as Go's `net/url` does. OPA's answers
+//! depend on Go's rules in `uri.parse`, a schema's `$ref`, `http.send`, a
+//! certificate's names, and the requests that AWS signs. Libraries that follow
+//! the WHATWG rules give different answers.
 //! <https://pkg.go.dev/net/url>
 
 use std::net::IpAddr;
@@ -23,18 +23,21 @@ pub struct Url {
     /// The host and its port.
     pub host: Vec<u8>,
     pub path: Vec<u8>,
-    /// The path as it was written, where that is not how Go would write it.
+    /// The path as written, or empty if Go would write `path` the same way.
     pub raw_path: String,
-    /// Whether a path stood where a host could have.
+    /// Whether the URL has a scheme and a path that starts with `/`, but no
+    /// `//`.
     pub omit_host: bool,
-    /// Whether it ends in a `?` with nothing after it.
+    /// Whether the URL has an explicit `?` with an empty query before any
+    /// fragment.
     pub force_query: bool,
     pub query: String,
     pub fragment: Vec<u8>,
     pub raw_fragment: String,
 }
 
-/// Go's `netip.ParseAddr`, without the zone it may name.
+/// Parses an IP address as Go's `netip.ParseAddr` does. A zone is accepted only
+/// for IPv6, and isn't in the result.
 pub fn address(text: &str) -> Option<IpAddr> {
     match text.split_once('%') {
         Some((_, "")) => None,
@@ -119,7 +122,8 @@ fn unescaped(text: &str, mode: Mode) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// What was written, when it is still a way to write the value.
+/// Returns `raw` if it is a valid encoding of `value`, or else the standard
+/// encoding of `value`.
 fn written(raw: &str, value: &[u8], mode: Mode) -> String {
     let fine = |c: u8| b"!$&'()*+,;=:@[]%".contains(&c) || !escapes(c, mode);
     if !raw.is_empty() && raw.bytes().all(fine) && unescaped(raw, mode).is_ok_and(|v| v == value) {
@@ -281,14 +285,15 @@ impl Url {
         written(&self.raw_path, &self.path, Mode::Path)
     }
 
-    /// The host without its port and brackets, and the port.
+    /// Returns the host without its port and brackets, and the port.
     pub fn host_and_port(&self) -> (String, String) {
         let (host, port) = self.host_and_port_bytes();
         let text = |bytes| String::from_utf8_lossy(bytes).into_owned();
         (text(host), text(port))
     }
 
-    /// The same, where the host may be no UTF-8 text.
+    /// Like [`Url::host_and_port`], but as bytes, because the host may not be
+    /// UTF-8.
     pub fn host_and_port_bytes(&self) -> (&[u8], &[u8]) {
         let colon = self.host.iter().rposition(|b| *b == b':');
         let (host, port) = match colon {
@@ -325,7 +330,7 @@ impl Url {
             let path = self.escaped_path();
             let mut path = path.as_str();
             if self.omit_host && !named && path.starts_with("//") {
-                // It would be read as a host.
+                // A path that starts with `//` would be read as a host.
                 out.push_str("%2F");
                 path = &path[1..];
             }
@@ -350,7 +355,7 @@ impl Url {
         out
     }
 
-    /// This address with no fragment.
+    /// Returns this URL without its fragment.
     pub fn page(&self) -> Url {
         Url {
             fragment: Vec::new(),
@@ -358,7 +363,7 @@ impl Url {
         }
     }
 
-    /// `to`, read as a link on this page.
+    /// Resolves `to` as a link on the page with this URL.
     pub fn resolve(&self, to: &Url) -> Url {
         let mut url = to.clone();
         if to.scheme.is_empty() {
@@ -390,13 +395,15 @@ impl Url {
             url.user.clone_from(&self.user);
             joined(&self.escaped_path(), &to.escaped_path())
         };
-        // A path that was read once is read again.
+        // `path` is made of paths that were already parsed, so parsing can't
+        // fail.
         let _ = url.set_path(&path);
         url
     }
 }
 
-/// A path read from where another ends, with `.` and `..` taken out.
+/// Resolves the path `to` against the path `base`, and removes `.` and `..`
+/// segments.
 fn joined(base: &str, to: &str) -> String {
     let full = match to {
         "" => base.into(),

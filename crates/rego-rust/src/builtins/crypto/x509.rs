@@ -1,6 +1,6 @@
 //! `crypto.x509.*` and `crypto.parse_private_keys`, after OPA 1.22.2's
-//! `v1/topdown/crypto.go`: what each takes as PEM or base64, and what it
-//! answers where something is wrong.
+//! `v1/topdown/crypto.go`: the PEM and base64 forms that each function accepts,
+//! and its result for invalid input.
 
 use super::cert::{self, Cert};
 use super::keys::{self, Private, Public};
@@ -13,8 +13,8 @@ use crate::value::{Repr, Value};
 
 const BEGIN: &str = "-----BEGIN";
 
-/// The DER of every certificate in the text, which is PEM, or base64 of PEM or
-/// of DER.
+/// Returns the concatenated DER of every certificate in the text, which is PEM,
+/// or base64 of PEM or DER. Fails if a PEM block isn't a certificate.
 fn certificates(context: &mut Context, text: &str) -> Result<Vec<u8>, Failure> {
     let decoded;
     let mut rest = if text.starts_with(BEGIN) {
@@ -51,8 +51,8 @@ fn answer(context: &mut Context, certs: &[&Cert<'_>], uri_texts: bool) -> Out {
     Ok(Value::array(all?))
 }
 
-/// Turns what is wrong with a certificate into OPA's answer for a chain that
-/// does not hold. A limit still ends the evaluation.
+/// Turns a failure into OPA's answer for a chain that doesn't verify: `[false,
+/// []]`. A limit still ends the evaluation.
 fn no(failure: Failure) -> Out {
     match failure {
         Failure::Limit(_) => Err(failure),
@@ -102,7 +102,9 @@ pub fn parse_and_verify(context: &mut Context, args: &[Value]) -> Out {
 pub fn parse_and_verify_with_options(context: &mut Context, args: &[Value]) -> Out {
     let text = bounded(args, 0)?;
     object(args, 1)?;
-    // Certificates that cannot be read count before options that cannot.
+    // After checking that the options are an object, OPA reads the
+    // certificates before checking the individual options. Unreadable
+    // certificates give `[false, []]` even if an option is invalid.
     let der = match certificates(context, text) {
         Ok(der) => der,
         Err(failure) => return no(failure),
@@ -115,7 +117,8 @@ pub fn parse_and_verify_with_options(context: &mut Context, args: &[Value]) -> O
     verified(context, &certs, &options, false)
 }
 
-/// The names of a key's uses, at Go's numbers for them.
+/// The names of the extended key usages, each at the index of its number in
+/// Go's `x509.ExtKeyUsage`.
 const USES: [&str; 14] = [
     "KeyUsageAny",
     "KeyUsageServerAuth",
@@ -150,7 +153,8 @@ fn options<'a>(context: &mut Context, args: &'a [Value]) -> Result<chain::Option
                 out.now = super::super::whole(std::slice::from_ref(value), 0)?;
             }
             ("CurrentTime", _) => return failed("'CurrentTime' should be a number"),
-            // Go no longer counts comparisons. This engine's steps bound them.
+            // Go no longer counts comparisons, so the value is checked and then
+            // ignored. The limit on steps bounds the work here.
             ("MaxConstraintComparisons", Value(Repr::Number(_))) => {
                 super::super::whole(std::slice::from_ref(value), 0)?;
             }
@@ -162,7 +166,7 @@ fn options<'a>(context: &mut Context, args: &'a [Value]) -> Result<chain::Option
                 for name in names.iter().filter_map(Value::as_str) {
                     let name = name.trim_matches('"');
                     match (0..).zip(USES).find(|(_, known)| *known == name) {
-                        // One named again adds nothing to look for.
+                        // The usage is already in the list.
                         Some((number, _)) if out.uses.contains(&number) => {}
                         Some((number, _)) => out.uses.push(number),
                         None => return failed("invalid entries for 'KeyUsages' found"),
@@ -194,7 +198,8 @@ pub fn parse_certificate_request(context: &mut Context, args: &[Value]) -> Out {
     Ok(cert_json::request(&request))
 }
 
-/// OPA's `getPrivateKeysFromPEMData`. Blocks of other kinds are passed over.
+/// Reads the RSA, PKCS #8, and EC private keys from PEM, or from base64 of PEM,
+/// as OPA's `getPrivateKeysFromPEMData` does. Skips blocks of other kinds.
 fn private_keys(context: &mut Context, text: &[u8]) -> Result<Vec<Private>, Failure> {
     let decoded = std::str::from_utf8(text)
         .ok()
@@ -224,7 +229,9 @@ pub fn parse_private_keys(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(keys?))
 }
 
-/// Despite its name, any private key that a JWK can hold.
+/// `crypto.x509.parse_rsa_private_key`. Despite its name, the function converts
+/// every kind of private key that a JWK can hold here: RSA with two primes, EC,
+/// Ed25519, and X25519.
 pub fn parse_rsa_private_key(context: &mut Context, args: &[Value]) -> Out {
     let text = bounded(args, 0)?;
     if text.is_empty() {
@@ -239,8 +246,9 @@ pub fn parse_rsa_private_key(context: &mut Context, args: &[Value]) -> Out {
         .map_or(Ok(Value(Repr::Null)), |key| jwk::from_private(context, key))
 }
 
-/// The bytes of the blocks that `wanted` names, from PEM or base64. What is
-/// no PEM either way is DER.
+/// Returns the bytes of the PEM blocks whose kind `wanted` accepts. The text is
+/// PEM or base64. If the decoded base64 isn't PEM, it is returned whole, as
+/// DER.
 fn blocks(
     context: &mut Context,
     text: &str,
@@ -265,7 +273,8 @@ fn blocks(
     Ok(out)
 }
 
-/// Go's `tls.X509KeyPair`: a certificate with those above it, and its key.
+/// Reads a certificate chain, leaf first, and the leaf's private key, as Go's
+/// `tls.X509KeyPair` does.
 pub fn parse_keypair(context: &mut Context, args: &[Value]) -> Out {
     let (certs, key) = (bounded(args, 0)?, bounded(args, 1)?);
     let certs = blocks(context, certs, |kind| kind == b"CERTIFICATE")?;
@@ -298,7 +307,8 @@ pub fn parse_keypair(context: &mut Context, args: &[Value]) -> Out {
     ]))
 }
 
-/// A key in any of the three forms, whatever its block was called.
+/// Reads a private key as PKCS #8, PKCS #1, or SEC 1, whichever fits. The kind
+/// that the PEM block names isn't considered, as in Go.
 fn any_private(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
     type Reader = fn(&mut Context, &[u8]) -> Result<Private, Failure>;
     let sec1: Reader = |context, bytes| keys::sec1(context, bytes, None);

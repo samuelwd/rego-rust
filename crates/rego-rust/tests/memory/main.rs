@@ -1,32 +1,34 @@
-//! What an evaluation may take of memory while rules, comprehensions, `with`
-//! and queries collect, against the limit on size.
+//! Tests how much memory an evaluation takes compared with its limit on size,
+//! while rules, comprehensions, `with`, and queries collect values.
 //!
-//! Each shape below makes as much as its limits let it, in a process of its own,
-//! as the kernel tells the peak of a whole process (`VmHWM`). `tests/bounds` does
-//! the same for the built-in functions. `MEMORY_REPORT=1` prints what each took,
-//! `MEMORY_SIZE=268435456` sets the limit on size, `MEMORY_ONLY=with` runs those
-//! whose names begin so.
+//! Each shape below collects as much as its limits allow, in a process of its
+//! own, because the kernel reports the peak of a whole process (`VmHWM`).
+//! `tests/bounds` does the same for the built-in functions. `MEMORY_REPORT=1`
+//! prints how much memory each shape took, `MEMORY_SIZE=268435456` sets the
+//! limit on size, and `MEMORY_ONLY=with` only runs the shapes whose names start
+//! with `with`.
 #![cfg(target_os = "linux")]
 
 use rego_rust::{Engine, EvalCode, Limits, Options, Value};
 use std::process::Command;
 
-/// The limit on size, unless somebody asks for another.
+/// The limit on size, unless `MEMORY_SIZE` sets another one.
 const SIZE: u64 = 8 << 20;
 
-/// The most that an evaluation may take: so many times the limit, and what an
-/// allocator keeps for itself.
+/// The most memory that an evaluation may take: `TIMES` times the limit on
+/// size, plus `BESIDE` for what the allocator keeps for itself.
 const TIMES: f64 = 3.0;
 const BESIDE: u64 = 4 << 20;
 
-/// Every pair of 3,000 numbers: more than any of these may keep.
+/// Every pair of 3,000 numbers, which is more than any of the shapes may keep.
 const PAIRS: &str = "some i in input.a; some j in input.a";
 
-/// Their rules say the same again and again, so with a large limit they keep
-/// little and end.
+/// These shapes keep little, so they can end without an error. One adds the
+/// same number to a set again and again, and the other asks an object for a key
+/// that it doesn't have.
 const REPEATED: [&str; 2] = ["object with conflicts", "set of one number"];
 
-/// Names, with the rules and the question. `$` stands for `PAIRS`.
+/// The name, the rules, and the query of each shape. `$` stands for `PAIRS`.
 const SHAPES: &[(&str, &str, &str)] = &[
     (
         "set of numbers",
@@ -224,7 +226,7 @@ fn main_of(shape: &str) {
     println!("took {took} {code}");
 }
 
-/// The most memory that this process has had, in bytes.
+/// Returns the process's peak resident memory in bytes.
 fn peak() -> u64 {
     let status = std::fs::read_to_string("/proc/self/status").expect("a status");
     let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
@@ -280,8 +282,9 @@ fn what_is_collected_keeps_to_the_limit_on_size() {
     assert!(bad.is_empty(), "\n{bad}");
 }
 
-/// A body was copied once for each body around it: 370 KB took 1.3 GB while it
-/// loaded, 3,600 bytes for each byte. Now each shape takes at most 700.
+/// A body must not be copied for each body around it. Otherwise, loading 370 KB
+/// takes 1.3 GB, which is 3,600 bytes for each byte. The limit for each shape
+/// is 700.
 #[test]
 fn a_nested_policy_takes_little_while_it_loads() {
     let name = "a_nested_policy_takes_little_while_it_loads";
@@ -318,9 +321,10 @@ fn a_nested_policy_takes_little_while_it_loads() {
     }
 }
 
-/// A search leaves caches of up to 4 MiB with its pattern, for each thread. They would add up
-/// to 2.4 GB for the patterns of this schema, and to 1 GB in the schemas that an engine keeps.
-/// All that are kept have one limit, however many schemas and threads there are.
+/// For each thread, a search leaves caches of up to 4 MiB with its pattern.
+/// Without a limit, these caches would take 2.4 GB for the patterns of this
+/// schema, and 1 GB for the schemas that an engine keeps. One limit applies to
+/// all caches that are kept, however many schemas and threads there are.
 #[cfg(feature = "json-schema")]
 #[test]
 fn schemas_keep_few_caches_of_their_patterns() {
@@ -330,7 +334,8 @@ fn schemas_keep_few_caches_of_their_patterns() {
             .map(|at| format!(r#"{{"pattern": "{at}z|[ab]+a[ab]{{12}}\\pN"}}"#))
             .collect();
         let schema = format!(r#"{{"anyOf": [{}]}}"#, patterns.join(","));
-        // Letters in no order, so that each search needs thousands of states.
+        // Letters in random order, so that each search needs thousands of
+        // states.
         let mut state = 88_172_645_463_325_252_u64;
         let mut letter = || {
             state ^= state << 13;

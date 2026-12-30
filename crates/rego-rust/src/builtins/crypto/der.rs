@@ -1,5 +1,6 @@
-//! DER as Go's `cryptobyte` and `encoding/asn1` read it. The `der` crate reads
-//! each tag and length; what is here turns the bytes below them into values.
+//! Reads DER like Go's `cryptobyte` and `encoding/asn1`. The `der` crate reads the
+//! lengths for `cryptobyte`'s rules, and this module converts the content to
+//! values.
 
 use super::{Failure, MAX_BITS, failed, too_large};
 use ::der::{Decode as _, Length, Reader as _, SliceReader};
@@ -18,20 +19,20 @@ pub const GENERAL_TIME: u8 = 0x18;
 pub const SEQUENCE: u8 = 0x30;
 pub const SET: u8 = 0x31;
 
-/// `[n]`, with a value of its own.
+/// The tag `[n]` of an element that contains a value.
 pub const fn context(n: u8) -> u8 {
     0x80 | n
 }
 
-/// `[n]`, holding other elements.
+/// The tag `[n]` of an element that contains other elements.
 pub const fn inside(n: u8) -> u8 {
     0xa0 | n
 }
 
-/// An object identifier's numbers.
+/// The numbers of an object identifier.
 pub type Oid = Vec<u32>;
 
-/// One element: its tag, all its bytes, and the bytes of its value.
+/// An element: its tag, all of its bytes, and the bytes of its value.
 #[derive(Clone, Copy)]
 pub struct Element<'a> {
     pub tag: u8,
@@ -45,7 +46,7 @@ impl<'a> Element<'a> {
     }
 }
 
-/// A bit string: its bytes, and how many of the last bits are not used.
+/// A bit string: its bytes, and the number of unused bits at the end.
 #[derive(Clone, Copy)]
 pub struct Bits<'a> {
     pub bytes: &'a [u8],
@@ -53,7 +54,8 @@ pub struct Bits<'a> {
 }
 
 impl Bits<'_> {
-    /// The bytes with the unused bits moved to the front, as Go's `RightAlign`.
+    /// Returns the bytes with the unused bits moved to the front, like Go's
+    /// `RightAlign`.
     pub fn aligned(&self) -> Vec<u8> {
         if self.unused == 0 {
             return self.bytes.to_vec();
@@ -74,14 +76,14 @@ impl Bits<'_> {
     }
 }
 
-/// A moment, and how JSON writes it.
+/// A time, and its text in JSON.
 #[derive(Clone)]
 pub struct Time {
     pub seconds: i64,
     pub text: String,
 }
 
-/// Bytes still to be read.
+/// The bytes that remain to be read.
 #[derive(Clone, Copy)]
 pub struct Der<'a>(pub &'a [u8]);
 
@@ -98,20 +100,23 @@ impl<'a> Der<'a> {
         self.0.first() == Some(&tag)
     }
 
-    /// The next element's tag, the length it gives, and where its value begins.
+    /// Returns the tag of the next element, its length, and the position of its
+    /// value.
     fn header(&self) -> Option<(u8, Length, usize)> {
         let tag = *self.0.first()?;
-        // `cryptobyte` reads no tag past 30, which takes more than one byte.
+        // `cryptobyte` doesn't support tags above 30, which take more than one
+        // byte.
         if tag & 0x1f == 0x1f {
             return None;
         }
-        // `der` would refuse the tags it has no name for, and Go does not.
+        // The tag isn't read with `der`, which refuses tags that it doesn't define
+        // but Go accepts.
         let mut reader = SliceReader::new(&self.0[1..]).ok()?;
         let length = Length::decode(&mut reader).ok()?;
         Some((tag, length, 1 + usize::try_from(reader.position()).ok()?))
     }
 
-    /// The next element, whatever it is.
+    /// Reads the next element, whatever its tag.
     pub fn any(&mut self) -> Option<Element<'a>> {
         let (tag, length, start) = self.header()?;
         let end = start.checked_add(usize::try_from(length).ok()?)?;
@@ -121,9 +126,10 @@ impl<'a> Der<'a> {
         Some(Element { tag, full, body })
     }
 
-    /// The next element's first byte, the length it gives, and where its value
-    /// begins, as `encoding/asn1` reads a field (`parseTagAndLength`). A tag past
-    /// 30 takes more bytes, and its first one is that of no other tag.
+    /// Returns the first byte of the next element's tag, its length, and the
+    /// position of its value, like `parseTagAndLength` of `encoding/asn1`. A tag
+    /// above 30 takes several bytes, and its first byte differs from every tag of a
+    /// single byte.
     fn field(&self) -> Option<(u8, usize, usize)> {
         let (tag, mut rest) = self.0.split_first()?;
         if tag & 0x1f == 0x1f {
@@ -139,7 +145,8 @@ impl<'a> Der<'a> {
         let mut length = usize::from(first & 0x7f);
         if first & 0x80 != 0 {
             let (bytes, after) = rest.split_at_checked(length)?;
-            // Of four bytes at the most, and none that a shorter form has room for.
+            // The length can take at most four bytes, and must use the shortest
+            // form.
             if bytes.len() > 4 || matches!(bytes, [] | [0, ..] | [0..=0x7f]) {
                 return None;
             }
@@ -152,7 +159,8 @@ impl<'a> Der<'a> {
         Some((*tag, length, self.0.len() - rest.len()))
     }
 
-    /// The next element, whatever it is, for `encoding/asn1`'s `RawValue`.
+    /// Reads the next element, whatever its tag, like a `RawValue` of
+    /// `encoding/asn1`.
     pub fn any_field(&mut self) -> Option<Element<'a>> {
         let (tag, length, start) = self.field()?;
         let (full, rest) = self.0.split_at_checked(start.checked_add(length)?)?;
@@ -161,8 +169,9 @@ impl<'a> Der<'a> {
         Some(Element { tag, full, body })
     }
 
-    /// Whether the next element is this field, which `encoding/asn1` calls
-    /// `optional`. It reads the tag and the length of any other one too.
+    /// Returns whether the next element has this tag, for a field that is
+    /// `optional` in `encoding/asn1`. As in Go, an element with another tag must
+    /// also have a valid tag and length.
     pub fn has_field(&self, tag: u8, what: &str) -> Result<bool, Failure> {
         if self.is_empty() {
             return Ok(false);
@@ -173,7 +182,7 @@ impl<'a> Der<'a> {
         }
     }
 
-    /// The next element, which must have this tag.
+    /// Reads the next element, which must have this tag.
     pub fn element(&mut self, tag: u8, what: &str) -> Result<Element<'a>, Failure> {
         if self.peek(tag)
             && let Some(element) = self.any()
@@ -187,7 +196,7 @@ impl<'a> Der<'a> {
         Ok(self.element(tag, what)?.inner())
     }
 
-    /// The next element if it has this tag, and nothing otherwise.
+    /// Reads the next element if it has this tag. Otherwise, returns `None`.
     pub fn optional(&mut self, tag: u8, what: &str) -> Result<Option<Der<'a>>, Failure> {
         if self.peek(tag) {
             self.read(tag, what).map(Some)
@@ -196,10 +205,10 @@ impl<'a> Der<'a> {
         }
     }
 
-    /// The element of this tag inside one that wraps it, as `encoding/asn1`
-    /// reads a field that is `explicit`: by the outer tag alone, whose length it
-    /// does not hold against the inner one's. `None`, with nothing read, is any
-    /// other element, or the end.
+    /// Reads the element with this tag inside a wrapping element, like a field that
+    /// is `explicit` in `encoding/asn1`. The outer length isn't compared with the
+    /// inner one. Returns `None`, and reads nothing, if there's no further element
+    /// or if either tag is different. An empty wrapper is an error.
     pub fn wrapped(
         &mut self,
         outer: u8,
@@ -214,7 +223,8 @@ impl<'a> Der<'a> {
             return malformed(what);
         };
         let mut inner = Der(&self.0[start..]);
-        // Go refuses this before it looks at the tag.
+        // Go refuses a wrapper with nothing after its header before it checks the
+        // tag.
         if inner.is_empty() {
             return malformed(what);
         }
@@ -233,7 +243,7 @@ impl<'a> Der<'a> {
         Ok(Some(element))
     }
 
-    /// The bytes of a whole number, which must be as few as can be.
+    /// Returns the bytes of a whole number, which must have the shortest form.
     fn whole(&mut self, tag: u8, what: &str) -> Result<&'a [u8], Failure> {
         let body = self.element(tag, what)?.body;
         match body {
@@ -291,7 +301,7 @@ impl<'a> Der<'a> {
         }
     }
 
-    /// A time as certificates hold it.
+    /// Reads a time in one of the two forms that certificates use.
     pub fn time(&mut self) -> Result<Time, Failure> {
         const WHAT: &str = "time";
         let long = self.peek(GENERAL_TIME);
@@ -304,7 +314,8 @@ impl<'a> Der<'a> {
     }
 }
 
-/// An identifier's numbers, each at most 31 bits as Go has them.
+/// Returns the numbers of an object identifier. As in Go, each can have at most 31
+/// bits.
 pub fn oid(body: &[u8]) -> Option<Oid> {
     if body.last()? & 0x80 != 0 {
         return None;
@@ -327,7 +338,7 @@ pub fn oid(body: &[u8]) -> Option<Oid> {
     Some(out)
 }
 
-/// `[YY]YYMMDDhhmm[ss]` and then `Z` or `±hhmm`.
+/// Parses `YYMMDDhhmm[ss]` or `YYYYMMDDhhmmss`, followed by `Z` or `±hhmm`.
 fn time(body: &[u8], long: bool) -> Option<Time> {
     let at = body.iter().position(|b| !b.is_ascii_digit())?;
     let (digits, zone) = body.split_at(at);
@@ -338,7 +349,7 @@ fn time(body: &[u8], long: bool) -> Option<Time> {
     let (year, rest) = if long {
         (two(0)? * 100 + two(2)?, 4)
     } else {
-        // Two digits are 1950 to 2049.
+        // Two digits stand for the years 1950 to 2049.
         let year = two(0)?;
         (if year >= 50 { 1900 + year } else { 2000 + year }, 2)
     };
@@ -349,7 +360,7 @@ fn time(body: &[u8], long: bool) -> Option<Time> {
     };
     let part = |from: usize| i8::try_from(two(rest + from)?).ok();
     let (month, day, hour, minute) = (part(0)?, part(2)?, part(4)?, part(6)?);
-    // Go reads the day in the year 20YY first, then takes 100 years away.
+    // Go first parses the day in the year 20YY, and then subtracts 100 years.
     if !long && year < 1969 {
         jiff::civil::Date::new(year + 100, month, day).ok()?;
     }
@@ -365,7 +376,7 @@ fn time(body: &[u8], long: bool) -> Option<Time> {
             let (hours, minutes): (i64, i64) =
                 (digits[..2].parse().ok()?, digits[2..].parse().ok()?);
             let all = hours * 60 + minutes;
-            // Go writes a time at no distance with `Z`, and nothing else.
+            // Go accepts an offset of zero only as `Z`.
             if all == 0 || hours > 23 || minutes > 59 {
                 return None;
             }

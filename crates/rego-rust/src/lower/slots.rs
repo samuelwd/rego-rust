@@ -1,15 +1,15 @@
-//! Every slot a plan names, to count its uses and to number them again.
+//! Visits every slot in a part of a plan, to count the uses of slots or to renumber them.
 
 use crate::plan::{
     CallBy, Change, Compr, Expr, Iter, Key, Pattern, Root, Rule, Slot, Step, TextPart,
 };
 use std::collections::HashMap;
 
-/// What is done with each slot.
+/// The function that is called for each slot.
 type Do<'d> = &'d mut dyn FnMut(&mut Slot);
 
-/// Numbers a rule's slots from nothing on, in the order they appear: those of
-/// values that were put where they are used leave no gap. Answers how many.
+/// Renumbers a rule's slots from 0 in the order in which they appear, so that slots that
+/// `inline.rs` made unnecessary leave no gaps. Returns the number of slots.
 pub fn renumber(rule: &mut Rule) -> usize {
     let mut known: HashMap<Slot, Slot> = HashMap::new();
     let mut number = |slot: &mut Slot| {

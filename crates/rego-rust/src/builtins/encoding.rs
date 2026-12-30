@@ -1,5 +1,5 @@
-//! Base64, hexadecimal, digests and UUIDs. The digests are those of
-//! `primitives`; nothing cryptographic is written here.
+//! Base64, hexadecimal, digests, and UUIDs. `primitives` computes the digests,
+//! and this file has no cryptography.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/encoding>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/crypto>
 
@@ -17,7 +17,8 @@ use base64::alphabet;
 use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
 use std::fmt::Write as _;
 
-/// As Go decodes: padding is needed, and stray bits at the end are let by.
+/// Decodes as Go does: padding is required, and nonzero bits after the last
+/// byte are accepted.
 const STANDARD: GeneralPurpose = GeneralPurpose::new(
     &alphabet::STANDARD,
     GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
@@ -27,7 +28,7 @@ const URL: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
 );
 
-/// Go passes over line ends in base64.
+/// Removes line breaks, which Go ignores in base64.
 fn joined(text: &str) -> String {
     text.replace(['\r', '\n'], "")
 }
@@ -57,8 +58,9 @@ pub fn base64url_encode_no_pad(_: &mut Context, args: &[Value]) -> Out {
 
 pub fn base64url_decode(_: &mut Context, args: &[Value]) -> Out {
     let text = text(args, 0)?;
-    // OPA adds the padding by the length as written, line ends and all, and
-    // only where there is none: `YQ=` is refused.
+    // OPA adds missing padding by the length of the text as written, including
+    // line breaks. It adds none if the text already ends in `=`, so `YQ=` is
+    // refused.
     let padding = match text.len() % 4 {
         _ if text.ends_with('=') => "",
         0 => "",
@@ -100,7 +102,7 @@ pub fn hex_decode(_: &mut Context, args: &[Value]) -> Out {
     Ok(Value::from_bytes(bytes))
 }
 
-/// The digests and MACs a policy asks for by name, but for those by MD5.
+/// The digest and MAC functions, except those that use MD5.
 #[cfg(any(feature = "digests", feature = "fips"))]
 pub static DIGESTS: &[Builtin] = table! {
     "crypto.sha1" 1 named::sha1, raw named::sha1;
@@ -153,7 +155,7 @@ mod named {
         mac(context, Digest::Sha512, args)
     }
 
-    /// Takes a time that says nothing of where the two differ.
+    /// Compares two MACs in a time that doesn't depend on where they differ.
     pub fn hmac_equal(context: &mut Context, args: &[Value]) -> Out {
         context.tick(extra(Work::Random))?;
         Ok(digests::equal(bytes(args, 0)?, bytes(args, 1)?)?.into())
@@ -170,8 +172,8 @@ mod named {
     }
 }
 
-/// A random UUID, the same for the same text all evaluation long. It names
-/// things; it is no secret.
+/// Returns a random UUID. During one evaluation, the same argument gives the
+/// same UUID. The UUID is an identifier and isn't suitable as a secret.
 pub fn uuid_rfc4122(context: &mut Context, args: &[Value]) -> Out {
     bytes(args, 0)?;
     if let Some(value) = context.drawn.get(&args[0]) {
@@ -179,7 +181,7 @@ pub fn uuid_rfc4122(context: &mut Context, args: &[Value]) -> Out {
     }
     context.tick(primitives::extra(primitives::Work::Random))?;
     let bits = primitives::random()?;
-    // Version 4, and the variant RFC 4122 names.
+    // Sets version 4 and the variant that RFC 4122 defines.
     let bits = bits & !(0xf << 76) & !(0x3 << 62) | 0x4 << 76 | 0x2 << 62;
     let all = format!("{bits:032x}");
     let parts = [
@@ -195,18 +197,20 @@ pub fn uuid_rfc4122(context: &mut Context, args: &[Value]) -> Out {
     Ok(value)
 }
 
-/// What a UUID holds: its version and variant, and for versions 1 and 2 its
-/// time, clock and node. Go's `google/uuid` takes four ways to write one.
+/// Returns the fields of a UUID: its version and variant, and for versions 1
+/// and 2 also its time, clock sequence, and node. Accepts the four notations
+/// that Go's `google/uuid` accepts.
 pub fn uuid_parse(_: &mut Context, args: &[Value]) -> Out {
     let text = text(args, 0)?;
-    // OPA gives no value, and no error in strict mode either.
+    // As in OPA, an invalid UUID leaves the call undefined, even in strict
+    // mode.
     let bad = || Failure::Nothing;
     if !text.is_ascii() {
         return Err(bad());
     }
     let inner = match text.len() {
         36 | 32 => text,
-        // Go looks at no more than the length here: `(…)` passes as `{…}`.
+        // Go checks only the length here, so `(…)` is accepted like `{…}`.
         38 => &text[1..37],
         45 if text[..9].eq_ignore_ascii_case("urn:uuid:") => &text[9..],
         _ => return Err(bad()),
@@ -242,9 +246,9 @@ pub fn uuid_parse(_: &mut Context, args: &[Value]) -> Out {
         ("variant".into(), variant.into()),
     ];
     if version == 1 || version == 2 {
-        // Tenths of a microsecond since 1582-10-15.
+        // The number of 100 ns intervals since 1582-10-15.
         let ticks = field(64, 12) << 48 | field(80, 16) << 32 | field(96, 32);
-        // Go's own whole number, which starts anew past 64 bits.
+        // Go computes the time in a 64-bit integer, which wraps on overflow.
         let since = (ticks - 0x01b2_1dd2_1381_4000).wrapping_mul(100);
         let node = field(0, 48);
         let bytes: Vec<String> = (0..6)

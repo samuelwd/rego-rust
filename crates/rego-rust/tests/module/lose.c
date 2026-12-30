@@ -1,9 +1,12 @@
-/* Loaded into a process of ../module.rs, to do what a host must not do or what
- * the openssl crate has no call for. LOSE says what getppid() does:
- *   property   lets OpenSSL answer by name with algorithms that aren't approved
- *   method     (at the start) a random generator of the host's, which gives 'A's
- *   generator  says a number that grows each time this thread's private generator
- *              is asked, or 0 when that generator is the module's */
+/* A library that a test process of ../module.rs loads. It makes OpenSSL calls that
+ * the openssl crate doesn't have. The variable LOSE selects one of these:
+ *   property   getppid() disables the default property, so that OpenSSL also returns
+ *              algorithms that aren't approved.
+ *   method     When the library is loaded, it replaces OpenSSL's random number
+ *              generator with one that returns only the letter A.
+ *   generator  getppid() returns a number that increases each time the private
+ *              generator of this thread is used, or 0 if the generator is the
+ *              module's. */
 #define OPENSSL_SUPPRESS_DEPRECATED
 #include <openssl/evp.h>
 #include <openssl/params.h>
@@ -36,7 +39,7 @@ __attribute__((constructor)) static void begin(void) {
 
 static pid_t asked(void) {
     EVP_RAND_CTX *private = RAND_get0_private(NULL);
-    /* It takes a new seed for each request, and counts the seeds. */
+    /* The generator is reseeded for each request, and it counts the reseeds. */
     unsigned count = 0, each = 1;
     OSSL_PARAM often[] = {OSSL_PARAM_uint("reseed_requests", &each), OSSL_PARAM_END};
     OSSL_PARAM wanted[] = {OSSL_PARAM_uint("reseed_counter", &count), OSSL_PARAM_END};

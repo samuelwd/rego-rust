@@ -1,8 +1,8 @@
-//! Tokens, keys and certificates: what differs from OPA on purpose, the
-//! limits, and what an error says. That a hostile token or chain is refused is
-//! in `cases/ours/RR-tokens-and-certificates.yaml`, with OPA's own answers.
+//! Tests of tokens, keys, and certificates: intentional differences from OPA,
+//! limits, and error messages. The cases of malicious tokens and chains, with
+//! OPA's own results, are in `cases/ours/RR-tokens-and-certificates.yaml`.
 //!
-//! The private keys here are the numbers 1 and 2, made for these tests.
+//! The private keys here are the numbers 1 and 2, and are only for these tests.
 
 use crate::certificates::grows_with_its_size;
 use crate::{answers, p, p_with};
@@ -21,14 +21,16 @@ fn ec(x: &str, y: &str, more: &str) -> String {
     format!(r#"{{"kty": "EC", "crv": "P-256", "x": "{x}", "y": "{y}"{more}}}"#)
 }
 
-/// An HS256 token with these claims, and the secret `made-up-secret`.
+/// Returns a rule that makes `t` an HS256 token with these claims, signed with
+/// the secret `made-up-secret`.
 fn token(claims: &str) -> String {
     format!(
         "t := io.jwt.encode_sign({{\"alg\": \"HS256\"}}, {claims}, {{\"kty\": \"oct\", \"k\": \"bWFkZS11cC1zZWNyZXQ\"}})\n"
     )
 }
 
-/// The error that `p` ends with when a failing built-in ends the evaluation.
+/// Returns the error that `p` ends with if a failing built-in function ends the
+/// evaluation.
 #[track_caller]
 fn fails(policy: &str, limits: Limits) -> EvalError {
     let options = Options::default().with_strict(true).with_limits(limits);
@@ -50,9 +52,9 @@ fn a_signed_token_checks_with_its_own_key_only() {
     assert_eq!(p(&policy), "[true, false]");
 }
 
-/// What comes after a key's curve: Go passes over an element that it does not
-/// know, and reads its tag and its length all the same. OPA 1.22.2 gives the
-/// same answers.
+/// Tests elements after a key's curve. Go ignores an element that it doesn't
+/// know, but still reads its tag and its length. OPA 1.22.2 gives the same
+/// results.
 #[test]
 fn an_element_that_a_key_may_leave_out_is_read_as_go_reads_it() {
     let whole = |hex: &str| {
@@ -99,7 +101,8 @@ fn an_element_that_a_key_may_leave_out_is_read_as_go_reads_it() {
     }
 }
 
-/// OPA signs with such a key, and the signature checks with neither half.
+/// OPA signs with such a key, but the signature doesn't match either public
+/// key.
 #[test]
 fn a_private_key_beside_another_public_key_ends_the_evaluation() {
     let mixed = ec(X2, Y2, &format!(r#", "d": "{ONE}""#));
@@ -108,7 +111,8 @@ fn a_private_key_beside_another_public_key_ends_the_evaluation() {
     assert_eq!(error.code, EvalCode::Internal, "{error}");
 }
 
-/// OPA takes the last of the two.
+/// OPA uses the last of the two types. This engine ends the evaluation even if
+/// both are the same.
 #[test]
 fn a_key_of_two_types_ends_the_evaluation() {
     let key = ec(X1, Y1, r#", "Kty": "EC""#);
@@ -117,8 +121,8 @@ fn a_key_of_two_types_ends_the_evaluation() {
     assert_eq!(error.code, EvalCode::Internal, "{error}");
 }
 
-/// OPA takes an Ed25519 key in a form that this engine's library refuses. With
-/// any other key a signature that is not good is `false`.
+/// OPA accepts an Ed25519 key in an encoding that this engine's library
+/// refuses. With any other key, an invalid signature is `false`.
 #[test]
 fn a_loose_ed25519_key_ends_the_evaluation() {
     let verify = |x: &str| {
@@ -137,7 +141,7 @@ fn a_loose_ed25519_key_ends_the_evaluation() {
     assert_eq!(p(&verify(X1)), "false");
 }
 
-/// An `iss` that is asked for has to be a text.
+/// If the policy requires an `iss`, the token's `iss` must be a string.
 #[test]
 fn an_issuer_that_is_no_text_has_no_answer() {
     for claims in ["{\"iss\": [\"me\"]}", "{\"iss\": 1}", "{\"iss\": null}"] {
@@ -147,10 +151,11 @@ fn an_issuer_that_is_no_text_has_no_answer() {
     }
 }
 
-/// A quiet `false` would read as a bad signature.
+/// `false` would look like an invalid signature.
 #[test]
 fn a_key_this_engine_cannot_use_ends_the_evaluation() {
-    // An odd number of 9,216 bits, and a signature as long and less than it.
+    // The modulus is an odd number of 9,216 bits. The signature is zero,
+    // written with as many bytes.
     let (n, signature) = ("_".repeat(1536), "A".repeat(1536));
     let key = format!(r#"{{"kty": "RSA", "e": "AQAB", "n": "{n}"}}"#);
     let policy = format!("p := io.jwt.verify_rs256(\"e30.e30.{signature}\", `{key}`)");
@@ -211,11 +216,11 @@ fn an_error_never_quotes_a_secret() {
 fn what_a_caller_can_make_grow_has_a_limit() {
     let limits = Limits::default();
     for policy in [
-        // A token, a key and a certificate longer than a mebibyte.
+        // A token, a key, and a certificate that are longer than a mebibyte.
         "a := sprintf(\"%1048577s\", [\"x\"])\np := io.jwt.decode(a)",
         "a := sprintf(\"%1048577s\", [\"x\"])\np := io.jwt.verify_rs256(\"e30.e30.\", a)",
         "a := sprintf(\"%1048577s\", [\"x\"])\np := crypto.x509.parse_certificates(a)",
-        // An RSA modulus of more bits than Go's TLS or `aws-lc-rs` takes.
+        // An RSA modulus with more bits than Go's TLS and `aws-lc-rs` accept.
         "p := io.jwt.verify_rs256(\"e30.e30.\", sprintf(`{\"kty\": \"RSA\", \"e\": \"Aw\", \"n\": \"%s\"}`, \
          [concat(\"\", [\"_\" | some i in numbers.range(1, 3000)])]))",
     ] {
@@ -227,7 +232,7 @@ fn what_a_caller_can_make_grow_has_a_limit() {
     }
 }
 
-/// A signature costs the evaluation its share of the steps.
+/// Each signature check counts its share of the evaluation's steps.
 #[test]
 fn signatures_are_charged_to_the_steps() {
     let limits = Limits::default().with_steps(100_000);
@@ -241,7 +246,7 @@ fn signatures_are_charged_to_the_steps() {
 
 #[test]
 fn a_tokens_header_reads_as_go_reads_it() {
-    // Base64 of `{"alg":"HS256"}`, `{}` and nothing.
+    // Base64 of `{"alg":"HS256"}` and `{}`, and an empty signature.
     assert_eq!(
         p("p := io.jwt.decode(\"eyJhbGciOiJIUzI1NiJ9.e30.\")"),
         r#"[{"alg": "HS256"}, {}, ""]"#
@@ -252,13 +257,13 @@ fn a_tokens_header_reads_as_go_reads_it() {
     );
 }
 
-/// Lists in one another, the innermost empty.
+/// Returns nested lists. The innermost one is empty.
 fn nested(levels: usize) -> String {
     format!("{}{}", "[".repeat(levels), "]".repeat(levels))
 }
 
-/// The calls that read JSON, each with a document of its own as deep as asked.
-/// Every one of them is right but for its depth.
+/// Returns the calls that parse JSON, each with an object that contains this
+/// many nested arrays. The documents are valid in every other way.
 fn deep(levels: usize) -> Vec<(&'static str, String)> {
     let zz = nested(levels);
     let oct = r#""kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ""#;
@@ -294,8 +299,8 @@ fn deep(levels: usize) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// Nesting past our own limit ends the evaluation. It once gave the call no
-/// value, which `not` turns into a yes.
+/// Nesting beyond this engine's limit ends the evaluation. If the call were
+/// undefined instead, `not` would succeed.
 #[test]
 fn json_past_our_limit_never_looks_like_a_bad_token() {
     for (what, call) in deep(1001) {
@@ -307,8 +312,8 @@ fn json_past_our_limit_never_looks_like_a_bad_token() {
     }
 }
 
-/// OPA's library reads a set of keys and the header to sign to 300 levels, and
-/// everything else further than we do.
+/// OPA's library parses a set of keys and the header to sign up to 300 levels
+/// deep, and everything else deeper than this engine does.
 #[test]
 fn json_is_read_as_deep_as_opa_reads_it() {
     for (levels, shallow) in [(299, true), (300, false), (900, false)] {
@@ -322,8 +327,8 @@ fn json_is_read_as_deep_as_opa_reads_it() {
     }
 }
 
-/// Go reads half of a surrogate pair as U+FFFD, in a key too. A copy of the key
-/// would be needed for that, so the evaluation ends.
+/// Go replaces half of a surrogate pair with U+FFFD, also in a key. This engine
+/// would have to copy the key for that, so it ends the evaluation instead.
 #[test]
 fn half_a_surrogate_pair_is_read_in_a_token_and_not_in_a_key() {
     let sign = |claims: &str, key: &str| {
@@ -336,7 +341,7 @@ fn half_a_surrogate_pair_is_read_in_a_token_and_not_in_a_key() {
     assert_eq!(error.code, EvalCode::Internal);
 }
 
-/// OPA's library takes any number of these.
+/// OPA's library accepts any number of operations.
 #[test]
 fn a_key_may_name_many_operations() {
     let operations = vec!["\"verify\""; 1000].join(", ");
@@ -345,8 +350,9 @@ fn a_key_may_name_many_operations() {
     assert_eq!(p(&policy), "false");
 }
 
-/// Go lowers a header's name character by character: `\u{130}` becomes `i`
-/// alone, and the last sigma of a word is as any other.
+/// Go converts a header's name to lowercase one character at a time: `\u{130}`
+/// becomes just `i`, and a sigma at the end of a word isn't treated
+/// differently.
 #[test]
 fn an_aws_header_is_signed_under_go_s_lower_case() {
     let answer = p("p := s if {
@@ -361,8 +367,9 @@ fn an_aws_header_is_signed_under_go_s_lower_case() {
     );
 }
 
-/// OPA's library reads every entry as it comes, so a broken one counts even
-/// when a good one of the same name follows. Two lists of keys are one.
+/// OPA's library reads every entry in order, so an invalid entry counts even if
+/// a valid one with the same name follows. If there are two lists of keys, they
+/// are combined.
 #[test]
 fn every_entry_of_a_key_counts() {
     let good = ec(X1, Y1, "");
@@ -397,8 +404,8 @@ fn every_entry_of_a_key_counts() {
     assert_eq!(valid(&sets("null", &good)), "undefined");
 }
 
-/// Whether a name of `crit` is in the header is asked before the signature is
-/// checked. Each was once looked for through the whole header.
+/// The names in `crit` are looked up in the header before the signature is
+/// checked. The time must not grow with the product of the two lengths.
 #[test]
 fn a_long_list_of_critical_names_is_read_at_once() {
     let token = |critical: &str, rest: &str| {
@@ -419,8 +426,9 @@ fn a_long_list_of_critical_names_is_read_at_once() {
     });
 }
 
-/// A name of `crit` that is in the header and that OPA does not know refuses
-/// the token, wherever it stands. One that is not there changes nothing.
+/// OPA reads `crit` up to the first item that isn't a string. If the header
+/// contains one of these names and OPA doesn't know it, the token is refused. A
+/// name that isn't in the header has no effect.
 #[test]
 fn a_critical_name_in_the_header_refuses_the_token() {
     let valid = |header: &str| {
@@ -444,8 +452,9 @@ fn a_critical_name_in_the_header_refuses_the_token() {
 const REQUEST: &str = "config := {\"aws_access_key\": \"made-up\", \"aws_secret_access_key\": \"made-up-secret\", \
                        \"aws_region\": \"a\", \"aws_service\": \"es\"}\n";
 
-/// A URL can name a host of any bytes. OPA 1.22.2 signs them as they are, and
-/// gave these signatures. U+FFFD was once signed in place of each bad byte.
+/// The host of a URL can have percent-encoded bytes that aren't valid UTF-8.
+/// OPA 1.22.2 signs the decoded bytes unchanged, and returned these signatures.
+/// Invalid bytes must not be replaced with U+FFFD.
 #[test]
 fn an_aws_host_is_signed_by_its_bytes() {
     for (url, host, signature) in [
@@ -474,8 +483,8 @@ fn an_aws_host_is_signed_by_its_bytes() {
     }
 }
 
-/// What lies inside an argument counts too: the call itself is charged for the
-/// arguments' own length alone.
+/// Texts inside the arguments count too. The call itself only counts the length
+/// of the arguments' own lists and objects.
 #[test]
 fn long_secrets_urls_and_headers_are_charged_for() {
     let given = "s := replace(sprintf(\"%2000000s\", [\"a\"]), \" \", \"a\")
@@ -492,7 +501,8 @@ fn long_secrets_urls_and_headers_are_charged_for() {
         &sign("{\"url\": concat(\"\", [\"https://a.test/\", s])}", "{}"),
         &sign("{\"headers\": hs}", "{}"),
     ] {
-        // The same without the call: what is given takes far fewer steps.
+        // `i` takes the place of the call, to show that creating `s` and `hs`
+        // takes far fewer steps.
         for (call, most) in [("i", 9_000_000), (call, 10_000_000)] {
             let policy = format!(
                 "{REQUEST}{given}\np := count([1 | some i in numbers.range(1, 100); is_object(hs); s != \"\"; {call}])"
@@ -508,8 +518,8 @@ fn long_secrets_urls_and_headers_are_charged_for() {
     }
 }
 
-/// What a policy asks of a token, and what the token says of whom it is for.
-/// OPA 1.22.2 gives the same answers.
+/// Tests what a policy can require of a token, and the token's audience. OPA
+/// 1.22.2 gives the same results.
 #[test]
 fn a_token_is_held_to_what_the_policy_asks_for() {
     let answers = |claims: &str, asked: &str| {
@@ -523,7 +533,8 @@ fn a_token_is_held_to_what_the_policy_asks_for() {
     assert_eq!(answers("{}", meant), "[true, false, false]");
 }
 
-/// Its second part would be a key and no claims. OPA has no value either.
+/// The second part of an encrypted token is a key and not the claims. The call
+/// is undefined in OPA too.
 #[test]
 fn an_encrypted_token_is_not_read_as_a_signed_one() {
     let policy = |header: &str| {
@@ -537,8 +548,8 @@ fn an_encrypted_token_is_not_read_as_a_signed_one() {
     assert_eq!(p(&encrypted), "undefined");
 }
 
-/// The names in a key's objects count together, as its texts do. Each of these
-/// is a value whose text doubles at every level.
+/// The names in a key's objects count together, like its strings. Each name
+/// here is a value whose text doubles at every level.
 #[test]
 fn a_key_counts_the_names_in_it() {
     let deep = format!("{}1{}", "{".repeat(17), ": 1}".repeat(17));

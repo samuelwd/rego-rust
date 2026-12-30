@@ -14,8 +14,8 @@ pub fn marshal(context: &mut Context, args: &[Value]) -> Out {
     written(context, &args[0], &Layout::default())
 }
 
-/// Counts all that is written before it is: shared parts are written as often
-/// as they are held.
+/// Counts steps for everything that will be written. A value that occurs
+/// several times counts each time.
 fn charge(context: &mut Context, value: &Value) -> Result<(), Failure> {
     context.tick(1 + value.size() / 16)?;
     Ok(())
@@ -24,8 +24,8 @@ fn charge(context: &mut Context, value: &Value) -> Result<(), Failure> {
 fn written(context: &mut Context, value: &Value, layout: &Layout) -> Out {
     charge(context, value)?;
     let text = json::write(value, layout, context.buffer())?;
-    // Where the keys of objects hold objects, each level doubles the escapes,
-    // and the text is far longer than what is written.
+    // If the keys of objects contain objects, each level doubles the escapes,
+    // and the text is far longer than the value's size.
     let longer = (text.len() as u64).saturating_sub(value.size());
     context.tick(longer / 16)?;
     Ok(text.into())
@@ -58,10 +58,12 @@ pub fn marshal_with_options(context: &mut Context, args: &[Value]) -> Out {
     written(context, &args[0], &layout)
 }
 
-/// The value read from a text and what it takes, or why the text has none.
+/// The inner result holds the value and its size, or a syntax or number
+/// range error. The outer error ends the evaluation.
 type Read = Result<Result<(Value, u64), String>, Failure>;
 
-/// A limit of this engine's own ends the evaluation: the text may be right.
+/// Turns syntax and number range errors into the inner error. An engine
+/// limit ends the evaluation because the text may be valid.
 fn limited(read: Result<(Value, u64), Refused>) -> Read {
     match read {
         Ok(read) => Ok(Ok(read)),
@@ -70,14 +72,15 @@ fn limited(read: Result<(Value, u64), Refused>) -> Read {
     }
 }
 
-/// The most that is taken for each byte of a text that is read, by a measurement in
-/// `tests/bounds`: `[],` takes 35 in JSON, and `[a: a, ...]` takes 101 in YAML, beside
-/// what [`yaml::held`] tells of.
+/// The bytes of memory to allow for each byte of a text that is read. In the measurements
+/// in `tests/bounds`, JSON takes up to 35 bytes (`[],`) and YAML up to 101 (`[a: a,
+/// ...]`), in addition to [`yaml::held`].
 const JSON: u64 = 48;
 const YAML: u64 = 112;
 
-/// Reads a text with what stops for nothing, for which so many steps were counted, and
-/// which makes values of about so many bytes at most.
+/// Reads text with a function that can't be interrupted. Long reads run on a separate
+/// thread if the evaluation has a deadline or can be canceled. `made` estimates the
+/// maximum memory that the resulting values take, in bytes.
 fn whole<T: Send + 'static>(
     context: &Context,
     steps: usize,
@@ -94,8 +97,8 @@ fn whole<T: Send + 'static>(
     context.apart(bytes, move || read(&text))
 }
 
-/// The JSON that a text holds. A step for each of its bytes is far more than one
-/// takes.
+/// Reads JSON and charges one step per byte. That overestimates the parsing time, so
+/// the decision to use a separate thread uses one eighth of the byte count.
 fn json(context: &mut Context, text: &str, numbers: Numbers) -> Read {
     context.tick(text.len() as u64)?;
     let size = context.size;
@@ -104,28 +107,30 @@ fn json(context: &mut Context, text: &str, numbers: Numbers) -> Read {
     limited(whole(context, text.len() / 8, text, made, read)?)
 }
 
-/// Reads JSON. The text's length is counted before it is read, and its values
-/// may take what is left.
+/// Reads JSON. The steps are counted before the text is read, and the values
+/// may take all the size that is left.
 fn read(context: &mut Context, text: &str) -> Read {
     json(context, text, Numbers::Held)
 }
 
-/// Whether the text is JSON, whatever its numbers are. One that nests past
-/// this engine's limit ends the evaluation.
+/// Returns whether the text is JSON, including numbers outside OPA's range.
+/// JSON that nests past this engine's limit ends the evaluation.
 pub fn is_json(context: &mut Context, text: &str) -> Result<bool, Failure> {
     Ok(json(context, text, Numbers::Skipped)?.is_ok())
 }
 
-/// The same for YAML, which takes longer. What its reader holds of a list in brackets
-/// counts half, as a value may take twice its size.
+/// Reads YAML, which takes longer than JSON. Half of the memory that the YAML reader
+/// holds for bracketed lists counts toward the size limit, because a value may take twice
+/// its counted size.
 fn read_yaml(context: &mut Context, text: &str) -> Read {
     context.tick(4 * text.len() as u64)?;
     let held = yaml::held(text);
     context.room(held / 2)?;
     let size = context.size - held as u64 / 2;
     let read = move |text: &str| yaml::read(text, size);
-    // A map that is merged into others is there once for each, however short the text is.
-    // Only the limit on size bounds that. What another alias stands for is shared.
+    // A map that is merged into others with `<<` is copied into each, so even a short
+    // text can make large values. Only the limit on size bounds them. All other aliases
+    // share one value.
     let is_merged = text.contains("<<") && text.contains('*');
     let each = if is_merged { u64::MAX } else { YAML };
     let made = context.made_from(text.len(), each);
@@ -135,15 +140,15 @@ fn read_yaml(context: &mut Context, text: &str) -> Read {
     limited(whole(context, 4 * text.len(), text, made, read)?)
 }
 
-/// Counts what a value takes that was read.
+/// Counts the size of a value that was read.
 fn counted(context: &mut Context, read: Result<(Value, u64), String>) -> Out {
     let (value, taken) = read.map_err(Failure::Failed)?;
     context.grow(taken)?;
     Ok(value)
 }
 
-/// The value of a JSON text with any number, for a schema alone: a value of a
-/// policy holds none past OPA's range.
+/// Returns the value of a JSON text with numbers of any size, for JSON schemas
+/// only. A policy's own values have no numbers outside OPA's range.
 #[cfg(feature = "json-schema")]
 pub fn read_document(context: &mut Context, text: &str) -> Result<Result<Value, String>, Failure> {
     match json(context, text, Numbers::Any)? {
@@ -152,7 +157,8 @@ pub fn read_document(context: &mut Context, text: &str) -> Result<Result<Value, 
     }
 }
 
-/// The value of a JSON text, or why it has none.
+/// Returns the JSON value or a syntax or number range error. An engine
+/// limit ends the evaluation.
 #[cfg(any(feature = "crypto", feature = "fips"))]
 pub fn read_json(context: &mut Context, text: &str) -> Result<Result<Value, String>, Failure> {
     match read(context, text)? {
@@ -161,8 +167,8 @@ pub fn read_json(context: &mut Context, text: &str) -> Result<Result<Value, Stri
     }
 }
 
-/// The JSON value that a response begins with, or none. The call fails for a
-/// number that OPA refuses.
+/// Returns the JSON value at the start of a response, or `None`. The call fails
+/// for a number that OPA refuses.
 #[cfg(feature = "network")]
 pub fn body(context: &mut Context, text: &str) -> Result<Option<Value>, Failure> {
     context.tick(text.len() as u64)?;
@@ -181,7 +187,7 @@ fn responded(
     read.is_ok().then(|| counted(context, read)).transpose()
 }
 
-/// The YAML value of a response, which may be JSON, or none.
+/// Returns the value of a YAML response, which may also be JSON, or `None`.
 #[cfg(feature = "network")]
 pub fn yaml_body(context: &mut Context, text: &str) -> Result<Option<Value>, Failure> {
     context.tick(text.len() as u64)?;
@@ -202,7 +208,8 @@ pub fn is_valid(context: &mut Context, args: &[Value]) -> Out {
     let Some(text) = args[0].as_str() else {
         return Ok(false.into());
     };
-    // A number out of range is valid, though it has no value.
+    // A number outside OPA's range is valid JSON, although OPA can't read its
+    // value.
     Ok(is_json(context, text)?.into())
 }
 
@@ -227,12 +234,14 @@ pub fn yaml_is_valid(context: &mut Context, args: &[Value]) -> Out {
     Ok(read_yaml(context, text)?.is_ok().into())
 }
 
-/// What a path takes that is read from a text, and each of its keys, beside the text.
+/// The sizes in bytes of a path read from a text and of each of its keys, not counting
+/// the text itself.
 const PATH: usize = 96;
 const PATH_KEY: usize = 64;
 
-/// A path's first keys, as an array: `"a/0/b"`, or an array of any values. No
-/// document is so deep that a key past the `most` first counts.
+/// Returns the first `most` keys of a path as an array. The path is a text such
+/// as `"a/0/b"`, or an array of any values. Callers choose `most` greater than
+/// the document's depth, so further keys can't match anything.
 fn path(context: &mut Context, value: &Value, most: usize) -> Out {
     match value {
         Value(Repr::String(text, _)) if text.is_empty() => Ok(Value::array(Vec::new())),
@@ -273,7 +282,8 @@ fn path(context: &mut Context, value: &Value, most: usize) -> Out {
     }
 }
 
-/// A key of a path that is not UTF-8, with `~1` as `/` and then `~0` as `~`.
+/// Decodes a key of a path that isn't UTF-8: `~1` becomes `/`, and `~0` becomes
+/// `~`.
 fn unescaped(part: &[u8]) -> Value {
     let mut out = Vec::with_capacity(part.len());
     let mut rest = part;
@@ -294,22 +304,22 @@ fn unescaped(part: &[u8]) -> Value {
     Value::from_bytes(out)
 }
 
-/// A path's keys.
+/// Returns the keys of a path.
 fn keys(path: &Value) -> &[Value] {
     path.items().unwrap_or_default()
 }
 
-/// The paths as one object, each path's end `null`. A path below another is
-/// covered by it.
+/// Returns the paths as nested objects, with `null` at the end of each path. If
+/// one path starts with another, only the shorter one is kept.
 fn tree(context: &mut Context, args: &[Value]) -> Out {
-    // One key more than the document has levels tells a path that ends there
-    // from one that goes on.
+    // One key more than the document's depth is enough to distinguish a path
+    // that ends at the deepest value from a longer one.
     let most = usize::from(args[0].depth()) + 1;
     let mut paths = Vec::new();
     for item in list(args, 1)? {
         context.tick(1)?;
         let path = path(context, item, most)?;
-        // An empty path names nothing.
+        // An empty path has no effect.
         if !keys(&path).is_empty() {
             // Each key can have its own object in the tree.
             context.grow(96 * keys(&path).len() as u64)?;
@@ -323,7 +333,7 @@ fn tree(context: &mut Context, args: &[Value]) -> Out {
     Ok(branch(&paths, 0))
 }
 
-/// The tree of sorted paths that agree up to `depth`.
+/// Returns the tree of sorted paths whose first `depth` keys are equal.
 fn branch(paths: &[Value], depth: usize) -> Value {
     let mut out = Vec::new();
     for group in paths.chunk_by(|a, b| keys(a).get(depth) == keys(b).get(depth)) {
@@ -358,7 +368,9 @@ pub fn remove(context: &mut Context, args: &[Value]) -> Out {
     Ok(kept.unwrap_or(Value(Repr::Null)))
 }
 
-/// The value with only what the paths of `tree` name, or with all but that.
+/// Returns the value with only the paths in `tree` if `named` is true, or else
+/// without them. Returns `None` if the value itself is left out. A collection
+/// that loses all its members stays, and is empty.
 fn pruned(
     context: &mut Context,
     value: &Value,
@@ -405,12 +417,15 @@ fn pruned(
     Ok(Some(context.set(out)?))
 }
 
-/// RFC 6902, with sets too: a member's key is the member itself.
+/// Applies an RFC 6902 patch. As in OPA, a path can also go through a set,
+/// where the key of a member is the member itself.
 pub fn patch(context: &mut Context, args: &[Value]) -> Out {
     let mut target = args[0].clone();
-    // What the lists made on the way take, of which the last ones stay.
+    // The estimated bytes of the lists that all changes made. At most the size of
+    // the final document is counted, because the other lists may already be freed.
     let mut taken = 0;
-    // Whether the whole document was removed, after which one can be added.
+    // Whether the whole document was removed. After that, only a new whole
+    // document can be added.
     let mut gone = false;
     for operation in array(args, 1)? {
         let Some(fields) = operation.pairs() else {
@@ -446,8 +461,11 @@ pub fn patch(context: &mut Context, args: &[Value]) -> Out {
                 let from = keys(&from);
                 context.tick(field("from")?.reading())?;
                 if to.len() > from.len() && to.starts_with(from) {
-                    // RFC 6902 forbids it. From an object there is nothing left to
-                    // move it to, and from an array OPA can find the next item.
+                    // RFC 6902 forbids moving a value into itself. If the value is in an
+                    // object, its path no longer exists after the removal, and the call
+                    // fails. If the value is in an array, the next item takes its index,
+                    // and OPA can add the value there. This engine doesn't, and ends the
+                    // evaluation with an error.
                     let around = at(context, &target, &from[..from.len().saturating_sub(1)])?;
                     let why = "cannot move a value below itself";
                     return match from.is_empty() || around.pairs().is_some() {
@@ -477,7 +495,8 @@ pub fn patch(context: &mut Context, args: &[Value]) -> Out {
             }
             other => return failed(format!("bad op {}", other.unwrap_or("that is no string"))),
         };
-        // Each copy of the whole into itself doubles it, and nests it deeper.
+        // Repeatedly copying the whole document into a child can double its
+        // size at each step and increase its depth.
         if target.depth() > MAX_VALUE_DEPTH {
             let message = "a patched document nests too deep";
             return Err(Fault::new(EvalCode::Depth, message).into());
@@ -501,13 +520,15 @@ fn patch_path(context: &mut Context, value: &Value, most: usize) -> Out {
     }
 }
 
-/// The key as an array's index: `1` or `"1"`. A text is read as OPA's
-/// `util.Atoi64` (v1/util/performance.go) reads one: with a sign, and with a
-/// point that only zeros follow. A `0` before more of it is refused.
+/// Returns the key as an array index, from `1` or `"1"`. Text is parsed as
+/// OPA's `util.Atoi64` (v1/util/performance.go) does: a sign is accepted, and
+/// so is a decimal point with only zeros after it. As in OPA, longer text that
+/// starts with `0` is refused.
 fn index(key: &Value) -> Option<usize> {
     match key {
         Value(Repr::Number(n)) => match n.to_i64()? {
-            // OPA reads a number's own text, so `1.0` is an index and `1e0` is none.
+            // OPA parses the number as it is written, so `1.0` is an index and `1e0`
+            // isn't.
             at if n.weight() > 0 => position(&n.to_string()).filter(|_| at >= 0),
             at => usize::try_from(at).ok(),
         },
@@ -553,7 +574,7 @@ fn at<'v>(context: &mut Context, target: &'v Value, path: &[Value]) -> Result<&'
     Ok(value)
 }
 
-/// How many members or entries a value has.
+/// Returns the number of members or entries of a value.
 fn members(value: &Value) -> usize {
     value.items().map_or(0, <[_]>::len) + value.pairs().map_or(0, <[_]>::len)
 }
@@ -565,7 +586,8 @@ enum Change<'v> {
     Remove,
 }
 
-/// The document with one change at a path.
+/// Returns the document with one change at a path. Adds the size of the new
+/// lists to `taken`.
 fn apply(
     context: &mut Context,
     taken: &mut u64,
@@ -581,7 +603,8 @@ fn apply(
     };
     let size = members(target);
     context.tick(1 + size as u64 + key.finding(size))?;
-    // What is compared to put a set or an object together again.
+    // Estimates the work of rebuilding a changed set or object from the size of
+    // its members or keys.
     context.tick(match target {
         Value(Repr::Set(_)) => target.reading(),
         Value(Repr::Object(_)) => {
@@ -592,13 +615,13 @@ fn apply(
     })?;
     context.room(48 * (size + 1))?;
     *taken += 48 * (size as u64 + 1);
-    // Everything but adding needs the key to be there.
+    // Every change except an addition needs an existing key.
     let there = step(target, key);
     if !rest.is_empty() {
         let Some(below) = there else {
             return no_path();
         };
-        // As in OPA: a member of a set has no place to replace something in.
+        // As in OPA, `replace` can't change a value inside a member of a set.
         if matches!((target, change), (Value(Repr::Set(_)), Change::Replace(_))) {
             return no_path();
         }
@@ -626,8 +649,8 @@ fn apply(
     apply_here(target, key, change)
 }
 
-/// The same for a member of the document itself, which is there unless it is
-/// added.
+/// Applies a change to a direct member of `target`. The caller has checked that
+/// the member exists, unless the change adds it.
 fn apply_here(target: &Value, key: &Value, change: Change) -> Out {
     match target {
         Value(Repr::Object(_)) => Ok(match change {
@@ -659,7 +682,8 @@ fn apply_here(target: &Value, key: &Value, change: Change) -> Out {
                     failed("a set member's key must be the member")
                 }
                 Change::Add(value) | Change::Replace(value) => {
-                    // Of two equal numbers the first stays.
+                    // If the two are equal numbers in different notations, the
+                    // added one is kept.
                     Ok(Value::set(
                         [value].into_iter().chain(items).cloned().collect(),
                     ))
@@ -673,11 +697,13 @@ fn apply_here(target: &Value, key: &Value, change: Change) -> Out {
     }
 }
 
-/// The object with one entry set, or taken away.
+/// Returns the object with the entry for `key` replaced, added, or, if `value`
+/// is `None`, removed.
 fn with_entry(target: &Value, key: &Value, value: Option<Value>) -> Value {
     let mut entries = target.pairs().unwrap_or_default().to_vec();
     match (entries.binary_search_by(|(k, _)| k.cmp(key)), value) {
-        // Of two equal numbers the path's becomes the key.
+        // If the two keys are equal numbers in different notations, the path's
+        // key is kept.
         (Ok(at), Some(value)) => entries[at] = (key.clone(), value),
         (Ok(at), None) => {
             entries.remove(at);

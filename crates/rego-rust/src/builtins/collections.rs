@@ -1,4 +1,4 @@
-//! Comparison, aggregates, arrays, sets, objects and types.
+//! Comparison, aggregates, arrays, sets, objects, and types.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/aggregates>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/object>
 
@@ -9,7 +9,8 @@ use crate::plan::Op;
 use crate::value::{Repr, Value};
 use std::cmp::Ordering;
 
-/// The evaluator compares by itself; this is for a `with` that names one.
+/// Compares two values for a `with` that names a comparison. The evaluator handles
+/// all other comparisons itself.
 fn compared(context: &mut Context, op: Op, args: &[Value]) -> Out {
     context.tick(op.steps(&args[0], &args[1]))?;
     Ok(context.holds(op, &args[0], &args[1])?.into())
@@ -71,15 +72,15 @@ pub fn product(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value(Repr::Number(product)))
 }
 
-/// The steps to count before each of these is looked for among so many: one,
-/// and more for a long one.
+/// Returns the steps to count before each item is searched for among `among`
+/// members: one for each item, and more for a long one.
 pub fn finding<'v>(items: impl IntoIterator<Item = &'v Value>, among: usize) -> u64 {
     let each = items.into_iter().map(|item| 1 + item.finding(among));
     each.fold(0, u64::saturating_add)
 }
 
-/// The one that no other is beyond. Of equal numbers the last is the greatest, and
-/// the last the least too.
+/// Returns the least or the greatest item. If several numbers are equal, returns
+/// the last one in both cases.
 fn outermost(context: &mut Context, items: &[Value], before: Ordering) -> Out {
     let (mut best, others) = items.split_first().ok_or(Failure::Nothing)?;
     for item in others {
@@ -113,7 +114,7 @@ pub fn sort(context: &mut Context, args: &[Value]) -> Out {
 
 pub fn and(context: &mut Context, args: &[Value]) -> Out {
     let (a, b) = (set(args, 0)?, set(args, 1)?);
-    // Of two equal numbers OPA keeps the smaller set's.
+    // If two numbers are equal, OPA keeps the one from the smaller set.
     let (few, many, among) = if a.len() > b.len() {
         (b, &args[0], a.len())
     } else {
@@ -135,7 +136,7 @@ pub fn or(context: &mut Context, args: &[Value]) -> Out {
     Ok(context.set(a.iter().chain(b).cloned().collect())?)
 }
 
-/// The members of each set in a set of sets.
+/// Returns the sets in a set of sets.
 fn sets(args: &[Value]) -> Result<Vec<&Value>, Failure> {
     set(args, 0)?
         .iter()
@@ -172,7 +173,7 @@ pub fn intersection(context: &mut Context, args: &[Value]) -> Out {
     Ok(shared)
 }
 
-/// `x in xs`: false, and not undefined, when `xs` has no members.
+/// `x in xs`: false, not undefined, if `xs` has no members.
 pub fn member(context: &mut Context, args: &[Value]) -> Out {
     let found = match &args[1] {
         Value(Repr::Set(_)) => context.is_among(&args[1], &args[0])?,
@@ -206,7 +207,7 @@ pub fn array_concat(_: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(a.iter().chain(b).cloned().collect()))
 }
 
-/// One level: what an array in the array holds takes its place.
+/// Flattens one level: replaces each array inside the array by its members.
 pub fn array_flatten(context: &mut Context, args: &[Value]) -> Out {
     let mut out = Vec::new();
     for item in array(args, 0)? {
@@ -229,7 +230,7 @@ pub fn array_reverse(_: &mut Context, args: &[Value]) -> Out {
     ))
 }
 
-/// Ends outside the array are its own ends.
+/// Positions outside the array are moved to its nearest end.
 pub fn array_slice(_: &mut Context, args: &[Value]) -> Out {
     let items = array(args, 0)?;
     let end = |at: usize| -> Result<usize, Failure> {
@@ -242,7 +243,7 @@ pub fn array_slice(_: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(items[from.min(to)..to].to_vec()))
 }
 
-/// The key may be an array: a path into the object.
+/// If the key is an array, it's a path into the object.
 pub fn object_get(context: &mut Context, args: &[Value]) -> Out {
     object(args, 0)?;
     let path = match &args[1] {
@@ -265,7 +266,8 @@ pub fn object_keys(_: &mut Context, args: &[Value]) -> Out {
     Ok(Value::set(keys.collect()))
 }
 
-/// The entries whose key the second argument names, or those it does not.
+/// Returns the entries whose keys are in the second argument, or if `keep` is
+/// false, the entries whose keys aren't.
 fn chosen(context: &mut Context, args: &[Value], keep: bool) -> Out {
     let entries = object(args, 0)?;
     let named: Value = match &args[1] {
@@ -336,7 +338,7 @@ fn subset(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Fail
             }
             true
         }
-        // The part has to be there in one piece.
+        // The wanted items must be next to each other, in this order.
         (Value(Repr::Array(_)), Value(Repr::Array(_))) => {
             context.tick((items.len() * wanted.len()) as u64)?;
             context.tick(part.reading().saturating_mul(items.len() as u64))?;
@@ -345,7 +347,7 @@ fn subset(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Fail
         (Value(Repr::Array(_)), Value(Repr::Set(_))) => {
             context.tick((items.len() * wanted.len()) as u64)?;
             context.tick(part.reading().saturating_mul(items.len() as u64))?;
-            // As in OPA, an empty array holds no set, not even `set()`.
+            // As in OPA, no set is a subset of an empty array, not even `set()`.
             for item in wanted {
                 if !context.is_among(all, item)? {
                     return Ok(false);
@@ -360,7 +362,7 @@ fn subset(context: &mut Context, all: &Value, part: &Value) -> Result<bool, Fail
     })
 }
 
-/// Whether the wanted ones are there one after another.
+/// Returns whether `items` contains `wanted` as a contiguous sequence.
 fn runs(context: &mut Context, items: &[Value], wanted: &[Value]) -> Result<bool, Failure> {
     for run in items.windows(wanted.len()) {
         let mut pairs = run.iter().zip(wanted);
@@ -380,8 +382,9 @@ fn runs(context: &mut Context, items: &[Value], wanted: &[Value]) -> Result<bool
     Ok(false)
 }
 
-/// `b` over `a`: objects both have are joined in the same way. Of two keys that
-/// are equal numbers `first` keeps `a`'s, as `object.union` does.
+/// Merges `b` into `a`, including nested objects. The values of `b` take
+/// precedence. If two keys are equal numbers, `first` keeps the key of `a`, as in
+/// `object.union`.
 fn over(context: &mut Context, a: &Value, b: &Value, first: bool) -> Out {
     let (Some(left), Some(right)) = (a.pairs(), b.pairs()) else {
         return Ok(b.clone());
@@ -456,13 +459,13 @@ pub fn type_name(_: &mut Context, args: &[Value]) -> Out {
     Ok(args[0].type_name().into())
 }
 
-/// OPA adds a note to its trace; here there is none to add to.
+/// OPA adds a note to its trace. This engine has no trace.
 pub fn trace(_: &mut Context, args: &[Value]) -> Out {
     super::raw::bytes(args, 0)?;
     Ok(true.into())
 }
 
-/// The evaluator goes through `walk`'s values itself.
+/// The evaluator iterates over the values of `walk` itself.
 pub fn walk(_: &mut Context, _: &[Value]) -> Out {
     Err(Fault::new(
         EvalCode::Internal,

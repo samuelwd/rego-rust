@@ -9,10 +9,11 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# Ignored with autoscaling
+# This is ignored with autoscaling.
 replicas: 2
 
-# One of the first two, bundles.service, or one of the first two and bundles.service
+# Set configMap or volume, or bundles.service, or bundles.service together with one of the other
+# two.
 policies:
   # Name of a ConfigMap in the namespace. Its keys are the file names, such as app.rego and data.json.
   configMap: ""
@@ -46,7 +47,7 @@ tokens:
   # Name of a Secret with the key tokens: a line for each client, with its name and its token
   secret: ""
 
-# Starts without tls.secret. Requests and decisions aren't encrypted then.
+# If true, the server starts without tls.secret, and requests and decisions aren't encrypted.
 insecure: false
 
 # Settings of the server by the names of their options, such as audit-log: json.
@@ -56,10 +57,10 @@ settings:
   shutdown-delay: 5
   shutdown-timeout: 5
 
-# Where the audit log goes, if not only to standard output: for that, set audit-log in settings.
+# The destinations of the audit log. For standard output alone, set only audit-log in settings.
 audit:
-  # The members of the file of --audit-config, such as destinations (docs/audit-log.md). A
-  # ConfigMap has them, so write names of files with credentials, and never a credential.
+  # The contents of the --audit-config file, such as destinations (docs/audit-log.md). They are
+  # stored in a ConfigMap, so write the names of files with credentials, and never a credential.
   config: {}
   # Name of a Secret with tokens, keys, or CA certificates: each key is the file /audit/secrets/<key>
   secret: ""
@@ -76,7 +77,7 @@ service:
   port: 8181
   annotations: {}
 
-# Needs a network plugin that enforces it.
+# This needs a network plugin that enforces network policies.
 networkPolicy:
   enabled: true
   # Who can request decisions. By default, all pods in the namespace.
@@ -98,9 +99,10 @@ autoscaling:
 podDisruptionBudget:
   maxUnavailable: 1
 
-# The server evaluates as many decisions at once as its CPU limit, but at most 4 by default,
-# and the memory limit is for 4. The scheduler looks only at the requests, so a pod with
-# these limits fits on a small node too. For pods with 1, 2, or 8 GiB of memory, use the values in the folder sizes.
+# By default, the server evaluates as many decisions at the same time as its CPU limit allows,
+# but at most 4. The memory limit is for 4. The scheduler only looks at the requests, so a pod
+# with these limits fits on a small node too. For pods with 1, 2, or 8 GiB of memory, use the
+# values in the folder sizes.
 resources:
   requests:
     cpu: 250m

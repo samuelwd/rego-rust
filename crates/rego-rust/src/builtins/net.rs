@@ -8,7 +8,8 @@ use crate::value::{Repr, Value};
 use std::cmp::Ordering;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// A network: its first address, and how many bits its addresses may vary in.
+/// A network: its first address, and the number of bits in which its addresses
+/// may differ.
 #[derive(Clone, Copy)]
 struct Net {
     v4: bool,
@@ -23,7 +24,8 @@ fn address(ip: IpAddr) -> (bool, u128) {
     }
 }
 
-/// The bits below a network's prefix.
+/// Returns a mask of the lowest `free` bits, which are the bits after a
+/// network's prefix.
 fn below(free: u32) -> u128 {
     1u128.checked_shl(free).unwrap_or(0).wrapping_sub(1)
 }
@@ -38,7 +40,8 @@ impl Net {
         }
     }
 
-    /// Go's `net.ParseCIDR`: a prefix may begin with zeros.
+    /// Parses a network as Go's `net.ParseCIDR` does. The prefix length may
+    /// start with zeros.
     fn parse(text: &str) -> Option<Net> {
         let (ip, prefix) = text.split_once('/')?;
         let ip: IpAddr = ip.parse().ok()?;
@@ -46,8 +49,8 @@ impl Net {
         let digits = !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit());
         let prefix: u32 = digits.then(|| prefix.parse().ok())??;
         let free = u32::checked_sub(size, prefix)?;
-        // An IPv4 address written as IPv6 is an IPv4 one to Go, but in a
-        // network that is wider than all of IPv4.
+        // Go treats an IPv4 address in IPv6 notation as IPv4, unless the
+        // network is larger than the whole IPv4 range.
         Some(match ip {
             IpAddr::V6(v6) if free > 32 => Net {
                 v4: false,
@@ -83,7 +86,7 @@ fn net(text: &str) -> Result<Net, Failure> {
     Net::parse(text).ok_or_else(|| Failure::Failed(format!("invalid CIDR address: {text}")))
 }
 
-/// A network, or one address as a network of its own.
+/// Parses a network, or a single address as a network of its own.
 fn net_or_ip(text: &str) -> Result<Net, Failure> {
     match text.parse::<IpAddr>() {
         Ok(ip) => Ok(Net::new(ip, 0)),
@@ -119,8 +122,9 @@ pub fn cidr_expand(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::set(all.collect()))
 }
 
-/// Each member with what the answer names it by: the value itself for a string
-/// or a set's member, and otherwise its place. Anything else has no members.
+/// Returns each member with the value that identifies it in the result: the
+/// value itself for a string or a member of a set, the index for an array, and
+/// the key for an object. Any other value has no members.
 fn named(value: &Value) -> Vec<(Value, &Value)> {
     let items = value.items().unwrap_or_default();
     match value {
@@ -139,7 +143,8 @@ fn named(value: &Value) -> Vec<(Value, &Value)> {
     }
 }
 
-/// The text of a member's network: its own, or its first item's.
+/// Returns the text of a member's network: the member itself, or its first item
+/// if it is an array.
 fn member(value: &Value, operand: usize) -> Result<&str, Failure> {
     let text = match value {
         Value(Repr::Array(_)) => value.items().and_then(<[_]>::first),
@@ -157,8 +162,9 @@ pub fn cidr_contains_matches(context: &mut Context, args: &[Value]) -> Out {
     context.within(args)?;
     let (nets, others) = (named(&args[0]), named(&args[1]));
     context.tick((nets.len() * others.len()) as u64)?;
-    // OPA reads the members pair by pair: beside an empty list none is read,
-    // but for what is no string or array with an item, refused at once.
+    // OPA parses members pair by pair. With no pairs, no network is parsed.
+    // Only members of the first operand are still checked for being strings
+    // or nonempty arrays.
     if nets.is_empty() || others.is_empty() {
         for (_, value) in &nets {
             let list = matches!(value, Value(Repr::Array(_)));
@@ -186,20 +192,23 @@ pub fn cidr_contains_matches(context: &mut Context, args: &[Value]) -> Out {
     Ok(context.set(out)?)
 }
 
-/// The first of the IPv6 addresses that stand for IPv4's.
+/// The first of the IPv6 addresses that represent IPv4 addresses.
 const MAPPED: u128 = 0xffff << 32;
 
-/// The fewest networks that hold the same addresses. As to OPA, an IPv6 network
-/// around all of IPv4's addresses holds the IPv4 networks beside it.
+/// Returns the smallest set of networks that covers the same addresses. As in
+/// OPA, an IPv6 network that covers the whole IPv4 range also absorbs the IPv4
+/// networks in the list.
 pub fn cidr_merge(context: &mut Context, args: &[Value]) -> Out {
     context.within(args)?;
     let mut ranges = Vec::new();
     let mut other_name = false;
     for item in super::texts(args, 0)? {
-        // An address with no prefix, merged with nothing, is shown as it is.
+        // If a bare IPv4 address isn't merged, keep its host bits and append
+        // the default prefix length for its address class.
         let mut alone = None;
         let net = match item.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
-            // Go gives an address with no prefix the one of its old class.
+            // Go gives an address without a prefix length the default mask of
+            // its old address class.
             Ok(IpAddr::V4(v4)) => {
                 let free = match v4.octets()[0] {
                     0..128 => 24,
@@ -216,8 +225,8 @@ pub fn cidr_merge(context: &mut Context, args: &[Value]) -> Out {
         let from = if net.v4 { MAPPED } else { 0 };
         ranges.push((from | net.first, from | net.last(), alone));
     }
-    // The two forms name different ranges to different readers, and a list
-    // that is too wide would let more in.
+    // Programs can read the two notations as different address ranges, and a
+    // result that covers too much could allow too much access.
     if other_name && ranges.len() > 1 {
         let message = "an IPv4 network written as IPv6 cannot be merged with another";
         return Err(Fault::new(EvalCode::Internal, message).into());
@@ -226,7 +235,8 @@ pub fn cidr_merge(context: &mut Context, args: &[Value]) -> Out {
     context.tick(ranges.len() as u64)?;
     let mut joined: Vec<(u128, u128, Option<String>)> = Vec::new();
     for (first, last, alone) in ranges {
-        // Nothing comes before 0.0.0.0, nor after 255.255.255.255.
+        // The IPv6 addresses next to 0.0.0.0 and 255.255.255.255 don't continue
+        // the IPv4 range.
         let edge = first == MAPPED || first == MAPPED + (1 << 32);
         let before = first.saturating_sub(u128::from(!edge));
         match joined.last_mut() {
@@ -246,7 +256,8 @@ pub fn cidr_merge(context: &mut Context, args: &[Value]) -> Out {
         let v4 = first >> 32 == MAPPED >> 32;
         let size = if v4 { 32 } else { 128 };
         loop {
-            // The largest network that starts here and ends in time.
+            // The largest network that starts at `first` and doesn't extend
+            // past `last`.
             let mut free = first.trailing_zeros().min(size);
             while first | below(free) > last {
                 free -= 1;
@@ -267,10 +278,11 @@ pub fn cidr_merge(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::set(out))
 }
 
-/// A version's three numbers and its pre-release parts.
+/// A version's three numbers and its pre-release identifiers.
 type Version<'t> = ([&'t str; 3], Option<Vec<&'t str>>);
 
-/// A version by the grammar of <https://semver.org>, with OPA's leading `v`.
+/// Parses a version by the grammar of <https://semver.org>. As in OPA, a
+/// leading `v` is accepted.
 fn version(text: &str) -> Option<Version<'_>> {
     let text = text.strip_prefix('v').unwrap_or(text);
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -293,12 +305,12 @@ fn version(text: &str) -> Option<Version<'_>> {
     }
     let mut parts = core.split('.');
     let numbers = [parts.next()?, parts.next()?, parts.next()?];
-    // Go reads each of the three into 64 bits.
+    // Go parses each of the three numbers into 64 bits.
     let fits = |n: &&str| number(n) && n.parse::<i64>().is_ok();
     (parts.next().is_none() && numbers.iter().all(fits)).then_some((numbers, pre))
 }
 
-/// Numbers with no leading zero, of any length.
+/// Compares numbers of any length. They must not have leading zeros.
 fn by_number(a: &str, b: &str) -> Ordering {
     a.len().cmp(&b.len()).then_with(|| a.cmp(b))
 }
@@ -328,7 +340,7 @@ pub fn semver_compare(_: &mut Context, args: &[Value]) -> Out {
     let core = core.fold(Ordering::Equal, Ordering::then);
     let order = core.then_with(|| match (&a.1, &b.1) {
         (None, None) => Ordering::Equal,
-        // A pre-release comes before its release.
+        // A pre-release version precedes its release.
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
         (Some(a), Some(b)) => {

@@ -1,8 +1,8 @@
-//! The trees OPA gives for a GraphQL document: gqlparser's Go structures as
-//! JSON, without positions, nulls and what is empty.
+//! The trees that OPA returns for a GraphQL document: gqlparser's Go structures
+//! as JSON, without positions, nulls, empty lists, and empty objects.
 //!
-//! A tree may also come from a policy. It is then read as Go reads it: fields
-//! that are not known are left out, and ones that are missing are filled in.
+//! A policy can also pass a tree of its own. Such a tree is read as Go reads JSON:
+//! unknown fields are left out, and missing fields get default values.
 
 use crate::value::{Repr, Value};
 
@@ -14,12 +14,13 @@ pub enum Kind {
     Texts,
     One(&'static Shape),
     Many(&'static Shape),
-    /// What is selected. OPA reads each as a field, spreads included.
+    /// A selection set. OPA first tries to read each selection as a field,
+    /// even when the selection represents a spread.
     Selections,
 }
 
 pub struct Shape {
-    /// Whether a field's name must match in case too.
+    /// Whether the case of a field's name must match too.
     pub exact: bool,
     pub fields: &'static [(&'static str, Kind)],
 }
@@ -178,8 +179,8 @@ shapes! {
     CHILD false { Name: Text, Value: One(&VALUE), Comment: One(&COMMENTS), }
 }
 
-/// A tree of a shape, from the fields that are known. The others get what Go
-/// gives them, and what is empty is left out.
+/// Makes a tree of the given shape. Missing texts, flags, and numbers get Go's
+/// zero values, and nulls, empty lists, and empty objects are left out.
 pub fn complete(shape: &Shape, given: Vec<(&'static str, Value)>) -> Value {
     let mut out: Vec<(Value, Value)> = Vec::with_capacity(shape.fields.len());
     for (name, kind) in shape.fields {
@@ -208,14 +209,16 @@ fn wrong<T>(name: &str) -> Result<T, String> {
     Err(format!("GraphQL tree: {name} has the wrong type"))
 }
 
-/// Reads a tree a policy gave. `steps` counts what is read.
+/// Reads a tree that a policy built. Adds one step to `steps` for each node
+/// that it tries to read, and one for each item of a list.
 pub fn read(shape: &Shape, tree: &Value, steps: &mut u64) -> Result<Value, String> {
     *steps += 1;
     let Some(fields) = tree.pairs() else {
         return wrong("a node");
     };
     let mut out: Vec<(&'static str, Value)> = Vec::new();
-    // Read last, so that a node that is refused has not been read below.
+    // The selections are read last, so that no time is spent on them if another
+    // field is refused.
     let mut selected = None;
     for (key, value) in fields {
         let Some(key) = key.as_str() else { continue };
@@ -229,7 +232,8 @@ pub fn read(shape: &Shape, tree: &Value, steps: &mut u64) -> Result<Value, Strin
         let Some((name, kind)) = shape.fields.iter().find(|(name, _)| same(name)) else {
             continue;
         };
-        // Go's reader of these leaves out what it does not list.
+        // Go's decoder for these structures ignores the fields that it doesn't
+        // list.
         if shape.exact && *name == "Comment" {
             continue;
         }
@@ -242,7 +246,7 @@ pub fn read(shape: &Shape, tree: &Value, steps: &mut u64) -> Result<Value, Strin
             One(shape) => read(shape, value, steps)?,
             Text | Flag | Number => return wrong(name),
             Texts | Many(_) | Selections => {
-                // Go reads an array alone, not a set.
+                // JSON has no sets, so a set is read as an array.
                 let Some(items) = value.items() else {
                     return wrong(name);
                 };
@@ -269,8 +273,9 @@ pub fn read(shape: &Shape, tree: &Value, steps: &mut u64) -> Result<Value, Strin
     Ok(complete(shape, out))
 }
 
-/// Go tries each kind in turn, a field first, which takes most of what is
-/// meant as another. What is none of them is passed over.
+/// Reads a selection as Go does: as a field first, then as a spread, and then
+/// as an inline fragment. Most spreads and inline fragments therefore become
+/// fields. Returns `None` if no kind fits, and the selection is left out.
 fn selection(item: &Value, steps: &mut u64) -> Option<Value> {
     if *item == Value(Repr::Null) {
         return Some(complete(&FIELD, Vec::new()));

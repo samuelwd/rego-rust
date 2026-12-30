@@ -1,7 +1,7 @@
-//! Times as nanoseconds since 1970, in 64 bits as Go counts them.
+//! Times, as 64-bit nanoseconds since 1970, like in Go.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/time>
 //!
-//! `jiff` knows the time zones. Go's layouts are read in `layout`.
+//! `jiff` provides the time zones. `layout` handles Go's layouts.
 
 pub(super) mod layout;
 
@@ -16,7 +16,8 @@ use std::sync::LazyLock;
 const SECOND: i128 = 1_000_000_000;
 const DAY: i64 = 86_400;
 
-/// The time zones that come with the library: no file of the machine's is read.
+/// The time zones that are bundled with the library. No file of the machine is
+/// read.
 static ZONES: LazyLock<TimeZoneDatabase> = LazyLock::new(TimeZoneDatabase::bundled);
 
 fn nanoseconds(value: i128) -> Out {
@@ -27,7 +28,7 @@ fn nanoseconds(value: i128) -> Out {
 }
 
 pub fn now_ns(context: &mut Context, _: &[Value]) -> Out {
-    // One evaluation has one time.
+    // The time stays the same during an evaluation.
     let now = match context.now_ns {
         Some(now) => now,
         None => i64::try_from(Timestamp::now().as_nanosecond()).unwrap_or(i64::MAX),
@@ -36,11 +37,11 @@ pub fn now_ns(context: &mut Context, _: &[Value]) -> Out {
     Ok(Value::int(now))
 }
 
-/// A time zone by name, as Go's `LoadLocation`.
+/// Returns the time zone with this name, like Go's `LoadLocation`.
 fn zone(name: &str) -> Result<TimeZone, Failure> {
     match name {
-        // The machine's own zone is none of the policy's business: its answers
-        // would change from one machine to the next.
+        // `Local` doesn't mean the machine's time zone here, because results
+        // would then differ between machines.
         "" | "UTC" | "Local" => Ok(TimeZone::UTC),
         _ => ZONES
             .get(name)
@@ -48,8 +49,9 @@ fn zone(name: &str) -> Result<TimeZone, Failure> {
     }
 }
 
-/// `ns`, `[ns, zone]`, or for `time.format` `[ns, zone, layout]`. OPA passes
-/// over what follows these.
+/// Reads `ns` or an array of `ns`, an optional zone, and an optional layout.
+/// The layout must be a string even if the caller doesn't use it. Like OPA,
+/// ignores any further items.
 fn given<'v>(
     context: &mut Context,
     args: &'v [Value],
@@ -87,7 +89,8 @@ fn moment(context: &mut Context, args: &[Value], at: usize) -> Result<Moment, Fa
 }
 
 fn nanos(ns: &Number) -> Result<i64, Failure> {
-    // OPA rounds the number to 64 bits before it asks whether it is whole.
+    // OPA rounds the number to 64 bits before it checks whether the number is
+    // an integer.
     match ns.to_i64().or_else(|| ns.rounded().to_i64()) {
         Some(ns) => Ok(ns),
         None if ns.is_integer() => failed("timestamp too big"),
@@ -102,7 +105,7 @@ fn moment_in(ns: i64, zone: &TimeZone) -> Result<Moment, Failure> {
         Timestamp::from_nanosecond(ns.into()).map_err(|e| Failure::Failed(e.to_string()))?;
     let info = zone.to_offset_info(stamp);
     let offset = info.offset().seconds();
-    // A zone with no letters of its own has its offset for a name in Go.
+    // In Go, a zone without an abbreviation has its offset as its name.
     let name = if *zone == TimeZone::UTC {
         "UTC"
     } else {
@@ -132,7 +135,7 @@ fn integers(list: &[i64]) -> Value {
 pub fn format(context: &mut Context, args: &[Value]) -> Out {
     let (ns, zone, layout) = given(context, args, 0)?;
     let moment = moment_in(ns, &zone)?;
-    // OPA takes an empty layout for none.
+    // OPA treats an empty layout like a missing one.
     let layout = layout.filter(|l| !l.is_empty());
     let layout = layout::named(layout.unwrap_or("RFC3339Nano"));
     context.tick(layout.len() as u64)?;
@@ -152,8 +155,8 @@ pub fn parse_rfc3339_ns(context: &mut Context, args: &[Value]) -> Out {
     nanoseconds(layout::parse(layout, text(args, 0)?).map_err(Failure::Failed)?)
 }
 
-/// Go's `ParseDuration`, such as `1h15m30.918s`, with OPA's own units: days of
-/// 24 hours, weeks, and years of 365 days.
+/// Parses a duration such as `1h15m30.918s` like Go's `ParseDuration`, and also
+/// accepts OPA's own units: days of 24 hours, weeks, and years of 365 days.
 pub fn parse_duration_ns(context: &mut Context, args: &[Value]) -> Out {
     let all = text(args, 0)?;
     context.tick(all.len() as u64)?;
@@ -168,8 +171,8 @@ pub fn parse_duration_ns(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// The duration with OPA's own units written as hours. Each unit is one letter
-/// here, or one of Go's.
+/// Returns the duration with OPA's own units converted to hours. Each unit must
+/// be a single letter or one of Go's.
 fn in_hours(all: &str) -> Option<String> {
     let mut rest = all.strip_prefix(['-', '+']).unwrap_or(all);
     let mut out = all[..all.len() - rest.len()].to_string();
@@ -204,7 +207,8 @@ fn in_hours(all: &str) -> Option<String> {
     Some(out)
 }
 
-/// Go's own `ParseDuration`, whose fractions are floating point.
+/// Parses a duration as Go's `ParseDuration` does, with fractions in floating
+/// point.
 fn duration(all: &str) -> Option<i64> {
     const MOST: u64 = 1 << 63;
     let negative = all.starts_with('-');
@@ -252,7 +256,8 @@ fn duration(all: &str) -> Option<i64> {
         if count > MOST / unit {
             return None;
         }
-        // Of a fraction as many digits count as 63 bits hold.
+        // Reads the digits only until the fraction would exceed 2^63. Further
+        // digits don't count.
         let (mut fraction, mut scale) = (0_u64, 1.0_f64);
         for b in part.bytes() {
             if fraction > (MOST - 1) / 10 || fraction * 10 + digit(b) > MOST {
@@ -278,10 +283,12 @@ fn duration(all: &str) -> Option<i64> {
     i64::try_from(total).ok()
 }
 
-/// Days since 1970, the month and the day running over as Go lets them:
-/// 31 February is 2 or 3 March. Past 64 bits it starts anew, as Go does.
+/// Returns the days since 1970. As in Go, a month or a day that is out of range
+/// carries over: February 31 is March 2 or 3. An overflow of 64 bits wraps
+/// around, also as in Go.
 fn days(year: i64, month: i64, day: i64) -> i64 {
-    /// Go counts from 1 March of this many years before the year 0.
+    /// Go counts from March 1 of the year that is this many years before the
+    /// year 0.
     const YEARS: u64 = 292_277_022_400;
     let month = month.wrapping_sub(1);
     let year = year.wrapping_add(month.div_euclid(12)).cast_unsigned();
@@ -291,7 +298,7 @@ fn days(year: i64, month: i64, day: i64) -> i64 {
     let before = (979 * (month + 12 * early) - 2919) >> 5;
     let centuries = (year / 100).wrapping_mul(146_097) / 4;
     let since = centuries + 1461 * (year % 100) / 4 + before;
-    // From there to 1 January 1970: 400 years are 146,097 days.
+    // The days from there to January 1, 1970. 400 years have 146,097 days.
     let epoch = YEARS / 400 * 146_097 + 719_468;
     since
         .wrapping_sub(epoch)
@@ -312,8 +319,8 @@ pub fn add_date(context: &mut Context, args: &[Value]) -> Out {
     let local = day
         .wrapping_mul(DAY)
         .wrapping_add(from.hour * 3600 + from.minute * 60 + from.second);
-    // The zone's offset is looked for as if the time were UTC, and once more
-    // at what that gives.
+    // Looks up the zone's offset as if the local time were UTC, and then again
+    // at the resulting time.
     let offset = |seconds: i64| match Timestamp::from_second(seconds) {
         Ok(at) => Ok(i64::from(zone.to_offset_info(at).offset().seconds())),
         Err(_) => failed("time outside of valid range"),
@@ -322,8 +329,8 @@ pub fn add_date(context: &mut Context, args: &[Value]) -> Out {
     nanoseconds(i128::from(seconds) * SECOND + i128::from(ns).rem_euclid(SECOND))
 }
 
-/// The difference in years, months, days, hours, minutes and seconds, both
-/// read in the first one's time zone.
+/// Returns the difference in years, months, days, hours, minutes, and seconds.
+/// Both times are converted to the time zone of the first.
 pub fn diff(context: &mut Context, args: &[Value]) -> Out {
     let (ns, zone, _) = given(context, args, 0)?;
     let (a, b) = (
@@ -346,7 +353,7 @@ pub fn diff(context: &mut Context, args: &[Value]) -> Out {
         }
     }
     if out[2] < 0 {
-        // The days of the month the earlier time is in.
+        // The number of days in the month of the earlier time.
         let (year, month) = (from.year, from.month);
         out[2] += days(year, month + 1, 1) - days(year, month, 1);
         out[1] -= 1;

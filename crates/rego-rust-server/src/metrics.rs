@@ -1,4 +1,4 @@
-//! Counters, in the text format of Prometheus.
+//! Counters in the text format of Prometheus.
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -8,7 +8,7 @@ use hyper::StatusCode;
 use crate::events::{Event, Outcome, Refusal};
 use crate::load::Part;
 
-/// Every status that this server's own code answers with.
+/// Every status that the code of this server responds with.
 const STATUSES: [u16; 16] = [
     200, 204, 304, 400, 401, 403, 404, 405, 408, 409, 413, 415, 421, 500, 501, 503,
 ];
@@ -26,7 +26,8 @@ pub(crate) struct Metrics {
     failed_handshakes: AtomicU64,
     unlogged: AtomicU64,
     failed_loads: [AtomicU64; Part::ALL.len()],
-    /// Whether what is in use is older than the files, as the last load failed.
+    /// 1 if the last load of the part failed, so what is in use may be older
+    /// than the files; otherwise 0.
     last_load_failed: [AtomicU64; Part::ALL.len()],
 }
 
@@ -45,7 +46,7 @@ impl Metrics {
             Event::Refused(Refusal::TooManyConnections) => add(&self.refused_connections),
             Event::Refused(Refusal::Handshake(..)) => add(&self.failed_handshakes),
             Event::NotLogged(_) => add(&self.unlogged),
-            // The number of a part is its place in `Part::ALL`.
+            // The discriminant of a part is its index in `Part::ALL`.
             Event::LoadFailed(part, _) => {
                 add(&self.failed_loads[*part as usize]);
                 self.last_load_failed[*part as usize].store(1, Relaxed);
@@ -53,9 +54,10 @@ impl Metrics {
             Event::Loaded(loaded) => {
                 self.last_load_failed[loaded.part() as usize].store(0, Relaxed)
             }
-            // The number of an outcome is its place in `OUTCOMES`.
+            // The discriminant of an outcome is its index in `OUTCOMES`.
             Event::Decided(outcome) => add(&self.decisions[*outcome as usize]),
-            // Those that a status counts, and what isn't counted.
+            // The other refusals are counted by their status, and the other
+            // events aren't counted.
             _ => {}
         }
     }

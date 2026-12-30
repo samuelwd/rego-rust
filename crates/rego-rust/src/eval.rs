@@ -1,8 +1,10 @@
-//! Runs a program's steps, top down.
+//! Runs the steps of a program, top down.
 //!
-//! A step with several answers calls the steps after it once for each one, so
-//! a body is searched depth first and only the values on the way are held.
-//! Rules are evaluated when they are first read, and kept for the evaluation.
+//! A step with several solutions runs the steps after it once for each solution,
+//! until the search stops. A body is therefore searched depth first, and only the
+//! finished results and the values of the current solution are in memory. A rule is
+//! evaluated when it is first read, and its value is kept until the evaluation ends
+//! or, inside a statement with a `with`, until that statement ends.
 
 mod custom;
 mod env;
@@ -24,29 +26,31 @@ use env::Env;
 
 pub type Res<T> = Result<T, Fault>;
 
-/// How deep the containers of one value may nest. Values are compared,
-/// printed and dropped by calls that go as deep.
+/// How deep the arrays, sets, and objects of a value may nest. Comparing,
+/// printing, and dropping a value recurse as deep as the value nests.
 pub const MAX_VALUE_DEPTH: u16 = 1000;
 
-/// What runs after a body's last step: `true` ends the search.
+/// Runs after the last step of a body. Returns `true` to end the search.
 type Then<'t, 'p> = &'t mut dyn FnMut(&mut Machine<'p>) -> Res<bool>;
 
 pub struct Machine<'p> {
     program: &'p Program,
-    /// The variables of every rule under way, the current one's from `base`.
+    /// The variables of every rule that is being evaluated. Those of the
+    /// current rule start at `base`.
     stack: Vec<Option<Value>>,
     base: usize,
     env: Env<'p>,
-    /// How many more rules and functions may wait on one another.
+    /// How many more nested evaluations of rules and functions are allowed.
     depth: u32,
     strict: bool,
-    /// The size limit, which no single value passes either.
+    /// The size limit of the evaluation, which also applies to each single
+    /// value.
     largest: u64,
-    /// Whether every loop is gone through value by value.
+    /// Whether loops visit every member instead of looking members up.
     plain: bool,
-    /// The budget, and what built-ins keep during one evaluation.
+    /// The limits, and what the built-in functions keep during an evaluation.
     context: Context,
-    /// What the host's functions gave. Most evaluations call none.
+    /// The results of the host's functions. Most evaluations don't call any.
     answers: Option<Box<custom::Answers>>,
 }
 
@@ -75,7 +79,8 @@ pub fn run(
     let mut machine = Machine {
         program,
         stack: {
-            // Room for a few rules, so that the first of them moves nothing.
+            // Room for the variables of a few rules, so that the first rules
+            // don't reallocate the stack.
             let mut stack = Vec::with_capacity(query.slots + 32);
             stack.resize(query.slots, None);
             stack
@@ -91,7 +96,7 @@ pub fn run(
     };
     machine.context.check()?;
     let mut results = Vec::new();
-    // An answer is a map of its own, with the names in it.
+    // Each result is a map of its own that includes the names.
     let names = query.names.iter().map(|(name, _)| TEXT + name.len() as u64);
     let maps = query.names.len().div_ceil(IN_NODE).max(1) as u64;
     let answer = maps * node::<String, Value>() + names.sum::<u64>();
@@ -104,7 +109,8 @@ pub fn run(
         results.push(bindings);
         Ok(false)
     })?;
-    // What came in time only just is no result either.
+    // Checks again whether the evaluation was stopped. If it was, all results are
+    // discarded, including those found before the stop.
     machine.context.check()?;
     Ok(results)
 }
@@ -118,7 +124,8 @@ impl<'p> Machine<'p> {
         self.stack[self.base + slot as usize]
             .as_ref()
             .ok_or_else(|| {
-                // Ordering makes this impossible; were it wrong, no answer.
+                // The order of the steps makes this impossible. If that order
+                // were wrong, the evaluation must end with an error.
                 Fault::new(
                     EvalCode::Internal,
                     "a variable was read before it had a value",
@@ -131,7 +138,7 @@ impl<'p> Machine<'p> {
         self.stack[at] = Some(value);
     }
 
-    /// Runs `body` with variables of its own.
+    /// Runs `body` with its own variables.
     fn frame<T>(&mut self, slots: usize, body: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
         if self.depth == 0 {
             return Err(Fault::new(
@@ -150,13 +157,13 @@ impl<'p> Machine<'p> {
         result
     }
 
-    /// Whether there is a way through the steps.
+    /// Returns whether the steps have a solution.
     fn holds(&mut self, steps: &'p [Step]) -> Res<bool> {
         self.run(steps, &mut |_| Ok(true))
     }
 
-    /// Goes through the steps, and calls `then` for every way there is, until
-    /// it says to stop. Answers whether it did.
+    /// Runs the steps, and calls `then` for each solution until `then` returns
+    /// `true`. Returns whether it did.
     fn run(&mut self, steps: &'p [Step], then: Then<'_, 'p>) -> Res<bool> {
         for (at, step) in steps.iter().enumerate() {
             let rest = &steps[at + 1..];
@@ -187,7 +194,7 @@ impl<'p> Machine<'p> {
                     let Some(changed) = self.changed(changes)? else {
                         return Ok(false);
                     };
-                    // The steps after the statement run in the world outside it.
+                    // The steps after the statement run in the environment outside of it.
                     let mut other = std::mem::replace(&mut self.env, changed);
                     let result = self.run(inner, &mut |m| {
                         std::mem::swap(&mut m.env, &mut other);
@@ -247,13 +254,15 @@ impl<'p> Machine<'p> {
                     }
                 }
             }
-            // Nothing to go through is not the same as going through nothing.
+            // `every` fails for a value that isn't an array, a set, or an
+            // object, although it succeeds for an empty one of these.
             _ => return Ok(false),
         }
         Ok(true)
     }
 
-    /// Whether the value matches, writing the pattern's slots as it goes.
+    /// Returns whether the value matches, and sets the pattern's variables on
+    /// the way.
     fn matches(&mut self, pattern: &'p Pattern, value: &Value) -> Res<bool> {
         Ok(match pattern {
             Pattern::Any => true,
@@ -304,9 +313,9 @@ impl<'p> Machine<'p> {
                     };
                     found.push(item);
                 }
-                // Two keys that come out equal find one entry, and leave another
-                // of the object unseen. That is an error and not "no match", which
-                // `not` would turn into a yes.
+                // If two of the pattern's keys are equal, they find the same entry, and
+                // another entry of the object stays unnoticed. This must be an error: if
+                // the pattern just didn't match, `not` would turn that into `true`.
                 if pattern.may_repeat_a_key() {
                     let mut places: Vec<_> = found.iter().map(|v| std::ptr::from_ref(*v)).collect();
                     places.sort_unstable();
@@ -324,8 +333,9 @@ impl<'p> Machine<'p> {
         })
     }
 
-    /// Refuses a value that nests too deep, or that is too large as it would be
-    /// written out, and counts what it holds itself.
+    /// Checks the value's depth and full size, then charges for the value itself
+    /// without its nested values. Returns the value unless a check fails or the
+    /// charge exceeds the remaining memory budget.
     fn made(&mut self, value: Value) -> Res<Value> {
         if value.depth() > MAX_VALUE_DEPTH {
             return Err(too_deep());
@@ -338,24 +348,26 @@ impl<'p> Machine<'p> {
     }
 }
 
-/// What a text takes in memory beside its bytes, with what the allocator adds.
+/// The memory that a string takes in addition to its bytes, including the
+/// allocator's overhead.
 const TEXT: u64 = 32;
 
-/// The same of a number that is no whole one of 64 bits.
+/// The same for a number that isn't a 64-bit integer.
 const NUMBER: u64 = 96;
 
-/// The same of an array, a set or an object beside its members.
+/// The same for an array, a set, or an object, in addition to its members.
 const LIST: u64 = 128;
 
-/// The entries that a node of a `BTreeMap` has room for.
+/// The number of entries in a full node of a `BTreeMap`.
 const IN_NODE: usize = 11;
 
-/// What a map with one entry takes: its first node has room for all.
+/// Returns the size of a map with a single entry. The map's first node already
+/// has room for all the entries of a full node.
 const fn node<K, V>() -> u64 {
     (IN_NODE * size_of::<(K, V)>() + 32) as u64
 }
 
-/// What a value takes in memory itself, the values in it left out.
+/// Returns the memory that a value itself takes, without the values in it.
 fn held(value: &Value) -> u64 {
     let beside = match value {
         Value(Repr::Null) | Value(Repr::Bool(_)) => 0,
@@ -367,7 +379,7 @@ fn held(value: &Value) -> u64 {
     beside + weight(value)
 }
 
-/// What a value holds itself, the values in it left out.
+/// Returns the size of a value's own content, without the values in it.
 fn weight(value: &Value) -> u64 {
     let size = match value {
         Value(Repr::Null) | Value(Repr::Bool(_)) => 0,

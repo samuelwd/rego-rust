@@ -1,5 +1,5 @@
-//! Writes YAML as OPA's library does (`go.yaml.in/yaml/v3`): the layout, and
-//! when a string is plain, quoted or a block.
+//! Writes YAML with the layout of OPA's library (`go.yaml.in/yaml/v3`),
+//! including its choice of plain, quoted, and block strings.
 
 use super::scalar::{Scalar, is_allowed, plain, shortest};
 use crate::buffer::Buffer;
@@ -9,17 +9,20 @@ use crate::number::Number;
 use crate::value::{Repr, Value};
 use std::borrow::Cow;
 
-/// The longest key, in bytes, that is written with its value on one line.
+/// The longest key, in bytes, that is written as `key:`. A longer key, or one
+/// with a line break, is written after a `?`.
 const SHORT: usize = 128;
 
-/// The longest key, in characters, that the reader takes with its quotes.
+/// The longest key, in characters and with its quotes, that OPA's YAML parser
+/// accepts.
 const MAX_KEY: usize = 1024;
 
-/// What writing ends with when it takes too many steps or too much room.
+/// The result of writing. The error means that the text got too long or took
+/// too many steps.
 type Written = Result<(), Fault>;
 
-/// The value as YAML, after what `out` holds. `spend` gets the steps of the
-/// work that grows faster than the value, bit by bit as it is done.
+/// Appends the value as YAML to `out`, and returns the text. Calls `spend` with
+/// the steps of work that grows faster than the value, while that work is done.
 pub fn write(
     value: &Value,
     mut out: Buffer,
@@ -30,13 +33,15 @@ pub fn write(
     Ok(out.done())
 }
 
-/// Whether OPA can write the value. It writes JSON and reads that as YAML, whose
-/// reader takes neither every character nor a long key in brackets.
+/// Whether OPA can write the value. OPA writes JSON and parses that as YAML,
+/// and its YAML parser rejects some characters and long keys in brackets.
 pub fn can_write(value: &Value) -> bool {
     let texts = |text: &str| text.chars().all(|c| c < ' ' || is_allowed(c));
     if let Some(entries) = value.pairs() {
         return entries.iter().all(|(key, item)| {
-            // A character takes four bytes at most, and its escape no fewer.
+            // A character takes at most four bytes, and escaping it never makes
+            // it shorter. A key that doesn't fit in this buffer is therefore
+            // too long.
             let is_short = key.size() < 100
                 || json::key_text(key, Buffer::new(4 * MAX_KEY as u64)).is_ok_and(|text| {
                     let text = json::to_json(&text.into());
@@ -55,7 +60,7 @@ fn is_block(value: &Value) -> bool {
     value.items().is_some_and(|i| !i.is_empty()) || value.pairs().is_some_and(|e| !e.is_empty())
 }
 
-/// Writes a value whose first line continues the current one.
+/// Writes a value whose first line continues the current line.
 fn write_value(
     value: &Value,
     indent: usize,
@@ -107,14 +112,15 @@ fn write_value(
     Ok(())
 }
 
-/// The places of the members in the order they are written in.
+/// Returns the indexes of the entries in the order in which they are written.
 fn sorted(
     entries: &[(Cow<str>, &Value)],
     spend: &mut impl FnMut(u64) -> Written,
 ) -> Result<Vec<usize>, Fault> {
     let mut order: Vec<usize> = Vec::with_capacity(entries.len());
     for (new, (key, _)) in entries.iter().enumerate() {
-        // `goes_before` is no total order, which the standard sort asks for.
+        // `goes_before` isn't a total order, which the standard sort requires,
+        // so this inserts each key by a binary search.
         let mut read = 0;
         let at = order.partition_point(|other| goes_before(&entries[*other].0, key, &mut read));
         let moved = (order.len() - at) / 32;
@@ -124,8 +130,10 @@ fn sorted(
     Ok(order)
 }
 
-/// The order of keys, `yaml.v3`'s `keyList.Less`: letters after all else, and
-/// `a2` before `a10`. Adds how many digits it read to `read`.
+/// Whether `a` comes before `b` in the key order of `yaml.v3` (`keyList.Less`).
+/// Letters come after all other characters, except right after a digit, where
+/// they come first. `a2` comes before `a10`. Adds the number of digits that
+/// were read to `read`.
 fn goes_before(a: &str, b: &str, read: &mut usize) -> bool {
     let same = a.bytes().zip(b.bytes()).take_while(|(a, b)| a == b);
     let mut same = same.count();
@@ -145,7 +153,8 @@ fn goes_before(a: &str, b: &str, read: &mut usize) -> bool {
             return letter == after_digit;
         }
     }
-    // The digits before count only where a zero comes next: 1001 and 101.
+    // The digits before the difference matter only if a zero is next, as for
+    // `1001` and `101`.
     let mut run = before.bytes().rev().take_while(u8::is_ascii_digit);
     let start = u64::from((x == '0' || y == '0') && run.any(|c| c != b'0'));
     let mut number = |text: &str| {
@@ -168,9 +177,10 @@ fn end_line(out: &mut Buffer) -> Written {
     Ok(())
 }
 
-/// A number as OPA's library reads its text and writes it again: whole ones as
-/// they are up to 64 bits, and any other as Go's `%g` writes a `float64`. Past
-/// those it is a string.
+/// Writes a number as OPA's library reads and writes its text. An integer of up
+/// to 64 bits stays as it is, and any other number is written like Go's `%g`
+/// writes a `float64`. A number too large for a `float64` is written as a
+/// string.
 fn write_number(number: &Number, out: &mut Buffer) -> Written {
     let text = number.to_string();
     match plain(&text) {
@@ -180,7 +190,8 @@ fn write_number(number: &Number, out: &mut Buffer) -> Written {
     }
 }
 
-/// What the characters of a text allow, after `yaml_emitter_analyze_scalar`.
+/// Which styles the characters of a text allow, after
+/// `yaml_emitter_analyze_scalar`.
 struct Allowed {
     plain: bool,
     single: bool,
@@ -226,8 +237,8 @@ fn is_printable(c: char) -> bool {
     matches!(c, ' '..='~' | '\u{a0}'..='\u{d7ff}' | '\u{e000}'..='\u{fefe}' | '\u{ff00}'..='\u{fffd}')
 }
 
-/// Whether the text read plain would be no string, or would be none to a
-/// reader of YAML 1.1.
+/// Whether a parser would read the plain text as something other than a string.
+/// Also covers parsers of YAML 1.1.
 fn means_else(text: &str) -> bool {
     let old = [
         "y", "Y", "yes", "Yes", "YES", "on", "On", "ON", "n", "N", "no", "No", "NO", "off", "Off",
@@ -244,7 +255,7 @@ fn digits(text: &str, least: usize, most: usize) -> bool {
     (least..=most).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `12:30`, which YAML 1.1 reads as a number.
+/// Whether the text looks like `12:30`, which YAML 1.1 reads as a number.
 fn is_base_60(text: &str) -> bool {
     let text = text.split_once('.').map_or(text, |(whole, _)| whole);
     let Some((first, rest)) = text.split_once(':') else {
@@ -254,7 +265,7 @@ fn is_base_60(text: &str) -> bool {
     digits(first, 1, usize::MAX) && rest.split(':').all(sixtieth)
 }
 
-/// `2024-01-01`, with a time or without.
+/// Whether the text looks like `2024-01-01`, with or without a time.
 fn is_date(text: &str) -> bool {
     let (date, time) = match text.split_once(['T', 't', ' ']) {
         Some((date, time)) => (date, Some(time)),
@@ -278,8 +289,8 @@ fn is_date(text: &str) -> bool {
         })
 }
 
-/// Writes a string, or a key when there is no `indent`: a key stays on one
-/// line.
+/// Writes a string. Without an `indent`, it stays on one line, as a key must.
+/// With an `indent`, it can become a block of several lines.
 fn write_text(text: &str, indent: Option<usize>, out: &mut Buffer) -> Written {
     let allowed = allowed(text);
     if text.contains('\n') {
@@ -300,9 +311,10 @@ fn write_text(text: &str, indent: Option<usize>, out: &mut Buffer) -> Written {
     }
 }
 
-/// A `|` block, with what it needs said of its indent and its last lines.
+/// Writes a `|` block. Its header tells the indentation if the text starts with
+/// a space or a line break, and how to treat the line breaks at the end.
 fn write_literal(text: &str, indent: usize, out: &mut Buffer) -> Written {
-    // The outermost value has no indent of its own.
+    // The outermost value has no indentation, but a block needs some.
     let indent = indent.max(2);
     out.push('|')?;
     if text.starts_with([' ', '\n']) {

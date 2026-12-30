@@ -1,5 +1,5 @@
-//! What is known of the documents: a tree of the rules' types by their paths
-//! (`typeTreeNode` in `v1/ast/env.go`).
+//! The known types of `input` and `data`: a tree of types by path
+//! (`typeTreeNode` in OPA's `v1/ast/env.go`).
 
 use super::form::Head;
 use super::{Known, Meter, Object, Set, Type, or};
@@ -7,7 +7,7 @@ use crate::value::{Repr, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-/// A place in a tree. The first is where `input` and `data` begin.
+/// The index of a place in `Tree::places`.
 pub type At = usize;
 
 #[derive(Debug, Default)]
@@ -19,12 +19,14 @@ pub struct Tree {
 
 #[derive(Debug, Default)]
 struct Place {
-    /// The type of all there is here, where a rule or a `with` gives it.
+    /// The type of the whole document here, if a rule or a `with` gives one.
     whole: Known,
     below: HashMap<Value, At>,
-    /// Whether it has a key below that is no text, or a function right below.
+    /// Whether a key directly below isn't a string, or a function is directly
+    /// below.
     odd: bool,
-    /// The type of an object of what is below, once that was asked.
+    /// The object type made of the places below. Cached when it is first
+    /// needed.
     made: OnceLock<Type>,
 }
 
@@ -42,12 +44,14 @@ impl Tree {
         self.places[at].below.get(key).copied()
     }
 
-    /// The type that was given for just this place.
+    /// Returns the type that was stored for exactly this place.
     pub fn whole(&self, at: At) -> Option<&Type> {
         self.places[at].whole.as_ref()
     }
 
-    /// The place at a path, made if it is missing. `pass` sees each on the way.
+    /// Returns the place at a path, and creates it if it is missing. Calls
+    /// `pass` with the type of each place above it, and with that place's
+    /// distance from the root.
     fn reach(
         &mut self,
         meter: &Meter,
@@ -82,9 +86,9 @@ impl Tree {
         at
     }
 
-    /// Gives a path this type, whatever it had.
+    /// Stores a type at a path, and replaces the type that was there.
     pub fn put(&mut self, meter: &Meter, head: Head, path: &[Value], one: Type) {
-        // A place takes as much as six types.
+        // A place takes as much memory as six types.
         meter.make(path.len() + 6, 0);
         let at = self.reach(meter, head, path, |_, _| {});
         self.has_function(meter, head, path, &one);
@@ -98,8 +102,9 @@ impl Tree {
         }
     }
 
-    /// Adds a rule's type to what its path has. An object above the path may
-    /// have it as an entry, and so may this one what is below it.
+    /// Merges a rule's type with the type at its path and updates enclosing
+    /// object types. If the new and merged types are both objects, also adds
+    /// the types found below the path to the merged object.
     pub fn insert(&mut self, meter: &Meter, path: &[Value], one: Type) {
         meter.make(path.len(), 0);
         let at = self.reach(meter, Head::Data, path, |whole, nth| {
@@ -135,7 +140,8 @@ impl Tree {
             let count = below.len();
             below.sort();
             for (key, child) in below {
-                // Each has the path to it, and was put in its order.
+                // Each entry copies the path to it, and takes part in the sort
+                // above.
                 if !meter.work(4 + path.len() as u64) || !meter.find(key, count) {
                     return;
                 }
@@ -149,8 +155,10 @@ impl Tree {
         });
     }
 
-    /// The type of all there is at a place (`getRefRecExtent`). What data there
-    /// is without rules isn't known, so there may always be more.
+    /// Returns the type of the whole document at a place (`getRefRecExtent` in
+    /// OPA). This is the stored type if there is one, and otherwise an object
+    /// type made of the types below the place. That object type allows more
+    /// entries, because data that no rule defines is unknown to the check.
     pub fn all(&self, meter: &Meter, at: At) -> Type {
         let place = &self.places[at];
         if let Some(whole) = &place.whole {
@@ -171,13 +179,17 @@ impl Tree {
             Type::document(meter, entries.collect())
         };
         let made = || stacker::maybe_grow(64 * 1024, 1024 * 1024, make);
-        // The check ends when there is none.
+        // `kept` returns `None` only after the meter has run out. The check
+        // then ends, so this type isn't used.
         super::kept(meter, &place.made, made).map_or(Type::Any, Type::clone)
     }
 
-    /// The types of all the keys and of all the values of what is below a place.
-    /// To have them without the type of it all matters where rules that read a
-    /// package stand between those that it is made of.
+    /// Returns the type of all keys, and the type of all values, of the
+    /// document at a place. In most cases, both are known without building the
+    /// type of the whole document. That matters for rules that read a package
+    /// while its other rules are still being checked: each of those rules
+    /// changes the package's type, so a cached type would be rebuilt every
+    /// time.
     pub fn sides(&self, meter: &Meter, at: At) -> (Known, Known) {
         if self.places[at].odd {
             let all = self.all(meter, at);
@@ -186,8 +198,8 @@ impl Tree {
         (Some(Type::String), Some(Type::Any))
     }
 
-    /// The type at a path, or none where the tree has nothing on the way
-    /// (`GetByRef`).
+    /// Returns the type at a path (`GetByRef` in OPA). `None` means that the
+    /// tree has nothing on the way, and `Some(None)` that the type isn't known.
     pub fn at(&self, meter: &Meter, head: Head, path: &[Value]) -> Option<Known> {
         let mut at = self.start(head)?;
         for (nth, key) in path.iter().enumerate() {
@@ -209,7 +221,7 @@ impl Tree {
     }
 }
 
-/// An object with one more entry, some way down (`insertIntoObject`).
+/// Adds an entry at a path below an object (`insertIntoObject` in OPA).
 fn with_entry(meter: &Meter, object: &Arc<Object>, path: &[Value], one: Type) -> Type {
     let Some((first, rest)) = path.split_first() else {
         return Type::Object(Arc::clone(object));
@@ -223,8 +235,9 @@ fn with_entry(meter: &Meter, object: &Arc<Object>, path: &[Value], one: Type) ->
     Type::object(meter, object.fixed.clone(), Some(rest))
 }
 
-/// The key and the value of an object's other entries. Rules of one name add to
-/// them one by one, so they are taken out where nothing else has them.
+/// Returns the key type and value type of an object's other entries. Rules with
+/// the same name extend these types one at a time, so they are moved out, not
+/// cloned, if nothing else shares the object.
 fn rest(object: Arc<Object>) -> (Known, Known) {
     let rest = match Arc::try_unwrap(object) {
         Ok(object) => object.rest,
@@ -233,7 +246,7 @@ fn rest(object: Arc<Object>) -> (Known, Known) {
     rest.unwrap_or_default()
 }
 
-/// The type of what two rules of one name give together (`mergeTypes`).
+/// Combines the types of two rules with the same name (`mergeTypes` in OPA).
 fn merge(meter: &Meter, a: Known, b: Known) -> Known {
     let (a, b) = match (a, b) {
         (None, one) | (one, None) => return one,
@@ -242,7 +255,7 @@ fn merge(meter: &Meter, a: Known, b: Known) -> Known {
     let open = |object: &Object| object.fixed.is_empty();
     match (a, b) {
         (Type::Object(a), Type::Object(b)) if open(&a) && open(&b) => {
-            // The empty object is one of every kind.
+            // An empty object fits every object type.
             if a.rest.is_none() || b.rest.is_none() {
                 return Some(Type::Object(if a.rest.is_none() { b } else { a }));
             }
@@ -283,7 +296,7 @@ fn merge(meter: &Meter, a: Known, b: Known) -> Known {
     }
 }
 
-/// Two objects whose keys aren't known, as one.
+/// Combines two object types without fixed keys into one.
 fn either(meter: &Meter, a: &Type, b: &Type) -> Known {
     let (Type::Object(a), Type::Object(b)) = (a, b) else {
         return None;

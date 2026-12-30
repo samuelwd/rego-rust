@@ -1,12 +1,12 @@
-//! A rule in the form that OPA checks the types of.
+//! Converts a rule to the form in which OPA checks its types.
 //!
-//! What a variable's type is depends on where it is met first, so what is
-//! checked has to be OPA's own statements, in its order. Its compiler takes
-//! calls, references and comprehensions out of the terms around them, each into
-//! a statement of its own, and orders what it has between the two steps
-//! (`expandExpr`, `rewriteComprehensionTerms`, `rewriteRefsInHead`,
-//! `rewriteWithModifiers`, `rewriteDynamics` and others in `v1/ast/compile.go`).
-//! This does the same, and only for the check: what is evaluated is `lower`'s.
+//! The type of a variable depends on where the variable is first used, so the check needs the
+//! same statements as in OPA, in the same order. OPA's compiler moves calls, and later references
+//! and comprehensions, out of the terms that contain them, each to its own statement. It orders
+//! the statements between these two steps (`expandExpr`, `rewriteComprehensionTerms`,
+//! `rewriteRefsInHead`, `rewriteWithModifiers`, `rewriteDynamics`, and others in
+//! `v1/ast/compile.go`). This module does the same. The result is only used for the type check:
+//! the evaluation uses the output of `lower`.
 
 use super::check::{Env, constant};
 use super::order;
@@ -34,8 +34,8 @@ pub enum Head {
     Input,
     Data,
     Var(Var),
-    /// A value that has nothing in it, as in `some x in 3`. OPA has no type for
-    /// what that finds.
+    /// A scalar, as in `some x in 3`, which contains no other values. In OPA, the type of such a
+    /// reference is unknown.
     Scalar,
 }
 
@@ -48,73 +48,75 @@ pub enum Kind {
 
 pub struct Compr {
     pub kind: Kind,
-    /// What it gives: a term, or a key and a value.
+    /// The comprehension's head: one term, or a key and a value.
     pub gives: Vec<Term>,
     pub body: Vec<Stmt>,
-    /// The variables of the bodies around it that it uses.
+    /// The variables of enclosing bodies that the comprehension uses.
     pub outer: Vec<Var>,
     pub kept: RefCell<Vec<Kept>>,
 }
 
-/// What a comprehension came to with these types around it.
+/// The cached result of checking a comprehension with certain types of its outer variables.
 pub struct Kept {
     pub env: u32,
     pub outer: Vec<super::check::Slot>,
-    /// The types of what it gives, or that it has an error.
+    /// The types of the terms in the head, or `None` if the check failed.
     pub gives: Option<Vec<Known>>,
 }
 
 pub struct Stmt {
     pub at: Location,
     pub kind: Is,
-    /// What `not` negates, which gives no variable a value.
+    /// Whether the statement is negated by `not`. Such a statement gives no variable a value.
     pub negated: bool,
     pub with: Option<Rc<Withs>>,
 }
 
 pub enum Is {
     Term(Term),
-    /// `a = b`, and whether that was written as `a := b`.
+    /// `a = b`, or `a := b` if the last field is true.
     Equal(Term, Term, bool),
     Call(Name, Vec<Term>),
     Every {
         own: Vec<Var>,
         domain: Term,
         body: Vec<Stmt>,
-        /// As in a comprehension, and so in the two below.
+        /// The variables of enclosing bodies that the body uses, as in [`Compr`]. `Not` and `Two`
+        /// have the same list as their last field.
         outer: Vec<Var>,
     },
     Not(Vec<Stmt>, Vec<Var>),
-    /// `and` or `or`.
+    /// The two operands of `and` or `or`.
     Two(Vec<Stmt>, Vec<Stmt>, Vec<Var>),
 }
 
 #[derive(Clone, Copy)]
 pub enum Name {
     Function(Callee),
-    /// What makes one text of the parts of a template.
+    /// The function that joins the parts of a template string.
     Template,
     Print,
 }
 
-/// The `with`s of a statement, which what is taken out of it has too.
+/// The `with`s of a statement. Statements that are extracted from it share them.
 pub struct Withs {
     pub list: RefCell<Vec<(Target, Given)>>,
-    /// Whether the bodies in its values are in order.
+    /// Whether the bodies in the values are already ordered.
     pub ordered: Cell<bool>,
-    /// The documents they last made, and what of.
+    /// The last result of `Checker::env` for these `with`s, after the ID of the environment and
+    /// the types from which it was made.
     pub kept: RefCell<Option<(u32, Vec<Known>, Env)>>,
 }
 
 impl Stmt {
-    /// The `with`s of the statement, if it has any.
+    /// Returns the `with`s of the statement, if it has any.
     pub fn withs(&self) -> Option<Ref<'_, Vec<(Target, Given)>>> {
         self.with.as_ref().map(|with| with.list.borrow())
     }
 }
 
 pub enum Target {
-    /// A path from `input` or `data`.
+    /// A path in `input`.
     Input(Vec<Value>),
     Data(Vec<Value>),
     Function(Callee),
@@ -127,16 +129,18 @@ pub enum Given {
 
 pub struct Rule {
     pub at: Location,
-    /// The names of its variables, for errors. The others have none.
+    /// The names of the rule's own variables, for error messages. Variables that [`Former`] adds
+    /// have no name.
     pub names: Vec<crate::ast::Name>,
     pub vars: usize,
-    /// The head's keys from its first that is a variable on.
+    /// The head's keys after the fixed scalar prefix. A computed key can be replaced by a
+    /// variable, and the remaining keys can include constants.
     pub tail: Vec<Term>,
     pub branches: Vec<Branch>,
     pub reads: Reads,
 }
 
-/// A rule's body, or that of an `else`.
+/// The body and head of a rule or of one of its `else`s.
 pub struct Branch {
     pub args: Vec<Term>,
     pub member: Option<Term>,
@@ -147,12 +151,13 @@ pub struct Branch {
 pub struct Former<'a> {
     pub meter: &'a Meter,
     nodes: &'a [Node],
-    /// How many arguments each function of the policy takes.
+    /// The number of parameters of each of the policy's functions.
     arities: &'a [usize],
     vars: usize,
-    /// Whether it is a rule, in which `==` is `=`, and not a query.
+    /// Whether this is a rule. In a rule, a two-argument call of `equal` (`==`) used as a
+    /// statement is checked as `=`. Queries keep the call.
     same: bool,
-    /// How many bodies within others it is in.
+    /// The number of nested bodies around the current statement.
     deep: usize,
 }
 
@@ -182,7 +187,7 @@ impl<'a> Former<'a> {
         (self.ordered(body, &[]), self.vars)
     }
 
-    /// `more` is the first keys of its tail that are constant.
+    /// Converts a rule. `more` has constant keys that come before the rule's `tail`.
     pub fn rule(mut self, rule: ir::Rule, more: Vec<Value>, names: Vec<crate::ast::Name>) -> Rule {
         let at = rule.location;
         let more = more.into_iter().map(ir::Term::Const);
@@ -193,10 +198,10 @@ impl<'a> Former<'a> {
         let mut keys = Vec::new();
         let mut found = Reads::default();
         let mut args = Some(rule.args);
-        // How many terms they are.
+        // The number of steps for converting the arguments once.
         let mut held = 0;
         for (nth, branch) in rule.branches.into_iter().enumerate() {
-            // Each has the arguments anew.
+            // Each branch needs its own copy of the arguments.
             self.meter.make(held, 0);
             if self.meter.is_spent() {
                 break;
@@ -254,7 +259,7 @@ impl<'a> Former<'a> {
         Var::try_from(self.vars - 1).unwrap_or(Var::MAX)
     }
 
-    /// Puts a variable in a term's place, and a statement that they are equal.
+    /// Replaces a term by a new variable, and adds a statement that the two are equal.
     fn take(&mut self, term: &mut Term, out: &mut Vec<Stmt>, at: &Location, with: &With) {
         let var = self.fresh();
         let taken = std::mem::replace(term, Term::Var(var));
@@ -284,7 +289,7 @@ impl<'a> Former<'a> {
         out
     }
 
-    /// The statements that OPA's compiler makes of one (`expandExpr`).
+    /// Converts a statement to the statements that OPA's compiler makes from it (`expandExpr`).
     fn stmt(&mut self, stmt: ir::Stmt, out: &mut Vec<Stmt>) {
         let ir::Stmt {
             location: at,
@@ -342,7 +347,7 @@ impl<'a> Former<'a> {
                 let sets = args.into_iter().map(set).collect();
                 Is::Call(Name::Print, vec![Term::Array(sets)])
             }
-            // `not` of a `not` has a body.
+            // The operand of a `not` is itself a `not`. It becomes a nested body.
             ir::Kind::NotExpr(inner) => {
                 let mut body = Vec::new();
                 self.deep += 1;
@@ -377,7 +382,7 @@ impl<'a> Former<'a> {
             });
         }
         for (target, given) in &mut list {
-            // In a query OPA leaves those of a body within it where they are.
+            // As in OPA, the values in nested bodies of a query aren't replaced by variables.
             if (self.same || self.deep == 0)
                 && let Given::Term(term) = given
                 && reads(term)
@@ -393,7 +398,8 @@ impl<'a> Former<'a> {
         }))
     }
 
-    /// Whether a term names a rule or a package, as `lower` asks it.
+    /// Returns whether a term is the path of a rule or package, with the same condition as in
+    /// `lower`.
     fn is_document(&self, term: &Term) -> bool {
         let Term::Ref(reference) = term else {
             return false;
@@ -435,7 +441,8 @@ impl<'a> Former<'a> {
             ir::Term::Object(entries) => {
                 let entries = entries.into_iter().map(|(key, value)| {
                     let mut key = self.term(key, out, at, with);
-                    // It is asked for with each type that the object is held to.
+                    // The constant is calculated once here, because it is needed for each type
+                    // with which the object is compared.
                     if is_constant_array(&key)
                         && let Some(value) = constant(self.meter, &key)
                     {
@@ -467,7 +474,8 @@ impl<'a> Former<'a> {
         }
     }
 
-    /// A call within a term: it becomes a statement, whose answer stands here.
+    /// Moves a call in a term to its own statement, and returns the variable for the call's
+    /// result.
     fn call(
         &mut self,
         name: Name,
@@ -494,7 +502,8 @@ impl<'a> Former<'a> {
         at: &Location,
         with: &With,
     ) -> Term {
-        // `some x in a.b` goes through `a.b[_]`, which is one reference.
+        // The head can be a reference itself, as in `some x in a.b`, which iterates over
+        // `a.b[_]`. The two are joined into one reference.
         while let ir::Head::Term(ir::Term::Ref(inner)) = head {
             let (start, mut path) = *inner;
             path.append(&mut keys);
@@ -526,7 +535,8 @@ impl<'a> Former<'a> {
         }
     }
 
-    /// A part of a template: a text, or a set that holds what is written there.
+    /// Converts a part of a template string: constant text to a string, and an expression to a set
+    /// with the expression's value.
     fn part(&mut self, part: ir::Part, at: &Location) -> Term {
         let (head, body) = match part {
             ir::Part::Text(text) => return Term::Const(Value::string(text)),
@@ -565,13 +575,15 @@ impl<'a> Former<'a> {
         }))
     }
 
-    /// Puts a body's statements in OPA's order, and takes out what they read.
+    /// Puts a body's statements in OPA's order, and then moves references and comprehensions to
+    /// their own statements.
     fn ordered(&mut self, body: Vec<Stmt>, given: &[Var]) -> Vec<Stmt> {
         let body = order::order(self.meter, self.arities, body, given, self.vars);
         self.apart(body)
     }
 
-    /// Takes references and comprehensions out of terms (`rewriteDynamics`).
+    /// Moves references and comprehensions that are nested in terms to their own statements
+    /// (`rewriteDynamics`).
     fn apart(&mut self, body: Vec<Stmt>) -> Vec<Stmt> {
         let mut out = Vec::with_capacity(body.len());
         for mut stmt in body {
@@ -618,7 +630,8 @@ impl<'a> Former<'a> {
         out
     }
 
-    /// Takes them out of a term that may be one itself.
+    /// Moves nested references and comprehensions out of a term. If the term itself is a reference
+    /// or comprehension, it stays in place.
     fn within(&mut self, term: &mut Term, out: &mut Vec<Stmt>, at: &Location, with: &With) {
         match term {
             Term::Ref(reference) => {
@@ -660,8 +673,8 @@ pub fn is_scalar(value: &Value) -> bool {
     )
 }
 
-/// Whether the term is an array of scalars, and of arrays of those, that has no
-/// variable. Those of sets and objects stay: `order` tells how they are written.
+/// Returns whether the term is an array that contains only scalar constants and other such arrays.
+/// Arrays with sets or objects aren't included, because `order` depends on how these are written.
 fn is_constant_array(term: &Term) -> bool {
     let fits = |item: &Term| match item {
         Term::Const(value) => is_scalar(value),
@@ -670,7 +683,7 @@ fn is_constant_array(term: &Term) -> bool {
     matches!(term, Term::Array(items) if items.iter().all(fits))
 }
 
-/// Whether a reference or a comprehension is in the term (`requiresEval`).
+/// Returns whether the term contains a reference or a comprehension (`requiresEval`).
 fn reads(term: &Term) -> bool {
     match term {
         Term::Const(_) | Term::Var(_) => false,
@@ -682,7 +695,8 @@ fn reads(term: &Term) -> bool {
     }
 }
 
-/// The variables of a rule's argument, which holds no reference any more.
+/// Adds the variables of a rule's argument to `out`. References must already have been replaced by
+/// variables.
 pub fn vars(term: &Term, out: &mut Vec<Var>) {
     match term {
         Term::Var(var) => out.push(*var),

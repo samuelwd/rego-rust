@@ -1,4 +1,4 @@
-//! Responses, and the errors as OPA's API has them.
+//! Builds responses, with errors in the form of OPA's API.
 
 use crate::texts::{Texts, cut};
 use http_body_util::Full;
@@ -21,7 +21,8 @@ pub(crate) fn answer(
     answer
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
-    // A decision holds for its moment alone.
+    // A decision is only valid for the moment it was made, so responses must not be
+    // cached.
     answer
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -32,14 +33,14 @@ pub(crate) fn json_answer(status: StatusCode, body: impl Into<Bytes>) -> Answer 
     answer(status, JSON, body)
 }
 
-/// An answer with a status alone.
+/// Returns an answer that has only a status.
 pub(crate) fn empty(status: StatusCode) -> Answer {
     let mut answer = Response::new(Full::default());
     *answer.status_mut() = status;
     answer
 }
 
-/// Ends the connection after the answer.
+/// Makes the server close the connection after the answer.
 pub(crate) fn closing(mut answer: Answer) -> Answer {
     answer
         .headers_mut()
@@ -47,8 +48,10 @@ pub(crate) fn closing(mut answer: Answer) -> Answer {
     answer
 }
 
-/// The most characters of a message, and of a line or a name in an error. With these
-/// an error isn't longer than [`SMALL`](crate::buffers::SMALL), so no memory is counted for it.
+/// The maximum number of characters that are kept of a message. [`LONGEST_NAME`] is the
+/// maximum for a line or a name in an error. A text that was cut ends with `...` in
+/// addition. With these limits, an error isn't longer than
+/// [`SMALL`](crate::buffers::SMALL), so no memory is counted for it.
 const LONGEST_MESSAGE: usize = 400;
 const LONGEST_NAME: usize = 200;
 
@@ -58,7 +61,7 @@ pub(crate) struct Refused {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
-    /// The members of `errors`, each as JSON.
+    /// The items of `errors`, each as JSON.
     errors: Vec<String>,
 }
 
@@ -67,11 +70,11 @@ pub(crate) const INTERNAL: &str = "internal_error";
 pub(crate) const UNAUTHORIZED: &str = "unauthorized";
 const EVALUATING: &str = "error(s) occurred while evaluating query";
 
-/// The package that decides on the server itself.
+/// The package with the policies about the server itself, such as who may use it.
 pub(crate) const OWN_PACKAGE: &str = "system";
-/// Not one of OPA's: the server can't take the request now.
+/// The server can't take the request now. OPA has no such code.
 pub(crate) const BUSY: &str = "too_many_requests";
-/// Not one of OPA's: this server doesn't have it.
+/// This server doesn't have the requested feature. OPA has no such code.
 pub(crate) const UNSUPPORTED: &str = "unsupported";
 
 impl Refused {
@@ -104,13 +107,13 @@ impl Refused {
         Refused::new(StatusCode::SERVICE_UNAVAILABLE, BUSY, message)
     }
 
-    /// Before the first download of every bundle.
+    /// The error before every bundle has been downloaded for the first time.
     pub fn incomplete() -> Self {
         Refused::busy("Not every bundle has been downloaded yet")
     }
 
-    /// An evaluation that has no result, which isn't an undefined one.
-    /// `query` is the text of what was asked.
+    /// The error for an evaluation that failed, which is different from an undefined
+    /// result. `query` is the text of the query.
     pub fn of_evaluation(error: &EvalError, texts: &Texts, query: &str) -> Self {
         let mut refused = match error.code {
             EvalCode::Busy => Refused::busy("Too many long calls are running"),
@@ -126,7 +129,8 @@ impl Refused {
         refused
     }
 
-    /// An evaluation that isn't begun, with the error of one that is cancelled.
+    /// The error for an evaluation that wasn't started. It is the same as for an
+    /// evaluation that was cancelled.
     pub fn cancelled() -> Self {
         let mut refused = Refused::internal(EVALUATING);
         let code = EvalCode::Cancelled.as_str();
@@ -136,12 +140,12 @@ impl Refused {
         refused
     }
 
-    /// A query of a client that doesn't compile.
+    /// The error for a client's query that doesn't compile.
     pub fn of_query(error: &LoadError, text: &str) -> Self {
         let invalid = |doing| Refused::invalid(format!("error(s) occurred while {doing} query"));
         let (mut refused, details) = match error.code {
             LoadCode::Parse => (invalid("parsing"), place_in(text, &error.location)),
-            // As when the time ends a moment later.
+            // The error is the same as when the time ends during the evaluation.
             LoadCode::Cancelled => (Refused::internal(EVALUATING), None),
             _ => (invalid("compiling"), None),
         };
@@ -154,8 +158,8 @@ impl Refused {
         refused
     }
 
-    /// A policy of a client that doesn't compile, by itself or with the others. `text` is
-    /// that of the policy `id`.
+    /// The error for a client's policy that doesn't compile, by itself or together with
+    /// the others. `text` is the text of the policy `id`.
     pub fn of_policy(error: &LoadError, place: &Location, id: &str, text: Option<&str>) -> Self {
         let mut refused = Refused::of_modules();
         let text = text.filter(|_| error.code == LoadCode::Parse && *error.location.file == *id);
@@ -169,7 +173,8 @@ impl Refused {
         refused
     }
 
-    /// A change of what decides on the server itself.
+    /// The error for a request that would change `data.system`, which decides about the
+    /// server itself.
     pub fn own() -> Self {
         Refused::new(
             StatusCode::FORBIDDEN,
@@ -178,7 +183,7 @@ impl Refused {
         )
     }
 
-    /// A policy of a client with a rule where there's data.
+    /// The error for a client's policy that has a rule at a place where there is data.
     pub fn of_conflict(message: &str) -> Self {
         let mut refused = Refused::of_modules();
         let error = item("rego_compile_error", message, None, None);
@@ -190,7 +195,8 @@ impl Refused {
         Refused::invalid("error(s) occurred while compiling module(s)")
     }
 
-    /// The error for the decision log, which has the first cause as OPA's does.
+    /// Returns the error for the decision log. As in OPA, it is the first item of
+    /// `errors` if there is one.
     pub fn cause(&self) -> Value {
         let cause = self
             .errors
@@ -245,12 +251,13 @@ fn item(code: &str, message: &str, location: Option<&Location>, details: Option<
     text + "}"
 }
 
-/// The line of a query with an error, and where in it that is. Of a long line it's the
-/// part around the error.
+/// Returns the line of a query that has an error, and the position of the error in it. If
+/// the line is long, only the part around the error is returned.
 fn place_in(text: &str, location: &Location) -> Option<String> {
     let line = text.lines().nth(location.row.checked_sub(1)? as usize)?;
     let at = location.col.saturating_sub(1) as usize;
-    // A place inside a character counts as its start.
+    // To choose the part of the line, a position inside a character counts as the start
+    // of that character.
     let before = (0..=at.min(line.len()))
         .rev()
         .find_map(|end| line.get(..end))
@@ -271,7 +278,8 @@ fn place_in(text: &str, location: &Location) -> Option<String> {
     ))
 }
 
-/// 405. OPA's has no `Allow`, which RFC 9110 requires (section 15.5.6).
+/// Returns an answer with status 405. Its `Allow` header is required by RFC 9110 (section
+/// 15.5.6), but OPA's answer doesn't have it.
 pub(crate) fn wrong_method(allowed: &'static str) -> Answer {
     let refused = Refused::new(
         StatusCode::METHOD_NOT_ALLOWED,
@@ -285,12 +293,13 @@ pub(crate) fn wrong_method(allowed: &'static str) -> Answer {
     answer
 }
 
-/// A text as JSON.
+/// Returns a text as a JSON string.
 pub(crate) fn quoted(text: &str) -> String {
     json::to_json(&Value::from(text))
 }
 
-/// Lays out compact JSON as OPA does with `pretty`, in at most so many bytes.
+/// Formats compact JSON as OPA does with `pretty`. Returns `None` if the result is longer
+/// than `most` bytes.
 pub(crate) fn indented(compact: &str, most: usize) -> Option<String> {
     let mut out = String::with_capacity(compact.len() + compact.len() / 4);
     let mut depth = 0_usize;
@@ -313,7 +322,7 @@ pub(crate) fn indented(compact: &str, most: usize) -> Option<String> {
             b'{' | b'[' => {
                 out.push(char::from(found));
                 match rest.as_bytes().first() {
-                    // An empty one stays in its line.
+                    // An empty object or array stays on one line.
                     Some(end @ (b'}' | b']')) => {
                         out.push(char::from(*end));
                         rest = &rest[1..];
@@ -344,8 +353,8 @@ pub(crate) fn indented(compact: &str, most: usize) -> Option<String> {
     (out.len() <= most).then_some(out)
 }
 
-/// Where a JSON string ends, after its last quotation mark. The text begins
-/// after the first one.
+/// Returns the position after the closing quotation mark of a JSON string. `text` begins
+/// after the opening one.
 pub(crate) fn end_of_text(text: &str) -> usize {
     let mut bytes = text.bytes().enumerate();
     while let Some((at, byte)) = bytes.next() {
@@ -398,7 +407,7 @@ mod tests {
         let long = format!("{}!{}", "\u{e9}".repeat(300), "b".repeat(5000));
         let (line, at) = shown(&long, 601);
         assert_eq!((line.chars().count(), &line[at..=at]), (200, "!"));
-        // At the start, at the end, and nowhere.
+        // Errors at the start, at the end, and outside of the line.
         let long = format!("!{}?", "b".repeat(5000));
         assert_eq!(shown(&long, 1).1, 0);
         let (line, at) = shown(&long, 5002);
@@ -419,7 +428,7 @@ mod tests {
             lay(r#"{"a":[1,[],{}],"b":{"c":"\\"}}"#),
             "{\n  \"a\": [\n    1,\n    [],\n    {}\n  ],\n  \"b\": {\n    \"c\": \"\\\\\"\n  }\n}\n"
         );
-        // Ten levels take more than ten times the text.
+        // The indentation of nested arrays makes this text more than 100 times as long.
         assert!(indented(&format!("{}{}", "[".repeat(500), "]".repeat(500)), 100_000).is_none());
     }
 }

@@ -1,6 +1,6 @@
-//! `system.authz`: the policy itself says who may ask for what
-//! (<https://www.openpolicyagent.org/docs/security#authentication-and-authorization>).
-//! A policy that fails, or that has no answer, lets nobody in.
+//! `system.authz`: a policy decides who may send which requests
+//! (<https://www.openpolicyagent.org/docs/security#authentication-and-authorization>). If
+//! the policy fails or its result is undefined, the request is refused.
 
 use hyper::StatusCode;
 use hyper::header::HOST;
@@ -13,7 +13,7 @@ use crate::events::{Event, Events, Refusal};
 use crate::target::{lists, text_of};
 use crate::world::World;
 
-/// The name of a header as Go writes it, which policies for OPA expect.
+/// Returns the name of a header as Go writes it, which policies for OPA expect.
 fn canonical(name: &str) -> String {
     let mut is_first = true;
     let letters = name.chars().map(|letter| {
@@ -28,7 +28,7 @@ fn canonical(name: &str) -> String {
     letters.collect()
 }
 
-/// What the policy gets to see of a request.
+/// Returns the `input` of the policy for a request.
 fn input(ask: &Ask, body: Option<&Value>, passes_token: bool) -> Value {
     let headers = ask.headers.iter().filter(|(name, _)| *name != HOST);
     let headers =
@@ -40,7 +40,8 @@ fn input(ask: &Ask, body: Option<&Value>, passes_token: bool) -> Value {
         ("params".into(), ask.parameters.value()),
         ("path".into(), Value::array(path.collect())),
     ];
-    // A token that nobody has checked never stands beside a name that is.
+    // `identity` is either the unchecked token or the name of an authenticated client,
+    // never both.
     let identity = if passes_token {
         bearer(&ask.headers)
     } else {
@@ -51,7 +52,7 @@ fn input(ask: &Ask, body: Option<&Value>, passes_token: bool) -> Value {
     Value::object(members)
 }
 
-/// Asks the policy whether to answer a request.
+/// Asks the policy whether the server may answer a request.
 pub(crate) fn authorize(
     world: &World,
     ask: &Ask,
@@ -70,10 +71,12 @@ pub(crate) fn authorize(
     let allowed = world
         .value(&world.policies.authorize, Some(&input), options)
         .map_err(|error| {
-            // The message can have values of the request.
+            // The log gets only the error's code and place, because its message can have
+            // values of the request.
             let place = error.location.as_ref();
             let place = place.map(|at| format!(" at {}", world.policies.texts.place(at, "")));
-            // Whoever has gone needs no answer, and that is no fault of the policy.
+            // If the client has disconnected, it needs no answer, and the policy isn't at
+            // fault.
             if !ask.cancel.is_cancelled() {
                 failed(&format!(
                     "{}{}",
@@ -81,7 +84,7 @@ pub(crate) fn authorize(
                     place.unwrap_or_default()
                 ));
             }
-            // Who asks may be a stranger, so the place in the policy is for the log alone.
+            // The client may be a stranger, so only the log gets the place in the policy.
             let message = format!("authorization policy failed: {}", error.code.as_str());
             match error.code {
                 EvalCode::Busy => Refused::busy(message),

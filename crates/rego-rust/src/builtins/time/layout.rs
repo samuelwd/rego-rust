@@ -1,5 +1,5 @@
-//! Go's time layouts: the reference time `Mon Jan 2 15:04:05 MST 2006`
-//! written the way a time is to be read or written.
+//! Go's time layouts. A layout is the reference time `Mon Jan 2 15:04:05 MST 2006`
+//! in the format in which times are parsed or written.
 //! <https://pkg.go.dev/time#Layout>
 
 use super::{DAY, SECOND, days};
@@ -29,7 +29,8 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-/// The layouts OPA knows by name.
+/// Returns the layout for a name that OPA defines, or the text itself if it
+/// isn't such a name.
 /// <https://www.openpolicyagent.org/docs/policy-reference/builtins/time>
 pub fn named(layout: &str) -> &str {
     match layout {
@@ -47,7 +48,7 @@ pub fn named(layout: &str) -> &str {
     }
 }
 
-/// What a piece of a layout stands for.
+/// The part of a time that a piece of a layout stands for.
 #[derive(Clone, Copy, PartialEq)]
 enum Piece {
     LongMonth,
@@ -73,13 +74,16 @@ enum Piece {
     UpperPm,
     LowerPm,
     ZoneName,
-    /// An offset: `Z` for UTC, colons, how many of hours, minutes, seconds.
+    /// An offset: whether `Z` stands for UTC, whether there are colons, and how
+    /// many of hours, minutes, and seconds are written.
     Offset(bool, bool, u8),
-    /// A fraction of a second: digits, and whether zeros at its end go.
+    /// A fraction of a second: the number of digits, and whether zeros at the
+    /// end are left out.
     Fraction(usize, bool),
 }
 
-/// The pieces, each after any of which it is the start.
+/// The text of each piece. If one text starts with another, the longer one
+/// comes first.
 const PIECES: &[(&str, Piece)] = &[
     ("January", Piece::LongMonth),
     ("Jan", Piece::Month),
@@ -116,21 +120,22 @@ const PIECES: &[(&str, Piece)] = &[
     ("Z07", Piece::Offset(true, false, 1)),
 ];
 
-/// The text before the layout's first piece, the piece, and what follows it.
+/// Returns the text before the layout's first piece, the piece, and the text
+/// after it.
 fn next(layout: &str) -> (&str, Option<Piece>, &str) {
     for (at, c) in layout.char_indices() {
         let rest = &layout[at..];
         let piece = PIECES.iter().find(|(text, piece)| {
             rest.starts_with(text)
-                // `Janet` holds no month.
+                // `Janet` doesn't contain a month.
                 && !(*piece == Piece::Month && rest[3..].starts_with(|c: char| c.is_ascii_lowercase()))
         });
-        // `_2006` is a `_` and a year.
+        // `_2006` is a `_` followed by a year.
         let year = rest.starts_with("_2006");
         if let Some((text, piece)) = piece.filter(|_| !year) {
             return (&layout[..at], Some(*piece), &rest[text.len()..]);
         }
-        // `.000` or `,999`, with no digit after.
+        // `.000` or `,999`, not followed by another digit.
         if matches!(c, '.' | ',') {
             let digit = rest[1..].chars().next().filter(|d| matches!(d, '0' | '9'));
             if let Some(digit) = digit {
@@ -146,11 +151,11 @@ fn next(layout: &str) -> (&str, Option<Piece>, &str) {
     (layout, None, "")
 }
 
-/// A time's parts in its zone.
+/// A time, split into its parts in a time zone.
 pub struct Moment {
-    /// Since 1970, whatever the zone.
+    /// The nanoseconds since 1970 in UTC.
     pub ns: i128,
-    /// Seconds east of UTC.
+    /// The offset in seconds east of UTC.
     pub offset: i32,
     zone: String,
     days: i64,
@@ -166,7 +171,7 @@ impl Moment {
     pub fn new(ns: i128, offset: i32, zone: &str) -> Moment {
         let seconds = i64::try_from(ns.div_euclid(SECOND)).unwrap_or(0) + i64::from(offset);
         let (since, within) = (seconds.div_euclid(DAY), seconds.rem_euclid(DAY));
-        // The civil date of a day's number, by Howard Hinnant's method:
+        // Converts the number of a day to a date with Howard Hinnant's algorithm:
         // <https://howardhinnant.github.io/date_algorithms.html#civil_from_days>
         let shifted = since + 719_468;
         let era = shifted.div_euclid(146_097);
@@ -189,7 +194,7 @@ impl Moment {
         }
     }
 
-    /// 0 for Sunday; 1 January 1970 was a Thursday.
+    /// Returns the weekday, with 0 for Sunday. January 1, 1970 was a Thursday.
     pub fn weekday(&self) -> usize {
         usize::try_from((self.days + 4).rem_euclid(7)).unwrap_or(0)
     }
@@ -292,7 +297,16 @@ impl Reader<'_> {
         digits.parse().map_err(|_| "digits are missing")
     }
 
-    /// One of the names, however its letters are written.
+    /// Reads an hour of a 12-hour clock. As in Go, it can be 0.
+    fn hour12(&mut self, least: usize) -> Read<i64> {
+        let hour = self.number(least, 2)?;
+        if hour > 12 {
+            return Err("hour out of range");
+        }
+        Ok(hour)
+    }
+
+    /// Reads one of the names, ignoring case, and returns its index.
     fn name(&mut self, names: &[&str], length: Option<usize>) -> Read<i64> {
         for (at, name) in names.iter().enumerate() {
             let name = &name[..length.unwrap_or(name.len())];
@@ -325,7 +339,8 @@ impl Reader<'_> {
         self.rest = self.rest.trim_start_matches(' ');
     }
 
-    /// `.` or `,` and digits, as nanoseconds; digits past the ninth are lost.
+    /// Reads a `.` or `,` and the digits after it, and returns nanoseconds.
+    /// Digits after the ninth are ignored.
     fn fraction(&mut self) -> Read<i64> {
         let digits = self.rest[1..]
             .bytes()
@@ -338,11 +353,11 @@ impl Reader<'_> {
     }
 }
 
-/// What was read so far; a part never read has Go's zero for it.
+/// The parts that were read so far. The others have Go's default values.
 struct Parts {
     year: i64,
-    month: i64,
-    day: i64,
+    month: Option<i64>,
+    day: Option<i64>,
     year_day: Option<i64>,
     hour: i64,
     minute: i64,
@@ -352,13 +367,13 @@ struct Parts {
     offset: i64,
 }
 
-/// Reads a time by its layout, as nanoseconds since 1970.
+/// Parses a time with a layout, and returns the nanoseconds since 1970.
 pub fn parse(layout: &str, text: &str) -> Result<i128, String> {
     let fail = |why: &str| format!("parsing time {text:?} as {layout:?}: {why}");
     let mut parts = Parts {
         year: 0,
-        month: 1,
-        day: 1,
+        month: None,
+        day: None,
         year_day: None,
         hour: 0,
         minute: 0,
@@ -371,7 +386,7 @@ pub fn parse(layout: &str, text: &str) -> Result<i128, String> {
     let mut rest = layout;
     loop {
         let (before, piece, after) = next(rest);
-        // Spaces in a layout stand for any number of them.
+        // A space in a layout matches any number of spaces.
         for word in before.split_inclusive(' ') {
             let (word, space) = word.strip_suffix(' ').map_or((word, false), |w| (w, true));
             reader.mark(word).map_err(fail)?;
@@ -391,30 +406,30 @@ pub fn parse(layout: &str, text: &str) -> Result<i128, String> {
 
 fn piece_from(piece: Piece, after: &str, reader: &mut Reader, parts: &mut Parts) -> Read<()> {
     match piece {
-        Piece::LongMonth => parts.month = reader.name(&MONTHS, None)? + 1,
-        Piece::Month => parts.month = reader.name(&MONTHS, Some(3))? + 1,
-        Piece::NumMonth => parts.month = reader.number(1, 2)?,
-        Piece::ZeroMonth => parts.month = reader.number(2, 2)?,
+        Piece::LongMonth => parts.month = Some(reader.name(&MONTHS, None)? + 1),
+        Piece::Month => parts.month = Some(reader.name(&MONTHS, Some(3))? + 1),
+        Piece::NumMonth => parts.month = Some(reader.number(1, 2)?),
+        Piece::ZeroMonth => parts.month = Some(reader.number(2, 2)?),
         Piece::LongWeekday => drop(reader.name(&WEEKDAYS, None)?),
         Piece::Weekday => drop(reader.name(&WEEKDAYS, Some(3))?),
         Piece::Day | Piece::UnderDay => {
             reader.spaces();
-            parts.day = reader.number(1, 2)?;
+            parts.day = Some(reader.number(1, 2)?);
         }
-        Piece::ZeroDay => parts.day = reader.number(2, 2)?,
+        Piece::ZeroDay => parts.day = Some(reader.number(2, 2)?),
         Piece::UnderYearDay => {
             reader.spaces();
             parts.year_day = Some(reader.number(1, 3)?);
         }
         Piece::ZeroYearDay => parts.year_day = Some(reader.number(3, 3)?),
         Piece::Hour => parts.hour = reader.number(1, 2)?,
-        Piece::Hour12 => parts.hour = reader.number(1, 2)?,
-        Piece::ZeroHour12 => parts.hour = reader.number(2, 2)?,
+        Piece::Hour12 => parts.hour = reader.hour12(1)?,
+        Piece::ZeroHour12 => parts.hour = reader.hour12(2)?,
         Piece::Minute => parts.minute = reader.number(1, 2)?,
         Piece::ZeroMinute => parts.minute = reader.number(2, 2)?,
         Piece::Second | Piece::ZeroSecond => {
             parts.second = reader.number(if piece == Piece::Second { 1 } else { 2 }, 2)?;
-            // A fraction may follow though the layout names none.
+            // A fraction may follow the seconds even if the layout has none.
             let named = matches!(next(after), ("", Some(Piece::Fraction(..)), _));
             let bytes = reader.rest.as_bytes();
             let there = matches!(bytes.first(), Some(b'.' | b','))
@@ -465,8 +480,9 @@ fn piece_from(piece: Piece, after: &str, reader: &mut Reader, parts: &mut Parts)
     Ok(())
 }
 
-/// Go knows no zone by its letters but UTC and its own: the others it takes to
-/// be UTC, and so does this.
+/// Reads the abbreviation of a time zone: three to five uppercase letters. The
+/// abbreviation doesn't change the offset. Go looks it up in its local time zone,
+/// and this function doesn't.
 fn zone_name(reader: &mut Reader) -> Read<()> {
     let count = reader
         .rest
@@ -480,8 +496,8 @@ fn zone_name(reader: &mut Reader) -> Read<()> {
     Ok(())
 }
 
-/// Seconds east of UTC, written in so many parts: hours, minutes, seconds.
-/// `Z` stands for none where the layout has it.
+/// Reads an offset with this many parts (hours, minutes, seconds), and returns
+/// it in seconds east of UTC. If `z` is true, a `Z` means UTC.
 fn offset(reader: &mut Reader, z: bool, colons: bool, count: usize) -> Read<i64> {
     if z && let Some(rest) = reader.rest.strip_prefix('Z') {
         reader.rest = rest;
@@ -504,6 +520,28 @@ fn offset(reader: &mut Reader, z: bool, colons: bool, count: usize) -> Read<i64>
 }
 
 impl Parts {
+    /// Returns the days since 1970 for a day of the year, from 1. Fails if the text also has a
+    /// month or a day of the month that is another date.
+    fn day_of_year(&self, year_day: i64) -> Read<i64> {
+        let start = days(self.year, 1, 1);
+        if !(1..=days(self.year + 1, 1, 1) - start).contains(&year_day) {
+            return Err("day-of-year out of range");
+        }
+        let day = start + year_day - 1;
+        let month = (2..=12)
+            .rev()
+            .find(|month| days(self.year, *month, 1) <= day)
+            .unwrap_or(1);
+        if self.month.is_some_and(|given| given != month) {
+            return Err("day-of-year does not match month");
+        }
+        let of_month = day - days(self.year, month, 1) + 1;
+        if self.day.is_some_and(|given| given != of_month) {
+            return Err("day-of-year does not match day");
+        }
+        Ok(day)
+    }
+
     fn nanoseconds(mut self) -> Read<i128> {
         match self.afternoon {
             Some(true) if self.hour < 12 => self.hour += 12,
@@ -513,18 +551,19 @@ impl Parts {
         if self.hour > 23 || self.minute > 59 || self.second > 59 {
             return Err("the time of day is out of range");
         }
-        if !(1..=12).contains(&self.month) {
+        if self.month.is_some_and(|month| !(1..=12).contains(&month)) {
             return Err("month out of range");
         }
-        let first = days(self.year, self.month, 1);
-        let after = days(self.year, self.month + 1, 1);
         let day = match self.year_day {
-            Some(day) => {
-                let start = days(self.year, 1, 1);
-                start + day - 1
+            Some(year_day) => self.day_of_year(year_day)?,
+            None => {
+                let (month, day) = (self.month.unwrap_or(1), self.day.unwrap_or(1));
+                let first = days(self.year, month, 1);
+                if !(1..=days(self.year, month + 1, 1) - first).contains(&day) {
+                    return Err("day out of range");
+                }
+                first + day - 1
             }
-            None if (1..=after - first).contains(&self.day) => first + self.day - 1,
-            None => return Err("day out of range"),
         };
         let seconds = day * DAY + self.hour * 3600 + self.minute * 60 + self.second - self.offset;
         Ok(i128::from(seconds) * SECOND + i128::from(self.nanos))

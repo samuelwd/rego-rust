@@ -1,8 +1,8 @@
-//! A parsed module as OPA writes its own syntax tree in JSON.
+//! Writes a parsed module as OPA's JSON for its syntax tree.
 //!
-//! The tree this engine keeps leaves out what only a reader would miss: the
-//! imports of keywords, and whether a head was written with `:=` or `=`.
-//! Those are read from the tokens again.
+//! The syntax tree records keyword imports by name and location, but omits
+//! their full paths and whether a rule head used `:=` or `=`. The writer
+//! recovers those details from the tokens.
 
 use super::super::{Context, Failure};
 use crate::ast::{Module, Name, Rule, Stmt, StmtKind, TemplatePart, Term, TermKind};
@@ -20,10 +20,10 @@ type Made = Result<Value, Failure>;
 struct Writer<'c, 't> {
     context: &'c mut Context,
     text: &'t str,
-    /// Where each line starts.
+    /// The position at which each line starts.
     lines: Vec<usize>,
     tokens: Arc<[Token]>,
-    /// How many `_` were met: each is a variable of its own.
+    /// The number of `_` seen so far. Each becomes a variable of its own.
     wildcards: usize,
 }
 
@@ -56,7 +56,7 @@ pub fn write(
         fields.push(("rules", Value::array(rules)));
     }
     let mut list = Vec::new();
-    // Every comment has it, and one is enough.
+    // All comments share one copy of the file name.
     let name = Value::string(name);
     for comment in comments {
         writer.count(super::COMMENT + comment.text.len() * 2)?;
@@ -96,14 +96,14 @@ fn string(text: &str) -> Value {
     typed("string", Value::string(text))
 }
 
-/// A path of names as a reference: `internal.member_2`.
+/// Returns a path of names as a reference, such as `internal.member_2`.
 fn path(names: &[&str]) -> Value {
     let mut parts = vec![var(names[0])];
     parts.extend(names[1..].iter().map(|name| string(name)));
     typed("ref", Value::array(parts))
 }
 
-/// The body that stands for none: `true`.
+/// Returns the body of a rule that is written without one: `true`.
 fn always() -> Value {
     Value::array(vec![object(vec![
         ("index", Value::int(0)),
@@ -113,7 +113,8 @@ fn always() -> Value {
 }
 
 impl Writer<'_, '_> {
-    /// Counts twice what is given, as each object has its own copies of its names.
+    /// Adds 64 bytes to the given size and counts twice the sum, because each object
+    /// has its own copies of its field names.
     fn count(&mut self, size: usize) -> Result<(), Failure> {
         self.context.tick(1)?;
         self.context.grow(2 * (size as u64 + 64))?;
@@ -139,7 +140,7 @@ impl Writer<'_, '_> {
 
     fn package(&mut self, module: &Module) -> Made {
         let mut parts = vec![var("data")];
-        // The parser reads `package data.a` as `package a`; OPA's tree has
+        // The parser reads `package data.a` as `package a`, and OPA's tree has
         // both names.
         if matches!(&self.tokens[1].tok, Tok::Ident(name) if &**name == "data")
             && matches!(self.tokens[2].tok, Tok::Sym("." | "["))
@@ -152,8 +153,8 @@ impl Writer<'_, '_> {
         Ok(object(vec![("path", Value::array(parts))]))
     }
 
-    /// Goes through the tokens outside any brackets from one on, up to one
-    /// that `stop` takes.
+    /// Goes through the tokens outside any brackets, starting at `at`, and
+    /// returns the position of the first one that `stop` accepts.
     fn outside(&self, mut at: usize, stop: impl Fn(usize) -> bool) -> usize {
         let mut open = 0usize;
         while at + 1 < self.tokens.len() {
@@ -169,7 +170,7 @@ impl Writer<'_, '_> {
     }
 
     fn starts_import(&self, at: usize) -> bool {
-        // After a dot it is a key.
+        // After a dot, `import` is a key.
         at > 0 && self.is_word(at, "import") && self.tokens[at - 1].tok != Tok::Sym(".")
     }
 
@@ -208,8 +209,8 @@ impl Writer<'_, '_> {
         }
     }
 
-    /// Whether a value is given with `:=`, looked for from a token on, and
-    /// where the value starts.
+    /// Returns whether the next assignment uses `:=`, and the position at which
+    /// its value starts. The search starts at the token `at`.
     fn assigned(&self, at: usize) -> (bool, usize) {
         let at = self.outside(at, |at| matches!(self.tokens[at].tok, Tok::Sym(":=" | "=")));
         let last = self.tokens.len() - 1;
@@ -238,7 +239,8 @@ impl Writer<'_, '_> {
             None if member.is_none() => Some(typed("boolean", Value(Repr::Bool(true)))),
             None => None,
         };
-        // OPA names a head of one key, and gives the key, only in some forms.
+        // For a head with a single key, OPA's tree has the fields `name` and
+        // `key` only in some forms.
         let plain = rule.args.is_none() && !rule.default;
         let mut named = rule.path.is_empty();
         let mut key = None;
@@ -269,7 +271,8 @@ impl Writer<'_, '_> {
         Ok(object(fields))
     }
 
-    /// Each `else` holds the next one, and a head like the rule's own.
+    /// Returns the `else` branches of a rule. Each branch contains the next
+    /// one, and has a head like the rule's own.
     fn elses(
         &mut self,
         rule: &Rule,
@@ -337,8 +340,8 @@ impl Writer<'_, '_> {
             kind = &inner.kind;
         }
         let terms = match kind {
-            // In braces it could be a body or a set, which the tree does not
-            // tell apart.
+            // `not {…}` could contain a body or a set, and the syntax tree
+            // doesn't distinguish the two.
             StmtKind::Not(inner, true) if !self.is_braced_not(&statement.location) => object(vec![
                 ("type", "not".into()),
                 ("body", self.body(inner)?),
@@ -405,7 +408,8 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
-    /// A term that is all of a statement: a call is a list of its parts.
+    /// Writes a term that is a whole statement. A call then becomes an array of
+    /// its parts.
     fn whole(&mut self, term: &Term) -> Made {
         match &term.kind {
             TermKind::Call(name, args) if self.negative(term).is_none() => self.call(name, args),
@@ -413,7 +417,9 @@ impl Writer<'_, '_> {
         }
     }
 
-    /// `- 1`, which is a number to OPA and `0 - 1` to this engine's parser.
+    /// Returns the negated number for unary minus applied to a numeric literal.
+    /// For example, OPA represents `- 1` as a number and this engine as `0 - 1`.
+    /// Returns `None` for other terms.
     fn negative(&self, term: &Term) -> Option<Value> {
         let TermKind::Call(name, args) = &term.kind else {
             return None;
@@ -441,7 +447,7 @@ impl Writer<'_, '_> {
         var(&self.own_name(&"_".into()))
     }
 
-    /// A name, or for each `_` one that nothing else has.
+    /// Returns the name, or a new unique name for each `_`.
     fn own_name(&mut self, name: &Name) -> Name {
         if &**name != "_" {
             return name.clone();
@@ -469,7 +475,7 @@ impl Writer<'_, '_> {
         self.count(1)?;
         Ok(match &term.kind {
             TermKind::Const(value) => return self.value(value),
-            // The two documents are references wherever they are met.
+            // `input` and `data` are written as references everywhere.
             TermKind::Var(name) if matches!(&**name, "input" | "data") => path(&[name]),
             TermKind::Var(name) => var(name),
             TermKind::Wildcard => self.wildcard(),
@@ -529,7 +535,7 @@ impl Writer<'_, '_> {
                     self.count(text.len())?;
                     string(text)
                 }
-                // A plain value is one part, whatever its `with`.
+                // A scalar is written as a part of its own, without its `with`.
                 TemplatePart::Term(term, _) if is_scalar(term) => self.term(term)?,
                 TemplatePart::Term(term, with) => {
                     let mut fields = vec![("index", Value::int(0)), ("terms", self.whole(term)?)];
@@ -549,7 +555,7 @@ impl Writer<'_, '_> {
         Ok(typed("templatestring", object(fields)))
     }
 
-    /// Sorts terms as OPA does.
+    /// Sorts terms in OPA's order.
     fn sort<T>(&mut self, items: &mut [T], key: fn(&T) -> &Value) -> Result<(), Failure> {
         let mut steps = 0;
         items.sort_by(|a, b| compare(key(a), key(b), &mut steps));
@@ -574,7 +580,7 @@ fn is_ground(term: &Term) -> bool {
     }
 }
 
-/// The kinds of terms in OPA's order.
+/// The types of terms in OPA's order.
 const ORDER: [&str; 14] = [
     "null",
     "boolean",
@@ -592,7 +598,7 @@ const ORDER: [&str; 14] = [
     "call",
 ];
 
-/// OPA's order of terms, over their JSON.
+/// Compares the JSON of two terms in OPA's order.
 fn compare(a: &Value, b: &Value, steps: &mut u64) -> Ordering {
     *steps += 1;
     let kind = |v: &Value| {

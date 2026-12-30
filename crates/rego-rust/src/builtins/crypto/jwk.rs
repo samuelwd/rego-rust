@@ -1,8 +1,8 @@
-//! JSON Web Keys, read as OPA's library (`lestrrat-go/jwx` 3.3) reads them.
+//! Reads JSON Web Keys like the library that OPA uses (`lestrrat-go/jwx` 3.3).
 //! <https://www.rfc-editor.org/rfc/rfc7517>
 //!
-//! One key that cannot be read makes its whole set an error. A certificate in
-//! `x5c` must be well formed, and nothing in it is ever trusted.
+//! If one key of a set is invalid, the whole set is an error. The certificates
+//! in `x5c` must be well formed, but they are never trusted.
 
 use super::keys::{self, Curve, Private, Public, RsaPrivate, RsaPublic};
 use super::secret::{self, First, Json};
@@ -12,16 +12,17 @@ use super::{
 };
 use crate::value::Value;
 
-/// As many keys as OPA's library reads from one set.
+/// The maximum number of keys in one `keys` array, as in OPA's library.
 const MAX_KEYS: usize = 1000;
-/// As deep as it reads a set, whose deepest value lies in fewer lists and
-/// objects than this.
+/// The limit on the nesting of a set in OPA's library. The deepest value must
+/// be inside fewer lists and objects than this.
 const MAX_DEPTH: u16 = 300;
-/// As many certificates as it reads with one key, and the bytes of one.
+/// The maximum number of certificates with one key in OPA's library, and the
+/// maximum size of each in bytes.
 const MAX_CHAIN: usize = 10;
 const MAX_CERTIFICATE: usize = 256 * 1024;
 
-/// What a key holds.
+/// The content of a key.
 pub enum Material {
     Public(Public),
     Private(Private),
@@ -29,27 +30,28 @@ pub enum Material {
 }
 
 pub struct Jwk {
-    /// Empty when the key names none.
+    /// Empty if the key has no `alg`.
     pub alg: String,
     pub kid: String,
     pub material: Material,
 }
 
-/// Every algorithm a key may name, those that sign nothing among them.
+/// Every algorithm that a key can name, including those that aren't for
+/// signatures.
 const ALGORITHMS: &str = " ES256 ES256K ES384 ES512 EdDSA Ed25519 HS256 HS384 HS512 none PS256 \
     PS384 PS512 RS256 RS384 RS512 RSA1_5 RSA-OAEP RSA-OAEP-256 RSA-OAEP-384 RSA-OAEP-512 A128KW \
     A192KW A256KW dir ECDH-ES ECDH-ES+A128KW ECDH-ES+A192KW ECDH-ES+A256KW A128GCMKW A192GCMKW \
     A256GCMKW PBES2-HS256+A128KW PBES2-HS384+A192KW PBES2-HS512+A256KW A128CBC-HS256 \
     A192CBC-HS384 A256CBC-HS512 A128GCM A192GCM A256GCM ";
 
-/// Reads a key, or the keys of a set.
+/// Reads a single key, or the keys of a set.
 pub fn parse(context: &mut Context, text: &str) -> Result<Vec<Jwk>, Failure> {
     let first = First::parse(context, text, "a key is neither PEM nor JSON")?;
     read(context, &first)
 }
 
-/// The same of a document already read. What follows the first key is passed
-/// over, but not what follows a set.
+/// Like `parse`, for a document that was already read. Text after a single key
+/// is ignored, but text after a set is an error.
 pub fn read(context: &mut Context, first: &First) -> Result<Vec<Jwk>, Failure> {
     if first.huge {
         return failed("a key holds a number out of range");
@@ -58,7 +60,7 @@ pub fn read(context: &mut Context, first: &First) -> Result<Vec<Jwk>, Failure> {
         return failed("a JWK must be an object");
     };
     let mut out = Vec::new();
-    // One of a name given twice adds its keys to the other's.
+    // If the member `keys` is repeated, the keys of all of them are used.
     let sets = last(&first.json, "keys", |keys| {
         let Json::List(keys) = keys else {
             return failed("the keys of a JWK set must be an array");
@@ -81,8 +83,8 @@ pub fn read(context: &mut Context, first: &First) -> Result<Vec<Jwk>, Failure> {
     out.into_iter().map(|key| one(context, key)).collect()
 }
 
-/// The last entry of a name. OPA's library reads each as it comes, so one that
-/// cannot be read makes the key an error even when a good one follows.
+/// Returns the last member with this name. OPA's library reads each member in
+/// turn, so an invalid one makes the key an error even if a valid one follows.
 fn last<'a, T>(
     key: &'a Json,
     name: &str,
@@ -93,7 +95,7 @@ fn last<'a, T>(
     named.map(read).try_fold(None, |_, value| value.map(Some))
 }
 
-/// Text, or `null` for none, as Go reads a string.
+/// Returns a string member. As in Go, `null` is read as an empty string.
 fn words<'a>(key: &'a Json, name: &str) -> Result<Option<&'a str>, Failure> {
     last(key, name, |value| text(value, name))
 }
@@ -106,7 +108,7 @@ fn text<'a>(value: &'a Json, name: &str) -> Result<&'a str, Failure> {
     }
 }
 
-/// Bytes in either alphabet of base64, padded or not.
+/// Decodes a member from standard base64 or base64url, with or without padding.
 fn bytes(key: &Json, name: &str) -> Result<Option<Secret>, Failure> {
     last(key, name, |value| decoded(text(value, name)?))
 }
@@ -147,13 +149,14 @@ fn need(key: &Json, name: &str) -> Result<Secret, Failure> {
 
 fn one(context: &mut Context, key: &Json) -> Result<Jwk, Failure> {
     context.tick(5)?;
-    // Go looks for `kty` and `d` with no regard to case, and for nothing else.
+    // Go ignores the case of `kty` and `d`, but not of other names.
     let folded = |name: &'static str| {
         let entries = key.entries().iter();
         entries.filter(move |(k, _)| k.eq_ignore_ascii_case(name))
     };
-    // OPA takes the last of two spellings, but for a `null`. Every
-    // entry has to name the same type.
+    // OPA uses the last `kty` in any spelling, but ignores a `null` in a
+    // different spelling. This engine reads the key only if all entries have
+    // the same spelling and the same type.
     let mut types = folded("kty")
         .filter(|(k, v)| k == "kty" || !matches!(v, Json::Null))
         .map(|(k, v)| Some((k, v.as_text()?)));
@@ -256,7 +259,8 @@ fn rsa(key: &Json, private: bool) -> Result<Material, Failure> {
     })))
 }
 
-/// The curves OPA's library knows, all of which a key may name on the way.
+/// The curves that OPA's library knows. If `crv` is repeated, every one of them
+/// must be in this list.
 const CURVES: [&str; 7] = [
     "P-256", "P-384", "P-521", "Ed25519", "Ed448", "X25519", "X448",
 ];
@@ -320,7 +324,8 @@ fn okp(context: &mut Context, key: &Json, private: bool) -> Result<Material, Fai
     }
 }
 
-/// A private key as a JWK: the policy asked for what is in it.
+/// Returns a private key as a JWK. The result contains the key, because the
+/// policy asked for it.
 pub fn from_private(context: &mut Context, key: &Private) -> Result<Value, Failure> {
     let text = |bytes: &[u8]| Value::from(to_base64url(bytes));
     let parts: Vec<(&str, Value)> = match key {

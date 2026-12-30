@@ -1,5 +1,6 @@
-//! A schema's JSON as a tree whose `$ref`s are rewritten in place, and where
-//! each reference leads, as gojsonschema's `schemaPool.go` finds it.
+//! A schema's JSON as a tree, and the resolution of its references, as in
+//! gojsonschema's `schemaPool.go`. Each `$ref` in the tree that is a valid URL
+//! is replaced by its URL resolved against the base URL.
 
 use super::compile::wrong_type;
 use crate::buffer::Buffer;
@@ -12,8 +13,8 @@ use crate::value::{Repr, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-/// Which draft a schema follows. Without a `$schema` it is `Hybrid`, which
-/// takes the keywords of all three.
+/// The draft that a schema follows. A schema without a `$schema` is `Hybrid`,
+/// which accepts the keywords of all three drafts.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub enum Draft {
     Four,
@@ -40,7 +41,7 @@ const DRAFTS: [(Draft, &str, &str); 3] = [
     ),
 ];
 
-/// A value of the tree; what it holds is by place in `Pool::nodes`.
+/// A value of the tree. Lists and maps hold indexes into [`Pool::nodes`].
 #[derive(Clone, Debug)]
 pub enum Node {
     Null,
@@ -51,20 +52,22 @@ pub enum Node {
     Map(Rc<BTreeMap<String, usize>>),
 }
 
-/// What a node takes, in a list that doubles, and what an object takes beside its
-/// members, of which the smallest has room for eleven.
+/// The size of a node, twice because the list of nodes doubles its capacity as it grows.
+/// `MAP` below is the size of an object without its members: even the smallest map
+/// allocates room for eleven.
 const NODE: u64 = 2 * size_of::<Node>() as u64;
 pub const MAP: u64 = 200;
 
 #[derive(Default)]
 pub struct Pool {
     pub nodes: Vec<Node>,
-    /// Where a schema starts, by its address, and the draft it names.
+    /// The root node of each schema by its URL, with the draft that the schema
+    /// names.
     documents: HashMap<String, (usize, Option<Draft>)>,
 }
 
 impl Pool {
-    /// Takes a whole schema in, at an address.
+    /// Adds a whole schema under a URL.
     pub fn add(
         &mut self,
         context: &mut Context,
@@ -132,7 +135,7 @@ impl Pool {
         }
     }
 
-    /// The draft that a schema's `$schema` names.
+    /// Returns the draft that a schema's `$schema` names.
     pub fn draft(&self, at: usize) -> Result<Option<Draft>, Failure> {
         if matches!(self.nodes[at], Node::Bool(_)) {
             return Ok(None);
@@ -151,7 +154,8 @@ impl Pool {
         Ok(known.map(|(draft, ..)| *draft))
     }
 
-    /// Makes every `$ref` below whole, and notes each schema with an ID.
+    /// Resolves parseable `$ref` values against the current base and
+    /// registers schemas with parseable IDs. Skips `const` and `enum` data.
     fn references(
         &mut self,
         context: &mut Context,
@@ -193,7 +197,8 @@ impl Pool {
         for (key, item) in map.iter() {
             match key.as_str() {
                 "const" | "enum" => {}
-                // The names in these are the schema's own, and no keywords.
+                // The names in these objects are chosen by the schema's author,
+                // and aren't keywords.
                 "properties" | "dependencies" | "patternProperties" => {
                     for item in self.map(*item).iter().flat_map(|m| m.values()) {
                         with_room(|| self.references(context, *item, &base, draft))?;
@@ -205,7 +210,9 @@ impl Pool {
         Ok(())
     }
 
-    /// What a whole reference leads to.
+    /// Returns the node that a resolved reference leads to, and the draft that
+    /// its schema names. A reference within a known schema, such as
+    /// `#/definitions/x`, doesn't need an absolute URL.
     pub fn find(
         &mut self,
         context: &mut Context,
@@ -237,7 +244,8 @@ impl Pool {
         Ok((self.follow(context, root, &reference.fragment)?, draft))
     }
 
-    /// Follows a JSON pointer. A fragment that is none leads nowhere else.
+    /// Follows a JSON pointer. A fragment that doesn't start with `/` leads to
+    /// the root.
     fn follow(&self, context: &mut Context, root: usize, pointer: &[u8]) -> Result<usize, Failure> {
         let pointer = String::from_utf8_lossy(pointer);
         let Some(steps) = pointer.strip_prefix('/') else {
@@ -275,8 +283,8 @@ impl Pool {
         Ok(at)
     }
 
-    /// What `encoding/json` makes of the value with its numbers as `float64`:
-    /// the text two values are compared by.
+    /// Writes the value as Go's `encoding/json` does if its numbers are
+    /// `float64`. Two values are equal if their texts are.
     pub fn canonical(&self, at: usize, out: &mut Buffer) -> Result<(), Failure> {
         match &self.nodes[at] {
             Node::Null => out.push_str("null")?,
@@ -310,7 +318,7 @@ impl Pool {
     }
 }
 
-/// The same for a value from outside the tree.
+/// Like [`Pool::canonical`], for a value that isn't in the tree.
 pub fn canonical(value: &Value, out: &mut Buffer) -> Result<(), Failure> {
     if let Value(Repr::Number(n)) = value {
         out.push_str(&canonical_number(n)?)?;
@@ -349,7 +357,7 @@ fn canonical_number(n: &Number) -> Result<String, Failure> {
     }
     let size = float.abs();
     if size == 0.0 {
-        // Go keeps the sign of a zero, so `-0.0` is not `0`.
+        // Go keeps the sign of a zero, so `-0.0` isn't equal to `0`.
         let minus = n.to_string().starts_with('-');
         return Ok(if minus { "-0" } else { "0" }.into());
     }
@@ -364,7 +372,8 @@ fn canonical_number(n: &Number) -> Result<String, Failure> {
     })
 }
 
-/// The text a keyword must be.
+/// Returns the text of a keyword, or `None` if the keyword is missing. Any
+/// other type of value is an error.
 pub fn text_of(
     pool: &Pool,
     map: &BTreeMap<String, usize>,

@@ -1,11 +1,11 @@
-//! Strings that may not be UTF-8, read as Go reads them: a byte that is part of
-//! no character is U+FFFD, each by itself.
+//! Functions for strings that might not be valid UTF-8. As in Go, each byte that isn't part of
+//! a valid character counts as one character, U+FFFD.
 //! <https://go.dev/ref/spec#For_range>
 
 use std::borrow::Cow;
 
-/// The bytes as text, with U+FFFD in place of each that is part of no character.
-/// Not `from_utf8_lossy`, which puts one in place of up to three.
+/// Converts the bytes to text, and replaces each byte that isn't part of a valid character with
+/// U+FFFD. `from_utf8_lossy` is different: it can replace up to three bytes with one U+FFFD.
 pub fn shown(bytes: &[u8]) -> Cow<'_, str> {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Cow::Borrowed(text);
@@ -18,7 +18,7 @@ pub fn shown(bytes: &[u8]) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// The characters with the bytes of each.
+/// Returns the characters, each with its bytes.
 pub fn runes(bytes: &[u8]) -> impl Iterator<Item = (char, &[u8])> {
     bytes.utf8_chunks().flat_map(|part| {
         let (valid, invalid) = (part.valid(), part.invalid());
@@ -32,12 +32,12 @@ pub fn runes(bytes: &[u8]) -> impl Iterator<Item = (char, &[u8])> {
     })
 }
 
-/// The first character with its bytes, whatever follows it.
+/// Returns the first character with its bytes. Reads at most four bytes.
 pub fn first(bytes: &[u8]) -> Option<(char, &[u8])> {
     runes(&bytes[..bytes.len().min(4)]).next()
 }
 
-/// The last character with its bytes.
+/// Returns the last character with its bytes.
 pub fn last(bytes: &[u8]) -> Option<(char, &[u8])> {
     let ends = (1..=bytes.len().min(4)).map(|count| &bytes[bytes.len() - count..]);
     let mut read =
@@ -51,7 +51,7 @@ pub fn last(bytes: &[u8]) -> Option<(char, &[u8])> {
     read.next().or_else(bad)
 }
 
-/// How many characters there are.
+/// Returns the number of characters.
 pub fn count(bytes: &[u8]) -> usize {
     bytes
         .utf8_chunks()
@@ -67,8 +67,8 @@ mod tests {
     fn each_bad_byte_is_a_character_of_its_own() {
         for (bytes, text) in [
             (&b"a\xffb"[..], "a\u{fffd}b"),
-            // A cut character, an overlong form, half of a surrogate pair and
-            // a character past the last one.
+            // Incomplete characters, an overlong encoding, half of a surrogate pair, and a
+            // code point above the maximum.
             (b"\xe2\x82", "\u{fffd}\u{fffd}"),
             (b"\xf0\x90\x8da", "\u{fffd}\u{fffd}\u{fffd}a"),
             (b"\xc0\xaf", "\u{fffd}\u{fffd}"),

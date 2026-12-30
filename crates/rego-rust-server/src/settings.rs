@@ -1,5 +1,5 @@
-//! The settings by name: the table of all, and what the command line, the
-//! environment and a file give for each.
+//! The settings by name: the table of all settings, and the values that the command line,
+//! the environment, and a settings file give them.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -8,15 +8,15 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
-/// What the environment variable of each setting starts with.
+/// The prefix of the environment variable of each setting.
 const PREFIX: &str = "REGO_SERVER_";
 
 pub(crate) enum Kind {
     One,
-    /// May be repeated, also in the file. The environment variable is a list with
-    /// `:` between.
+    /// Can be repeated, also in the settings file. The environment variable is a list
+    /// separated by `:`.
     Many,
-    /// The same with `,` between, for what can have a port.
+    /// Like `Many`, but separated by `,`, for values that can contain a port.
     List,
     /// Has no value on the command line, and `true` or `false` elsewhere.
     Switch,
@@ -464,13 +464,13 @@ fn help() -> String {
     text
 }
 
-/// Whether a name can stand in a path, a log and a metric as it is.
+/// Returns whether a name can be used in a path, a log, and a metric without escaping.
 fn is_plain(name: &str) -> bool {
     let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-._".contains(&byte);
     (1..=100).contains(&name.len()) && name.bytes().all(is_plain)
 }
 
-/// The values of each setting that is given.
+/// The values of the settings that are given.
 #[derive(Default)]
 pub(crate) struct Given(pub BTreeMap<&'static str, Vec<String>>);
 
@@ -502,7 +502,8 @@ impl Given {
                 }
                 _ => vec![value],
             };
-            // `REGO_SERVER_TOKENS=` would otherwise be a server without tokens.
+            // An empty `REGO_SERVER_TOKENS` would otherwise start a server that requires
+            // no tokens.
             if values.iter().any(|value| value.trim().is_empty()) {
                 return Err(format!(
                     "{name} is empty, or has an empty value: remove it, or give it a value"
@@ -513,8 +514,8 @@ impl Given {
         Ok(given)
     }
 
-    /// Reads the text of a settings file. An error names the line, and doesn't
-    /// quote it: somebody may have put a secret there.
+    /// Reads the text of a settings file. An error includes the line number but not the
+    /// line, because the line may contain a secret.
     pub fn from_file(text: &str) -> Result<Self, String> {
         let mut given = Given::default();
         for (line, number) in text.lines().map(str::trim).zip(1..) {
@@ -565,7 +566,8 @@ impl Given {
                 }
                 _ => {}
             }
-            // A value isn't quoted, here or below: it may be a secret in the wrong place.
+            // The errors here and below don't quote a value, because it may be a
+            // misplaced secret.
             let written = argument
                 .strip_prefix("--")
                 .ok_or("there's a value without an option; --help lists all options")?;
@@ -614,7 +616,8 @@ impl Given {
             .is_some_and(|values| values.iter().any(|value| value == "true"))
     }
 
-    /// The values of a setting that is `<name>=<value>`, each name once.
+    /// Returns the values of a setting with the form `<name>=<value>`. A repeated name is
+    /// an error.
     pub fn pairs(&self, name: &str) -> Result<Vec<(String, String)>, String> {
         let mut pairs = Vec::<(String, String)>::new();
         for text in self.0.get(name).into_iter().flatten() {
@@ -632,7 +635,8 @@ impl Given {
         Ok(pairs)
     }
 
-    /// The value, or the default of the table if there's one.
+    /// Returns the first value of a setting, or its default from the table. An empty
+    /// default counts as no value.
     pub fn text(&self, name: &str) -> Option<&str> {
         let given = self
             .0
@@ -648,7 +652,8 @@ impl Given {
         given.or_else(default).filter(|value| !value.is_empty())
     }
 
-    /// Whether there's a value other than the `false` that turns an option off.
+    /// Returns whether a setting has a value other than `false`, which turns a switch
+    /// off.
     pub fn is_given(&self, name: &str) -> bool {
         self.0.get(name).is_some_and(|values| *values != ["false"])
     }
@@ -693,7 +698,7 @@ impl Given {
         }
     }
 
-    /// Names as a `Host` header has them, without the port.
+    /// Returns host names as they appear in a `Host` header, without a port.
     pub fn hosts(&self, name: &str) -> Result<Vec<String>, String> {
         let hosts = self.0.get(name).cloned().unwrap_or_default();
         let is_name = |host: &String| {

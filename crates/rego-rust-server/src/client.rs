@@ -1,4 +1,4 @@
-//! Sends requests to the service of the settings that has the bundles.
+//! Sends requests to the service that bundles are downloaded from.
 
 use std::net::{SocketAddr, ToSocketAddrs as _};
 use std::path::Path;
@@ -22,9 +22,9 @@ use crate::load::Failure;
 use crate::service::Service;
 use crate::tls;
 
-/// The most bytes of the headers of a response.
+/// The maximum bytes of a response's headers.
 const LARGEST_HEADERS: usize = 64 << 10;
-/// The largest file with a token.
+/// The maximum bytes of a token file.
 const LARGEST_TOKEN: usize = 64 << 10;
 
 pub(crate) struct Reply {
@@ -33,7 +33,7 @@ pub(crate) struct Reply {
     pub body: Vec<u8>,
 }
 
-/// Why an answer with a status isn't what was asked for.
+/// Returns the error for a response whose status isn't the expected one.
 pub(crate) fn refused(status: StatusCode) -> String {
     if status.is_redirection() {
         format!("status {status}, and no redirect is followed")
@@ -42,8 +42,8 @@ pub(crate) fn refused(status: StatusCode) -> String {
     }
 }
 
-/// What the files of the settings say of how to ask. They're read for each download,
-/// so one can be replaced at any time.
+/// The token and the TLS settings for a request. Their files are read for each download,
+/// so they can be replaced at any time.
 pub(crate) struct Access {
     token: Option<HeaderValue>,
     tls: Option<Arc<ClientConfig>>,
@@ -62,8 +62,9 @@ impl Access {
         Ok(Access { token, tls })
     }
 
-    /// Sends a request to the service, and reads the answer. Its body is read for the
-    /// status 200 alone, up to `most` bytes. The caller sets the time for it.
+    /// Sends a request to the service and reads the answer. The body is only read if the
+    /// status is 200, and can have at most `most` bytes. The caller must set a time
+    /// limit.
     pub async fn send(
         self,
         service: &Service,
@@ -91,16 +92,17 @@ impl Access {
     }
 }
 
-/// The addresses that may be asked. A service without TLS that must be on this machine is asked
-/// there alone, whatever its name leads to.
+/// Returns the addresses that requests may be sent to. If a service without TLS must be
+/// on this machine, only loopback addresses are left, whatever its name resolves to.
 fn allowed(mut found: Vec<SocketAddr>, is_local: bool) -> Vec<SocketAddr> {
     found.retain(|address| !is_local || address.ip().is_loopback());
     found
 }
 
-/// The addresses of a host. Whoever stops to wait can't end a lookup, which goes on for as long
-/// as the system waits for its name servers. So there's one at a time, or those that hang would
-/// take the threads of the decisions.
+/// Returns the addresses of a host. A lookup can't be cancelled: it continues until the
+/// system stops waiting for its name servers, even if the caller doesn't wait any more.
+/// Only one lookup runs at a time, because lookups that hang would otherwise use up the
+/// threads for decisions.
 async fn addresses(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
     static TURN: LazyLock<Arc<Mutex<()>>> = LazyLock::new(Arc::default);
     if let Ok(address) = host.parse() {
@@ -116,8 +118,8 @@ async fn addresses(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
     found.map_err(|error| format!("{host}: {error}"))
 }
 
-/// Runs a call that can hang on a thread of its own, after the one before it has ended, also
-/// if nobody waits for that one any more.
+/// Runs a call that can hang on a separate thread. The call starts after the previous one
+/// has ended, even if nobody waits for the previous one any more.
 async fn in_turn<T: Send + 'static>(
     turn: &Arc<Mutex<()>>,
     call: impl FnOnce() -> T + Send + 'static,
@@ -130,7 +132,7 @@ async fn in_turn<T: Send + 'static>(
     call.await.ok()
 }
 
-/// Reads a token as the header that has it.
+/// Reads a token and returns it as the value of the `Authorization` header.
 fn token(path: &Path) -> Result<HeaderValue, Failure> {
     let text = files::read_secret("bundle-token", path, LARGEST_TOKEN)?;
     let text = text.trim();
@@ -155,7 +157,7 @@ async fn ask(
     builder.max_buf_size(LARGEST_HEADERS);
     let connected = builder.handshake(TokioIo::new(stream)).await;
     let (mut sender, connection) = connected.map_err(lost)?;
-    // It ends with this function, whatever the service does.
+    // The connection ends when this function returns, whatever the service does.
     let mut driver = JoinSet::new();
     driver.spawn(connection);
 
@@ -218,7 +220,7 @@ mod tests {
         assert_eq!(allowed(vec![all[0]], true), []);
     }
 
-    /// Those who stop to wait leave one thread that hangs, however many they are.
+    /// However many callers stop waiting, only one thread hangs.
     #[tokio::test]
     async fn one_lookup_runs_at_a_time() {
         let (turn, begun) = (Arc::default(), Arc::new(AtomicUsize::new(0)));

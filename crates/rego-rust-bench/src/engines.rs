@@ -1,4 +1,4 @@
-//! Runs one case on each engine and judges the answer by one rule.
+//! Runs one case on each engine, and judges both answers by the same rules.
 
 use crate::cases::{Case, Want, comparable};
 use rego_rust::{Engine, Host, LoadCode, Network, Options, Value, json};
@@ -6,13 +6,14 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-/// What an engine made of a case.
+/// An engine's answer to a case.
 #[derive(Debug, Clone)]
 pub enum Answer {
     Results(Value),
-    /// The evaluation ended with an error, and its code where there is one.
+    /// The evaluation ended with an error. Holds the error's code, if there is
+    /// one, and the message.
     Failed(Option<String>, String),
-    /// The policy or the query was refused before anything ran.
+    /// The policy or the query was refused before the evaluation.
     Refused {
         unsupported: bool,
         message: String,
@@ -23,11 +24,11 @@ pub enum Answer {
 pub enum Verdict {
     Passed,
     /// Results that differ from OPA's, or results where OPA gives an error.
-    /// This is the serious kind: nobody is told.
+    /// This is the most serious verdict, because the caller sees no error.
     Wrong,
-    /// An error where OPA gives results, or another error than OPA's.
+    /// An error where OPA gives results, or an error that differs from OPA's.
     Error,
-    /// Refused at load as something the engine does not do.
+    /// Refused at load because the engine doesn't support something.
     Unsupported,
     /// Refused at load for any other reason.
     Refused,
@@ -45,8 +46,8 @@ impl Verdict {
     }
 }
 
-/// Judges an answer. `codes` asks for the error's code too, which only our
-/// engine gives as OPA does.
+/// Judges an answer. If `codes` is true and the case names an error code, the
+/// error must have that code. Only our engine has OPA's codes.
 pub fn judge(case: &Case, answer: &Answer, codes: bool) -> Verdict {
     match (&case.want, answer) {
         (Want::Results(want), Answer::Results(got)) => {
@@ -68,13 +69,15 @@ pub fn judge(case: &Case, answer: &Answer, codes: bool) -> Verdict {
                 unsupported: true, ..
             },
         ) => Verdict::Unsupported,
-        // Every error a case wants is one of evaluation, not of loading.
+        // Every case that expects an error expects one during evaluation, not
+        // at load.
         (_, Answer::Refused { .. }) => Verdict::Refused,
     }
 }
 
-/// A query's results are a set: they have no order. OPA 1.22.2 itself answers
-/// `refheads/test-generic-refs.yaml:16` in another order than its case lists.
+/// Returns a query's results as a set, because they have no order. For
+/// `refheads/test-generic-refs.yaml:16`, OPA 1.22.2 itself gives another order
+/// than the case lists.
 fn results(value: &Value, sort: bool) -> Value {
     let results = comparable(value, sort);
     Value::set(results.items().unwrap_or_default().to_vec())
@@ -95,14 +98,16 @@ fn input(case: &Case) -> Result<Option<Value>, String> {
     Ok(results.first().and_then(|r| r.get("x")).cloned())
 }
 
-/// `test.sleep`, which only OPA's own test program has. The engine does not
-/// know it: this counts up for about as long, by the 10 ns a number takes.
+/// Replaces `test.sleep`, which exists only in OPA's test runner. This function
+/// counts for about as long as the sleep, on the assumption that each number
+/// takes 10 ns.
 const SLEEP: &str = "package runner
 sleep(wait) if count(numbers.range(1, time.parse_duration_ns(wait) / 10)) > 0
 ";
 
-/// What OPA's test program gives its cases. None of them leaves this machine:
-/// they call mocks, or fail before they connect.
+/// Returns the host that our engine gets, with what OPA's test runner provides.
+/// No case connects to another machine: all calls go to mocks on this machine
+/// or fail before they connect.
 pub fn host() -> Host {
     Host::default()
         .with_network(
@@ -142,7 +147,8 @@ pub fn ours(case: &Case) -> Answer {
         let engine = Engine::load_with_host(&modules, host()).map_err(refused)?;
         let query = engine.query(&case.query).map_err(refused)?;
         let input = input(case).map_err(|e| Answer::Failed(None, format!("the input: {e}")))?;
-        // As OPA's runner, which has a case where the data wins over a rule.
+        // OPA's test runner lets the data win over a rule, and one of its cases
+        // depends on that.
         let options = Options::default()
             .with_strict(case.strict)
             .with_data_over_rules(true);
@@ -159,7 +165,8 @@ pub fn ours(case: &Case) -> Answer {
     })
 }
 
-/// regorus has no codes: these are its words for a built-in it does not know.
+/// Returns whether regorus reports an unknown built-in function. regorus has no
+/// error codes, so this looks for the text of its message.
 fn unknown_function(message: &str) -> bool {
     message.contains("could not find function")
 }
@@ -186,7 +193,8 @@ pub fn regorus(case: &Case) -> Answer {
             .add_data_json(&json::to_json(&case.data))
             .map_err(|e| failed(&e))?;
         let input = match (&case.input_term, &case.input) {
-            // Its own reading of the term, sets and all.
+            // regorus evaluates the term itself, so that values such as sets
+            // are kept.
             (Some(term), _) => {
                 let results = regorus::Engine::new()
                     .eval_query(format!("x = {term}"), false)
@@ -202,8 +210,8 @@ pub fn regorus(case: &Case) -> Answer {
         if let Some(input) = input {
             engine.set_input(input);
         }
-        // It checks rules at the first evaluation, so what it refuses then can
-        // be told from what fails only by its words.
+        // regorus checks rules at the first evaluation. Only the message shows
+        // whether regorus refused the policy or the evaluation failed.
         let results = engine.eval_query(case.query.clone(), false).map_err(|e| {
             let message = e.to_string();
             if unknown_function(&message) {
@@ -214,7 +222,8 @@ pub fn regorus(case: &Case) -> Answer {
         })?;
         let mut out = Vec::new();
         for result in &results.result {
-            // A statement that is false or undefined still makes a result.
+            // regorus also returns a result for a statement that is false or
+            // undefined.
             let no = |v: &regorus::Value| {
                 matches!(v, regorus::Value::Undefined | regorus::Value::Bool(false))
             };
@@ -228,7 +237,7 @@ pub fn regorus(case: &Case) -> Answer {
     })
 }
 
-/// A panic is an engine's fault, and an answer of its own.
+/// Runs an engine, and turns a panic into an answer with the code `panic`.
 fn guarded(run: impl FnOnce() -> Result<Answer, Answer>) -> Answer {
     match catch_unwind(AssertUnwindSafe(run)) {
         Ok(Ok(answer) | Err(answer)) => answer,

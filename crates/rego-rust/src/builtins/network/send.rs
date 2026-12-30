@@ -1,4 +1,4 @@
-//! Sends a request, and follows where it is sent on to.
+//! Sends a request and follows its redirects.
 
 use super::request::{Request, Tls};
 use super::response::Response;
@@ -21,17 +21,19 @@ use ureq::tls::{Certificate, ClientCert, PrivateKey, RootCerts, TlsConfig, TlsPr
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
-/// The shortest and the longest wait between two tries, as OPA has them.
+/// The initial retry delay and its cap, as in OPA. The remaining time
+/// budget can shorten a delay.
 const WAITS: (Duration, Duration) = (Duration::from_millis(100), Duration::from_secs(60));
 
-/// How many redirects OPA follows.
+/// The number of redirects that OPA follows.
 const OPAS_REDIRECTS: u32 = 10;
 
-/// How many of an engine's requests that may be cancelled go on at a time, those
-/// among them whose evaluation ended before they did.
+/// How many cancelable requests of an engine may run at a time. The number includes
+/// requests whose evaluation has already ended.
 const MAX_REQUESTS: usize = 256;
 
-/// Headers that say who asks. They go to the origin the policy named alone.
+/// Headers that can contain credentials. They are sent only to the origin that
+/// the policy named.
 const SECRET: [&str; 5] = [
     "Authorization",
     "Cookie",
@@ -40,7 +42,7 @@ const SECRET: [&str; 5] = [
     "Www-Authenticate",
 ];
 
-/// Headers about a body, dropped with it.
+/// Headers that describe a body. They are removed together with the body.
 const OF_BODY: [&str; 4] = [
     "Content-Encoding",
     "Content-Language",
@@ -48,7 +50,8 @@ const OF_BODY: [&str; 4] = [
     "Content-Type",
 ];
 
-/// Gives the addresses that were checked, whatever the URL names.
+/// A resolver that returns up to the first 16 checked addresses, regardless
+/// of the host in the URL.
 #[derive(Debug)]
 struct Checked(Vec<SocketAddr>);
 
@@ -67,7 +70,8 @@ impl Resolver for Checked {
     }
 }
 
-/// The certificate authorities the machine trusts, read once.
+/// The certificate authorities that the operating system trusts, read only
+/// once.
 static MACHINE: LazyLock<Vec<Certificate<'static>>> = LazyLock::new(|| {
     let found = rustls_native_certs::load_native_certs();
     let certs = found.certs.iter();
@@ -87,7 +91,9 @@ fn certificates(pem: &str, why: &str) -> Made<Vec<CertificateDer<'static>>> {
     }
 }
 
-/// How to check the server, and what to show it.
+/// Returns the TLS settings with the authorities to trust. They include the
+/// client certificate only if `shows_certificate` is true and the policy gave
+/// both the certificate and its key.
 fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<TlsConfig> {
     let own = |pem: &str| -> Made<Vec<Certificate<'static>>> {
         let found = certificates(pem, "could not append certificates")?;
@@ -116,7 +122,7 @@ fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<Tls
         )?;
         let key = PrivateKeyDer::from_pem_slice(tls.key.as_bytes());
         let key = key.map_err(|_| wrong("failed to find a private key".into()))?;
-        // Checked here, since ureq would panic over a key it cannot use.
+        // ureq panics if it can't use the key, so the key is checked first.
         rustls::sign::CertifiedKey::from_der(chain.clone(), key, &PROVIDER)
             .map_err(|why| wrong(why.to_string()))?;
         let chain: Vec<_> = chain
@@ -136,17 +142,18 @@ fn tls_config(network: &Network, tls: &Tls, shows_certificate: bool) -> Made<Tls
         .build())
 }
 
-/// One request to one URL.
+/// A single request to one URL, without redirects.
 struct Hop {
     method: http::Method,
     url: Url,
     headers: BTreeMap<String, String>,
     body: Vec<u8>,
-    /// Whether this is still the scheme, host and port the policy named.
+    /// Whether the URL still has the scheme, host, and port that the policy
+    /// named.
     is_first_origin: bool,
 }
 
-/// What a URL says about where to connect.
+/// The part of a URL that determines where to connect.
 struct Origin {
     host: String,
     port: u16,
@@ -183,7 +190,8 @@ impl Origin {
         if host.is_empty() {
             return wrong("http: no Host in request URL".into());
         }
-        // A zone names an interface of this machine; other names go by ASCII.
+        // A zone names a network interface of this machine. A name with other
+        // characters must be written in its ASCII form.
         if !host.is_ascii() || host.contains(['%', ' ', '@', '/', '\\']) {
             let why = format!("the host {host:?} is not supported");
             return Err(Unsent::limit(EvalCode::Internal, why));
@@ -200,7 +208,8 @@ impl Origin {
     }
 }
 
-/// A host as it stands in a URL.
+/// Returns a host as it is written in a URL, with brackets around an IPv6
+/// address.
 fn bracketed(host: &str) -> String {
     if host.contains(':') {
         format!("[{host}]")
@@ -209,18 +218,19 @@ fn bracketed(host: &str) -> String {
     }
 }
 
-/// The URL for messages, without a password.
+/// Returns the URL for messages, with the password hidden.
 fn shown(url: &Url) -> String {
     let mut url = url.clone();
     if let Some((_, Some(password))) = &mut url.user {
         *password = b"***".to_vec();
     }
     let text = url.text();
-    // Go shows the stars as they are.
+    // Go doesn't escape the asterisks.
     text.replacen(":%2A%2A%2A@", ":***@", 1)
 }
 
-/// An error of the network, in the form Go gives it.
+/// Gives a network error the form of Go's message. Returns any other error
+/// unchanged.
 fn lost(hop: &Hop, why: Unsent) -> Unsent {
     if why.kind != Kind::Network {
         return why;
@@ -250,7 +260,7 @@ fn told(error: &ureq::Error) -> Unsent {
             return Unsent::limit(EvalCode::Size, "the body of the response is too large");
         }
         ureq::Error::LargeResponseHeader(..) => return many_headers(),
-        // The type of the reason is not the library's own, and has no name here.
+        // The reason's type isn't exported by the library, so its text is compared.
         ureq::Error::Protocol(why) if why.to_string().contains("too many headers") => {
             return many_headers();
         }
@@ -264,13 +274,15 @@ fn told(error: &ureq::Error) -> Unsent {
     }
 }
 
-/// OPA takes more, so this is a limit of our own and no answer.
+/// The error for response headers above this engine's limit. OPA accepts larger
+/// headers, so the error ends the evaluation.
 fn many_headers() -> Unsent {
     Unsent::limit(EvalCode::Size, "the headers of the response are too large")
 }
 
-/// Sends a request, and again as often as the policy says when there is no
-/// answer.
+/// Sends a request. After an error, retries as often as the policy allows,
+/// unless the error is final, the evaluation is stopped, or no time or no
+/// requests are left.
 pub fn send(used: &mut Used, network: &Network, request: &Request) -> Made<Response> {
     let started = Instant::now();
     let before = used.time;
@@ -287,7 +299,8 @@ pub fn send(used: &mut Used, network: &Network, request: &Request) -> Made<Respo
         if used.stop.is_due() {
             return Err(Unsent::stopped());
         }
-        // A time that the host set ended this one, or ends the next.
+        // The embedding program's time limit ended this attempt, or leaves no
+        // time for another.
         let is_late = network.time.saturating_sub(used.time) < Duration::from_millis(1);
         if why.kind == Kind::Network && is_late {
             return Err(Unsent::late());
@@ -306,7 +319,8 @@ pub fn send(used: &mut Used, network: &Network, request: &Request) -> Made<Respo
     }
 }
 
-/// One try: the request and each redirect it may follow.
+/// Makes one attempt: sends the request, and follows its redirects if the
+/// policy allows that.
 fn follow(used: &mut Used, network: &Network, request: &Request) -> Made<Response> {
     let started = Instant::now();
     let before = used.time;
@@ -370,7 +384,8 @@ fn follow(used: &mut Used, network: &Network, request: &Request) -> Made<Respons
     }
 }
 
-/// The request a response sends on to, if it does.
+/// Returns the request that a redirect leads to, or `None` if the response
+/// isn't a redirect.
 fn redirect(hop: &Hop, response: &Response) -> Made<Option<Hop>> {
     let keeps_body = matches!(response.code, 307 | 308);
     if !keeps_body && !matches!(response.code, 301..=303) {
@@ -399,7 +414,7 @@ fn redirect(hop: &Hop, response: &Response) -> Made<Option<Hop>> {
     Ok(Some(next))
 }
 
-/// One request to the addresses its host has now.
+/// Sends one request to the current addresses of its host.
 fn one(
     network: &Network,
     used: &Used,
@@ -409,15 +424,18 @@ fn one(
 ) -> Made<Response> {
     let started = Instant::now();
     let origin = Origin::of(&hop.url)?;
-    // OPA reads the policy's certificates for `http` too, and refuses bad ones.
+    // Like OPA, reads the policy's certificates even for `http`, and refuses
+    // invalid ones. The client certificate is read only for the first origin, and
+    // only if the policy also gave its key.
     let is_given = !request.tls.authorities.is_empty() || !request.tls.certificate.is_empty();
     let tls = match origin.is_https || is_given {
         true => tls_config(network, &request.tls, hop.is_first_origin)?,
         false => TlsConfig::default(),
     };
-    // Go checks the server under `tls_server_name`, or the `Host` header, when
-    // there is one. ureq checks it under the URL's host. So that is the name,
-    // and the resolver below knows where to connect.
+    // Go verifies the server's certificate against `tls_server_name`, or else
+    // against the `Host` header if there is one. ureq verifies it against the
+    // URL's host. The URL therefore gets that name, and the resolver returns
+    // the addresses of the real host.
     let own = hop.headers.get("Host").filter(|host| !host.is_empty());
     let named = Some(&request.tls.server_name).filter(|name| !name.is_empty() && origin.is_https);
     address::check(network, &origin.host, Some(origin.port))?;
@@ -455,7 +473,8 @@ fn one(
     builder = builder.header("Host", host);
     for (name, value) in &hop.headers {
         if name != "Host" && !(name == "User-Agent" && value.is_empty()) {
-            // Go sends any text but control characters.
+            // Go accepts any text without control characters as a header's
+            // value.
             builder = builder.header(name, value.as_bytes());
         }
     }
@@ -506,8 +525,8 @@ fn one(
     if !used.stop.has_cancel() {
         return run(&agent);
     }
-    // Nothing interrupts a connection that is being made. So the request has a
-    // thread that this one need not wait for, and that has a place until it ends.
+    // Nothing can interrupt a connection attempt. The request therefore runs on a thread
+    // that this one doesn't have to wait for, and holds its place until it ends.
     let bytes = (longest as u64).saturating_mul(2);
     let mut places = used
         .stop
@@ -528,7 +547,7 @@ fn one(
         let _ = sender.send(made);
     });
     spawned.map_err(|why| told(&ureq::Error::Io(why)))?;
-    // The request ends itself when its time is over.
+    // The request has its own timeout, so this wait is a second longer.
     let time = time.saturating_add(Duration::from_secs(1));
     let came = used
         .stop
@@ -540,7 +559,7 @@ fn one(
     came.unwrap_or_else(|| Err(told(&ureq::Error::Timeout(ureq::Timeout::Global))))
 }
 
-/// The path and query of a request.
+/// Returns the path and query of a request.
 fn target(url: &Url) -> String {
     let mut out = url.escaped_path();
     if !out.starts_with('/') {
@@ -557,7 +576,7 @@ fn read(longest: usize, response: http::Response<ureq::Body>) -> Made<Response> 
     let (parts, mut body) = response.into_parts();
     let mut headers: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, value) in &parts.headers {
-        // Go takes these two for itself.
+        // Go removes these two headers from the response.
         if name == http::header::TRANSFER_ENCODING || name == http::header::TRAILER {
             continue;
         }
@@ -568,7 +587,8 @@ fn read(longest: usize, response: http::Response<ureq::Body>) -> Made<Response> 
         let values = headers.entry(name.as_str().into()).or_default();
         values.push(value.into());
     }
-    // One byte more than allowed, so that a body of just that size is read.
+    // Reads one byte more than allowed, to distinguish a body of exactly the
+    // largest size from a larger one.
     let limit = (longest as u64).saturating_add(1);
     let body = body.with_config().limit(limit).read_to_vec();
     let body = body.map_err(|why| told(&why))?;

@@ -1,27 +1,29 @@
-//! What one call of a built-in function may take, for every function there is.
+//! Tests how much memory and time one call of each built-in function may take.
 //!
-//! Each function gets arguments made to cost much (`shapes.rs`): first one of
-//! them by itself, with small ones beside it, then all of them together. For
-//! each call the test holds two bounds:
+//! Each function gets expensive arguments (`shapes.rs`): first one expensive
+//! argument at a time, with small ones beside it, and then combinations of all
+//! of them. For each call, the test checks two bounds:
 //!
-//! - the memory that the process takes at most while the call runs, against the
-//!   limit on size;
-//! - the time, against the fewest steps that are enough for the same end.
+//! - the peak resident memory above the initial baseline, against `most_memory`;
+//! - the elapsed time, against an estimate of the fewest steps that produce the
+//!   same outcome.
 //!
-//! A function runs in a process of its own, as its peak is the whole process's.
-//! `BOUNDS_REPORT=1` prints the most that each function took, `BOUNDS_ONLY=json.`
-//! runs those whose names begin so, `BOUNDS_CALLS=9000` makes more calls,
-//! `BOUNDS_LENGTH=300000` longer arguments, `BOUNDS_STEPS=20000000` and
-//! `BOUNDS_SIZE=67108864` let each call go on for longer. The test allows four
-//! times the bound on time, as a machine can be slow or busy: a call that is
-//! slow by its nature is slower than that. `BOUNDS_SLOWER=1` holds the bound.
+//! Each function runs in a process of its own, because the peak belongs to the
+//! whole process. `BOUNDS_REPORT=1` prints the most that each function took,
+//! `BOUNDS_ONLY=json.` runs the functions whose names start with this text,
+//! `BOUNDS_CALLS=9000` makes more calls, `BOUNDS_LENGTH=300000` makes the
+//! arguments longer, and `BOUNDS_STEPS=20000000` and `BOUNDS_SIZE=67108864`
+//! raise the limits of each call. The test allows four times the bound on time,
+//! because a machine can be slow or busy, and calls that are slow by design
+//! exceed even that. `BOUNDS_SLOWER=1` checks the bound itself.
 //!
-//! The kernel tells the peak (`VmHWM`). An allocator that counts would need
-//! `unsafe`, which this repository has none of. Memory that is asked for and never
-//! touched is not in it, but a limit on the process ends one that asks for much.
+//! The kernel reports the peak (`VmHWM`). An allocator that counts would need
+//! `unsafe`, which this repository doesn't use. The peak doesn't include memory
+//! that is allocated but never touched. For that, a limit on the process's
+//! address space ends a process that allocates too much.
 //!
-//! It needs every function there is, so it runs with all their features alone.
-//! In the FIPS build it runs those that this build has.
+//! The test needs every built-in function, so it only runs with all their
+//! features. In the FIPS build, it runs the functions that this build has.
 #![cfg(all(
     target_os = "linux",
     feature = "json-schema",
@@ -43,7 +45,7 @@ use std::time::{Duration, Instant};
 /// Each function with the kinds of its arguments.
 const FUNCTIONS: &str = include_str!("functions.txt");
 
-/// Those that this build has: with `fips` there is no `graphql` and no MD5.
+/// The functions of this build. With `fips`, `graphql.*` and MD5 are missing.
 fn functions() -> impl DoubleEndedIterator<Item = &'static str> {
     let is_here = |line: &&str| {
         !cfg!(feature = "fips") || !(line.starts_with("graphql.") || line.contains("md5"))
@@ -51,47 +53,52 @@ fn functions() -> impl DoubleEndedIterator<Item = &'static str> {
     FUNCTIONS.lines().filter(is_here)
 }
 
-/// Without optimisation everything is slower, so the test asks less of it.
+/// Code without optimization is slower, so the test makes fewer and smaller
+/// calls.
 const DEBUG: bool = cfg!(debug_assertions);
 
-/// The limits of each evaluation, unless somebody asks for others.
+/// The limits of each evaluation, unless the environment sets others.
 const SIZE: u64 = 4 << 20;
 const STEPS: u64 = if DEBUG { 100_000 } else { 1_000_000 };
 
 /// How long the arguments are, in bytes.
 const LENGTH: u64 = if DEBUG { 20_000 } else { 100_000 };
 
-/// How many calls each function gets, beside those with one large argument.
+/// About how many combinations of arguments each function gets, in addition to
+/// the calls that vary one argument at a time.
 const CALLS: u64 = if DEBUG { 60 } else { 1000 };
 
-/// For stacks and patterns. A schema that calls itself goes 5,000 levels deep, which takes
-/// 2 MB, and up to 26 MB in a build that isn't optimized. Such a call uses little else, so
-/// `most_memory` has room for it.
+/// The memory for stacks and compiled patterns. A schema that refers to itself
+/// goes 5,000 levels deep, which takes 2 MB, and up to 26 MB in a build that
+/// isn't optimized. Such a call uses little other memory, so `most_memory` has
+/// room for it.
 const STACKS: u64 = if DEBUG { 24 << 20 } else { 8 << 20 };
 
-/// The most memory that a call may take, in bytes: twice the limit on size, as the
-/// limit is an estimate and a list doubles when it's full, two copies of an argument, and
-/// for stacks and patterns so much. A server counts on it (`docs/server.md`, "Memory").
+/// Returns the most memory that a call may take, in bytes. This is twice the
+/// limit on size (the limit is an estimate, and a list doubles its space when
+/// it is full), two copies of an argument, and `STACKS`. The memory plan of the
+/// server relies on this bound (`docs/server.md`, "Memory").
 fn most_memory() -> u64 {
     let most = 2 * most_size() + 2 * asked_for("BOUNDS_LENGTH", LENGTH) + STACKS;
     asked_for("BOUNDS_MOST", most)
 }
 
-/// The most time for a step, in nanoseconds, and for the call itself.
+/// The most time for each step, and for the call itself, in nanoseconds.
 const STEP: u64 = if DEBUG { 30_000 } else { 1_000 };
 const CALL: u64 = if DEBUG { 3_000_000 } else { 100_000 };
 
-/// The most time for each byte of the limit on size, in an evaluation that this
-/// limit ends: it may have written so much before.
+/// The most time in nanoseconds for each byte of the limit on size, if that
+/// limit ends the evaluation. The evaluation may have written that many bytes
+/// before it ended.
 const BYTE: u64 = if DEBUG { 500 } else { 10 };
 
-/// The number that somebody who runs the test asks for, or this one.
+/// Returns the number in an environment variable, or `own` if there is none.
 fn asked_for(name: &str, own: u64) -> u64 {
     let asked = std::env::var(name).ok();
     asked.and_then(|asked| asked.parse().ok()).unwrap_or(own)
 }
 
-/// The limits of each evaluation.
+/// Returns the limit on size of each evaluation.
 fn most_size() -> u64 {
     asked_for("BOUNDS_SIZE", SIZE)
 }
@@ -100,9 +107,9 @@ fn most_steps() -> u64 {
     asked_for("BOUNDS_STEPS", STEPS)
 }
 
-/// What `rego-rust-server` allows by default, with texts as long as a request's.
-/// `BOUNDS_LONG` lets something stop the evaluation, so that long calls run on threads of
-/// their own. Then only the memory is looked at.
+/// The limits that `rego-rust-server` has by default, with texts as long as a
+/// request may be. `BOUNDS_LONG` gives the evaluation a deadline, so that long
+/// calls run on their own threads. The test then only checks the memory.
 const SERVER: [(&str, &str); 4] = [
     ("BOUNDS_LONG", "1"),
     ("BOUNDS_SIZE", "67108864"),
@@ -122,7 +129,7 @@ fn every_function_has_its_arguments_here() {
             (words.next().unwrap_or_default(), words.count())
         })
         .collect();
-    // The evaluator does this one itself.
+    // The evaluator implements this function itself.
     listed.retain(|(name, _)| *name != "internal.template_string");
     listed.sort_unstable();
     let mut all = rego_rust::builtins();
@@ -134,7 +141,7 @@ fn every_function_has_its_arguments_here() {
     );
 }
 
-/// Functions that a policy reaches in no other way than through its host.
+/// Functions that a policy can only use if its host allows them.
 const NOT_HERE: &[&str] = &["http.send", "net.lookup_ip_addr", "opa.runtime"];
 
 #[test]
@@ -150,8 +157,9 @@ fn a_call_keeps_to_its_memory_in_a_server() {
     limits.push(("BOUNDS_CALLS", &calls));
     let _much = MUCH.lock().unwrap_or_else(|broken| broken.into_inner());
     look_at_all(&limits);
-    // What a parser holds beside the values counts before it runs, so the longest texts are
-    // refused, and shorter ones take the most.
+    // What a parser holds in addition to the values is counted before it runs.
+    // The longest texts are therefore refused, and shorter ones take the most
+    // memory.
     for name in ["yaml.unmarshal ", "yaml.is_valid ", "rego.parse_module "] {
         for length in ["600000", "1500000"] {
             let mut limits = SERVER.to_vec();
@@ -166,9 +174,11 @@ fn a_call_keeps_to_its_memory_in_a_server() {
     }
 }
 
-/// What a parser takes for a text without a limit on size. A long call is counted with so
-/// much for each byte of the text (`JSON` and `YAML` in `builtins/jsons.rs`), and in YAML
-/// with what the reader holds of a list in brackets, here a token of 104 bytes for each byte.
+/// Checks the memory that a parser takes for a text without a limit on size. A
+/// long call counts a fixed number of bytes for each byte of the text (`JSON`
+/// and `YAML` in `builtins/jsons.rs`). For YAML, it also counts the tokens that
+/// the parser holds for a list in brackets, here one token of 104 bytes for
+/// each byte.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "it takes minutes without optimisation")]
 fn a_parser_makes_no_more_than_is_counted_for_its_text() {
@@ -190,10 +200,11 @@ fn a_parser_makes_no_more_than_is_counted_for_its_text() {
     }
 }
 
-/// Held by a test that takes gigabytes, so that they run one after the other.
+/// Locked by each test that takes gigabytes, so that these tests don't run at
+/// the same time.
 static MUCH: Mutex<()> = Mutex::new(());
 
-/// Calls each function in a process of its own, with these variables.
+/// Calls each function in its own process, with these environment variables.
 fn look_at_all(variables: &[(&str, &str)]) {
     let left = Mutex::new(functions().rev().collect::<Vec<_>>());
     let bad = Mutex::new(String::new());
@@ -224,10 +235,11 @@ fn look_at_all(variables: &[(&str, &str)]) {
     assert!(bad.is_empty(), "\n{bad}");
 }
 
-/// How the test starts its own file for one function.
+/// The arguments with which the test starts itself for one function.
 const ALONE: [&str; 4] = ["--exact", "one_function", "--ignored", "--nocapture"];
 
-/// Runs a function in a process of its own, and gives what it did not keep to.
+/// Runs a function in its own process, and returns a description of the bounds
+/// it exceeded.
 fn asked(line: &str, variables: &[(&str, &str)]) -> String {
     let own = std::env::current_exe().expect("the test knows its file");
     let out = Command::new("sh")
@@ -236,8 +248,8 @@ fn asked(line: &str, variables: &[(&str, &str)]) -> String {
         .args(ALONE)
         .envs(variables.iter().copied())
         .env("BOUNDS_LINE", line)
-        // Memory that is freed goes back at once, so that the next call takes
-        // it anew.
+        // With these settings, the allocator returns more freed memory to the
+        // kernel at once, so that less of it counts for the next call.
         .env("MALLOC_ARENA_MAX", "1")
         .env("MALLOC_MMAP_THRESHOLD_", "65536")
         .env("MALLOC_TRIM_THRESHOLD_", "65536")
@@ -265,7 +277,7 @@ fn asked(line: &str, variables: &[(&str, &str)]) -> String {
     bad
 }
 
-/// How Rego writes a call of the function.
+/// Returns a call of the function in Rego.
 fn written(name: &str, count: usize) -> String {
     let between = |sign: &str| format!("input.a0 {sign} input.a1");
     match name {
@@ -278,7 +290,8 @@ fn written(name: &str, count: usize) -> String {
         "internal.member_2" => between("in"),
         "internal.member_3" => "input.a0, input.a1 in input.a2".into(),
         "internal.template_string" => "$\"{input.a0}\"".into(),
-        // It has no answer, but goes through its argument.
+        // The pattern matches nothing, so the call has no result, but it goes
+        // through its whole argument.
         "walk" => "[1 | walk(input.a0, [[\"none\"], _])]".into(),
         _ => {
             let args: Vec<String> = (0..count).map(|at| format!("input.a{at}")).collect();
@@ -287,11 +300,12 @@ fn written(name: &str, count: usize) -> String {
     }
 }
 
-/// Which argument of each kind a call gets.
+/// Returns, for each call, the index of the argument of each kind.
 fn chosen(kinds: &[Shapes], calls: u64) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
-    // One by itself. The others are the small ones, which are not all of a kind
-    // that lets the function go on.
+    // One argument at a time takes each of its values. For the other arguments,
+    // there are three choices, most of them small values, because some values
+    // make a function return early.
     for (at, kind) in kinds.iter().enumerate() {
         for one in 0..kind.len() {
             for beside in 0..3 {
@@ -302,7 +316,9 @@ fn chosen(kinds: &[Shapes], calls: u64) -> Vec<Vec<usize>> {
             }
         }
     }
-    // All of them together, at steps through all there are that miss none.
+    // Combinations of all arguments, at even steps through all possible ones.
+    // The step is odd. An even step would skip half the values of the first
+    // argument if it has an even number of them.
     let all: usize = kinds.iter().map(Vec::len).product();
     let calls = usize::try_from(calls).expect("a small number");
     let step = (all / calls).max(1) | 1;
@@ -320,7 +336,7 @@ fn chosen(kinds: &[Shapes], calls: u64) -> Vec<Vec<usize>> {
     out
 }
 
-/// What a line of a file of the kernel's says, in bytes.
+/// Returns the value of a line in `/proc/self/status`, in bytes.
 fn told(line: &str) -> u64 {
     let all = fs::read_to_string("/proc/self/status").expect("Linux tells it");
     let found = all.lines().find_map(|own| own.strip_prefix(line));
@@ -333,12 +349,13 @@ struct Asked<'t> {
     input: &'t Value,
 }
 
-/// How an evaluation ends: with an answer or none, or with the code of a limit.
+/// How an evaluation ends: whether it has a result, or the code of the limit
+/// that ended it.
 type End = Result<bool, EvalCode>;
 
 impl Asked<'_> {
-    /// The end with so many steps, and the time. Each has an engine of its own,
-    /// which has kept nothing.
+    /// Returns how the evaluation ends with this many steps, and the time it
+    /// takes. Each run has a new engine, without anything cached.
     fn run(&self, steps: u64) -> (End, u64) {
         let engine = Engine::load(&[("t.rego", self.policy)]).expect("the policy loads");
         let query = engine.query("data.t.p = x").expect("the query loads");
@@ -356,14 +373,16 @@ impl Asked<'_> {
         )
     }
 
-    /// The fewest steps with the same end.
+    /// Returns about the fewest steps with which the evaluation ends in the
+    /// same way.
     fn fewest(&self, end: End) -> u64 {
         if end == Err(EvalCode::Budget) {
             return most_steps();
         }
         let (mut few, mut enough) = (0, most_steps());
         while enough - few > 1 + enough / 4 {
-            // Most calls count far fewer than there are.
+            // Most calls count far fewer steps than the limit, so the search
+            // starts low.
             let least = few.max(enough / 8);
             let middle = (least + (enough - least) / 4).max(few + 1);
             if self.run(middle).0 == end {
@@ -376,7 +395,7 @@ impl Asked<'_> {
     }
 }
 
-/// The part of the test that runs in a process of its own.
+/// The part of the test that runs in its own process.
 #[test]
 #[ignore = "the test above starts it for each function"]
 fn one_function() {
@@ -418,15 +437,15 @@ fn one_function() {
             policy: &policy,
             input: &input,
         };
-        // So that the peak is this call's.
+        // Resets the peak, so that it only covers this call.
         fs::write("/proc/self/clear_refs", "5").expect("Linux takes it");
         let (end, mut took) = asked.run(most_steps());
         let most = told("VmHWM:").saturating_sub(before);
         if most > most_memory() && alone.is_some() {
             println!("over {} MB: {shown}: {end:?}", most >> 20);
         } else if most > most_memory() {
-            // Calls before it can leave memory that the allocator keeps. In a
-            // process with this call alone there is none.
+            // The allocator can hold memory that earlier calls freed. A process
+            // that only makes this call doesn't have such memory.
             let own = std::env::current_exe().expect("the test knows its file");
             let again = Command::new(own)
                 .args(ALONE)
@@ -453,8 +472,9 @@ fn one_function() {
             }
             continue;
         }
-        // Where a limit of the steps that so much time stands for ends the call,
-        // it counts no fewer.
+        // If the evaluation also exceeds the limit with `least` steps, which
+        // this much time stands for, then the call counts enough steps for its
+        // time.
         let slower = asked_for("BOUNDS_SLOWER", 4);
         let (call, step) = (CALL * slower, STEP * slower);
         let call = call
@@ -468,7 +488,7 @@ fn one_function() {
             continue;
         }
         let steps = asked.fewest(end);
-        // Another program can make one run slow, and not each of several.
+        // Another program can slow down one run, but rarely all of them.
         for _ in 0..5 {
             if took > call + steps * step / 2 {
                 took = took.min(asked.run(most_steps()).1);

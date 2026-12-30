@@ -1,5 +1,6 @@
-//! `Options::cancel` and `Options::deadline`. How long each built-in function goes
-//! on after a cancel is in `tests/bounds/stops.rs`.
+//! Tests of `Options::cancel` and `Options::deadline`. `tests/bounds/stops.rs`
+//! measures how long an evaluation continues after its deadline, for each
+//! built-in function.
 
 use super::{Clock, empty};
 use rego_rust::{
@@ -10,7 +11,8 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// A loop that takes hours, in rules that would hide an error if anything did.
+/// A loop that takes hours. The rules use it in every way that could hide an
+/// error.
 const LONG: &str = r#"package t
 thousand := numbers.range(1, 1000)
 endless if { some a in thousand; some b in thousand; some c in thousand; some d in thousand; a + b + c + d == 0 }
@@ -25,7 +27,7 @@ every_one if every x in [1] { endless; x }
 quick := 1
 "#;
 
-/// Far more than an evaluation takes to end, on a machine that is busy.
+/// Far longer than a cancelled evaluation needs to end, even on a busy machine.
 const SOON: Duration = Duration::from_secs(10);
 
 fn forever() -> Options {
@@ -65,9 +67,10 @@ fn whatever_the_policy_says_a_cancelled_evaluation_is_an_error() {
     assert_eq!(EvalCode::Cancelled.as_str(), "cancelled");
 }
 
-/// While a call runs that was abandoned, one that needs more memory than is left ends
-/// the evaluation, wherever the policy has it. A short one, and one of a caller whose
-/// total has room, go on. What the reader of YAML holds of a list in brackets counts too.
+/// While an abandoned call still runs, a call that needs more memory than is
+/// left ends the evaluation, wherever the policy makes that call. Short calls,
+/// and calls of a caller with enough memory left, still work. The memory that
+/// the YAML parser needs for a list in brackets also counts.
 #[test]
 fn a_long_call_without_memory_is_an_error_whatever_the_policy_says() {
     let policy = r#"package t
@@ -118,7 +121,8 @@ merged := count(yaml.unmarshal(concat("", [input.maps, "z:\n  <<: *a\n"])))
     let other = LongCalls::new(100).with_bytes(50 << 20).with_total(&total);
     let long = Duration::from_secs(600);
     assert_eq!(ask("negated", &one, long), None);
-    // The pattern is kept, and the second call is the search.
+    // The first call may only compile the pattern, which the engine then keeps.
+    // A later call gets to the search.
     let mut tries = 0;
     while one.running() == 0 {
         let ended = ask("search", &one, Duration::from_millis(500));
@@ -132,15 +136,18 @@ merged := count(yaml.unmarshal(concat("", [input.maps, "z:\n  <<: *a\n"])))
     assert_eq!(ask("short", &one, long), None);
     // Both texts have about 400 KB.
     assert_eq!(ask("in_lines", &other, long), None);
-    // Each byte counts with 112 for the values, so 880 KB with 99 MB.
+    // Each byte of the text counts as 112 bytes of values, so 880 KB count as
+    // 99 MB.
     assert_eq!(ask("twice", &other, long), Some(EvalCode::Busy));
     assert_eq!(ask("in_brackets", &other, long), Some(EvalCode::Busy));
-    // Only the limit on size bounds what a merged map makes, and here there is none.
+    // Only the limit on size restricts the values that merged maps can create,
+    // and this evaluation has no such limit.
     assert_eq!(ask("in_maps", &other, long), None);
     assert_eq!(ask("merged", &other, long), Some(EvalCode::Busy));
 }
 
-/// What a query is judged with counts for each of its parts.
+/// The memory for validating a GraphQL query is counted before the validation,
+/// for each part of the query.
 #[cfg(feature = "graphql")]
 #[test]
 fn a_large_query_counts_before_it_is_judged() {
@@ -205,12 +212,13 @@ fn another_thread_cancels_and_the_engine_and_the_query_go_on() {
         }
     });
     assert!(start.elapsed() < SOON);
-    // The same query, with an input that ends it early, and another.
+    // The engine still evaluates the same query, with an input that ends it
+    // early, and another query.
     let none = engine.eval(&query, &empty(), None, &Options::default());
     assert_eq!(none.expect("an answer"), Vec::new());
     let found = engine.eval(&short, &empty(), None, &Options::default());
     assert_eq!(found.expect("an answer")[0]["x"], 1000.into());
-    // It stays cancelled, for what begins later too.
+    // The handle stays cancelled, also for evaluations that start later.
     assert!(options.cancel.as_ref().is_some_and(Cancel::is_cancelled));
     assert_eq!(code(&engine, "quick", &options), Some(EvalCode::Cancelled));
 }
@@ -224,7 +232,8 @@ fn a_time_that_is_over_ends_even_what_takes_no_time() {
     assert_eq!(code(&engine, "quick", &options), None);
 }
 
-/// What ends while nobody asks is no result either.
+/// If an evaluation is cancelled during its last step, it still returns an
+/// error.
 #[test]
 fn a_cancel_during_a_function_of_the_host_counts() {
     let cancel = Cancel::new();
@@ -243,8 +252,8 @@ fn a_cancel_during_a_function_of_the_host_counts() {
     assert_eq!(code(&engine, "p", &Options::default()), None);
 }
 
-/// The steps are counted in turns when an evaluation may be stopped, and the
-/// limit is the same.
+/// An evaluation that can be cancelled counts its steps in batches. It must
+/// still end at the same limit on steps as other evaluations.
 #[test]
 fn limits_are_the_same_with_and_without() {
     let policy = r#"package t
@@ -277,8 +286,9 @@ s if { some x in numbers.range(1, 200); some y in numbers.range(1, 200); x * y =
     }
 }
 
-/// Tables of a list's members are made while an evaluation goes on, and kept
-/// for those after it.
+/// The lookup tables of a list are built during an evaluation, and later
+/// evaluations use them. A cancelled evaluation must not leave incomplete
+/// tables.
 #[test]
 fn lookups_after_a_cancelled_evaluation_find_all() {
     let policy = r#"package t
@@ -303,8 +313,8 @@ p := count([1 | some i in numbers.range(1, 300); some u in data.users; u.id == i
     }
 }
 
-/// Values that share their parts are far larger than what they take, and a
-/// single comparison goes through all of it.
+/// Values that share their parts can be far larger than the memory they take,
+/// and a single comparison goes through all of them.
 #[test]
 fn comparing_and_sorting_large_values_ends() {
     let doubled =
@@ -351,8 +361,8 @@ fn comparing_and_sorting_large_values_ends() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// What a function gave is found again by its arguments, and these can be small and
-/// take years to read.
+/// Results of a function are found again by its arguments. These can take
+/// little memory, and still take years to read in full.
 #[test]
 fn arguments_that_take_long_to_read() {
     let doubled = (0..45).fold(Value::from(1), |v, _| Value::array(vec![v.clone(), v]));
@@ -377,8 +387,8 @@ fn arguments_that_take_long_to_read() {
     }
 }
 
-/// Nothing interrupts one search of a library, or the reading of one text. They go
-/// on in threads that are left behind.
+/// A library's search or parser can't be interrupted. Such calls continue on
+/// threads that are abandoned.
 #[test]
 fn calls_that_nothing_interrupts_are_left_behind() {
     let mut last = 7_u32;
@@ -405,7 +415,8 @@ fn calls_that_nothing_interrupts_are_left_behind() {
         let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
         let query = engine.query("data.t.p = x").expect("a query");
         let given = |text: &str| Value::object(vec![("text".into(), text.into())]);
-        // The pattern is compiled, and kept.
+        // For the calls with a pattern, the first evaluation compiles it, and
+        // the engine then keeps it.
         let short = engine.eval(&query, &empty(), Some(&given("[1]")), &forever());
         assert!(short.is_ok(), "{call}: {short:?}");
         let end = Instant::now() + Duration::from_millis(5);
@@ -421,7 +432,8 @@ fn calls_that_nothing_interrupts_are_left_behind() {
     }
 }
 
-/// What a long call may take is counted from the limits, here the largest numbers there are.
+/// The memory that a long call may take is computed from the limits, which are
+/// the largest possible numbers here.
 #[cfg(all(feature = "graphql", feature = "json-schema"))]
 #[test]
 fn long_calls_end_well_without_limits() {
@@ -472,9 +484,8 @@ fn long_calls_end_well_without_limits() {
     }
 }
 
-/// To prepare a query can take seconds, and ends in each of its parts: when it is
-/// read, when its names are found, when its statements are ordered and when its
-/// types are checked.
+/// Preparing a query can take seconds. A deadline ends each of its phases:
+/// parsing, resolving names, ordering statements, and checking types.
 #[test]
 fn a_long_query_is_prepared_no_further() {
     let table = |name: &str| {
@@ -484,8 +495,12 @@ fn a_long_query_is_prepared_no_further() {
     let policy = format!("package t\n{}{}", table("a"), table("b"));
     let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
     let nested = format!("_ = {}1{}", "[1|".repeat(60), "]".repeat(60));
-    // At what part of its time each is told, and by when it has ended.
-    // Each needs the next: nearly all of it is to put them in order.
+    // Each statement needs the variable of the next one, so nearly all of the
+    // time is spent on ordering them.
+    //
+    // In `parts`, the first number is the deadline and the second is when the
+    // call must have ended, both in tenths of the time that the whole query
+    // takes.
     let waiting: String = (0..600)
         .map(|at| format!("c{at} = c{} + 1; ", at + 1))
         .collect();
@@ -493,7 +508,7 @@ fn a_long_query_is_prepared_no_further() {
     for (query, count, parts) in [
         (&*waiting, 1, &[(1, 5), (3, 6)][..]),
         (&*nested, 2000, &[(0, 2), (1, 7), (3, 7)]),
-        // Nearly all of it is the check of the types.
+        // Nearly all of the time is spent on checking the types.
         ("data.t.a[_] = data.t.b[_]", 30, &[(2, 7), (4, 8)]),
     ] {
         let long = vec![query; count].join(";");
@@ -520,7 +535,7 @@ fn a_long_query_is_prepared_no_further() {
     assert_eq!(LoadCode::Cancelled.as_str(), "cancelled");
 }
 
-/// An evaluation on a thread that nobody waits for ends too.
+/// A cancellation also ends an evaluation on a thread that nothing waits for.
 #[test]
 fn a_cancel_reaches_a_thread_that_is_left_behind() {
     let (sender, receiver) = channel();
@@ -542,12 +557,12 @@ mod network {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
-    /// How long the tests of the network allow after a cancel. It is far less than
-    /// anything here waits for by itself.
+    /// How long a request may continue after a cancellation. This is far less
+    /// than any timeout in these tests.
     const NOW: Duration = Duration::from_secs(2);
 
-    /// A server that takes a request, begins its answer with this, and goes on with
-    /// one byte at a time, or with nothing.
+    /// Starts a server that answers each request with `begins`, and then sends
+    /// one byte at a time or nothing more. Returns its port.
     fn slow(begins: &'static str, goes_on: bool) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("an address").port();
@@ -624,8 +639,9 @@ allow := false if p.status_code == 0
         }
     }
 
-    /// So many requests go on at a time. One more is an error at once, also where
-    /// the policy takes errors as answers, and none once they are cancelled.
+    /// The number of simultaneous requests is limited. One more is an error at
+    /// once, even if the policy handles errors itself. After a cancellation,
+    /// new requests work again.
     #[test]
     fn requests_that_go_on_are_no_more_than_so_many() {
         const MOST: usize = 256;
@@ -638,7 +654,7 @@ allow := false if p.status_code == 0
             let all: Vec<_> = (0..MOST)
                 .map(|_| scope.spawn(|| code(&engine, "allow", &options)))
                 .collect();
-            // Nobody answers those that are accepted.
+            // The connections are accepted, but never answered.
             let held: Vec<_> = listener.incoming().take(MOST).collect();
             let begun = Instant::now();
             let another = Options::default().with_cancel(Cancel::new());
@@ -665,8 +681,8 @@ allow := false if p.status_code == 0
         });
     }
 
-    /// A request that may be cancelled is sent by another thread, and gives what
-    /// it would give without.
+    /// If an evaluation can be cancelled, another thread sends its requests.
+    /// The result must be the same as with the default options.
     #[test]
     fn a_request_that_may_be_cancelled_gives_the_same() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");

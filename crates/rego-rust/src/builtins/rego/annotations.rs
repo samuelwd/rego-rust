@@ -1,9 +1,9 @@
-//! `# METADATA` blocks, and the calls that ask for them.
+//! `# METADATA` blocks, and the calls that return their annotations.
 //!
-//! As OPA does, a call of `rego.metadata.chain` or `rego.metadata.rule` is
-//! answered while the policy is loaded, since only then is it known which
-//! rule it is written in. Every block is read, asked for or not: OPA refuses
-//! a policy for a fault in one.
+//! As in OPA, a call of `rego.metadata.chain` or `rego.metadata.rule` is replaced
+//! with its result while the policy is loaded, because only then is it known which
+//! rule contains the call. Every block is parsed, even if no call needs it,
+//! because OPA refuses a policy with an invalid block.
 //! <https://www.openpolicyagent.org/docs/policy-language#metadata>
 
 use super::super::gourl::Url;
@@ -23,7 +23,7 @@ type Result<T> = std::result::Result<T, LoadError>;
 const CHAIN: [&str; 3] = ["rego", "metadata", "chain"];
 const RULE: [&str; 3] = ["rego", "metadata", "rule"];
 
-/// What a block may be about.
+/// The element below a block, to which the block applies.
 #[derive(Clone, Copy, PartialEq)]
 enum Below {
     Package,
@@ -36,13 +36,13 @@ struct Block {
     location: Location,
     scope: String,
     below: Below,
-    /// The annotations as the built-ins give them.
+    /// The annotations as the built-ins return them.
     value: Value,
 }
 
-/// Puts the annotations in the place of each call that asks for them.
+/// Replaces each call for annotations with its result.
 pub fn answer(sources: &[(&str, &str)], modules: &mut [Module], host: &Host) -> Result<()> {
-    // The rules that ask, as module and place in it.
+    // The rules that contain such calls, by module and index.
     let mut asking = Vec::new();
     for (module, tree) in modules.iter_mut().enumerate() {
         if !sources[module].1.contains("metadata") {
@@ -88,8 +88,8 @@ pub fn answer(sources: &[(&str, &str)], modules: &mut [Module], host: &Host) -> 
         let mut own = own.remove(&(module, at)).unwrap_or_default();
         let module = &mut modules[module];
         let path = target(&module.package, &module.rules[at]);
-        // The block written first is the rule's; a chain starts with the one
-        // closest to it.
+        // `rego.metadata.rule` returns the first block with rule scope.
+        // The chain lists those blocks from the closest to the farthest.
         let none = Value::object(Vec::new());
         let first = own.first().unwrap_or(&none).clone();
         own.reverse();
@@ -115,7 +115,7 @@ fn calls(term: &Term, name: &[&str]) -> bool {
         if args.is_empty() && called.iter().map(|n| &**n).eq(name.iter().copied()))
 }
 
-/// A rule's path, up to the first part that is not constant.
+/// Returns a rule's path, up to the first part that isn't constant.
 fn target(package: &[Value], rule: &Rule) -> Vec<Value> {
     let mut path = package.to_vec();
     path.push(Value::string(rule.name.clone()));
@@ -126,11 +126,12 @@ fn target(package: &[Value], rule: &Rule) -> Vec<Value> {
     path
 }
 
-/// The blocks that hold for more than one rule, by what they hold for.
+/// The blocks that apply to more than one rule, by what they apply to.
 #[derive(Default)]
 struct Known {
     packages: HashMap<Vec<Value>, Value>,
-    /// Those of documents and of subpackages, which OPA keeps together.
+    /// The blocks with the scopes `document` and `subpackages`, which OPA keeps
+    /// together.
     paths: HashMap<Vec<Value>, Value>,
 }
 
@@ -181,7 +182,7 @@ impl Known {
     }
 }
 
-/// A module's blocks, each with what it stands above.
+/// Returns a module's blocks, each with the element below it.
 fn read(name: &str, text: &str, module: &Module) -> Result<Vec<Block>> {
     let file: Arc<str> = name.into();
     let (tokens, comments) = lexer::tokens_and_comments(&file, text)?;
@@ -277,7 +278,7 @@ fn check(scope: &str, below: Below, value: &Value) -> std::result::Result<(), St
 
 type Text<T> = std::result::Result<T, String>;
 
-/// One block's scope and what the built-ins give for it.
+/// Returns a block's scope and annotations.
 fn block(text: &str, raw: &Value, below: Below) -> Text<(String, Value)> {
     if text.trim().is_empty() {
         return Err("expected METADATA block, found whitespace".into());
@@ -387,7 +388,8 @@ fn resource(value: &Value) -> Text<Value> {
     Ok(Value::object(out))
 }
 
-/// `A Name <mail>`, or an object of a name and a mail.
+/// Parses an author from a string such as `A Name <mail>` or an object with
+/// `name`, `email`, or both.
 fn author(value: &Value) -> Text<Value> {
     let (name, email) = match value.as_str() {
         Some(text) => {
@@ -416,7 +418,8 @@ fn author(value: &Value) -> Text<Value> {
     ))
 }
 
-/// `path: schema.a.b`, or `path: {a schema}`.
+/// Parses a schema annotation such as `input.x: schema.a.b` or
+/// `input.x: {type: string}`.
 fn schema(value: &Value) -> Text<Value> {
     let entries = value.pairs().ok_or("yaml: a schema must be a mapping")?;
     let [(path, schema), ..] = entries else {
@@ -439,7 +442,7 @@ fn schema(value: &Value) -> Text<Value> {
     Ok(Value::object(vec![("path".into(), path), second]))
 }
 
-/// A reference as a list of its parts, each a string.
+/// Parses a reference into an array of its parts, each of them a string.
 fn reference(text: &str) -> Option<Value> {
     let body = parser::query(text, &Stop::default()).ok()?;
     let [Stmt { kind, with, .. }] = &body[..] else {
@@ -469,7 +472,8 @@ fn reference(text: &str) -> Option<Value> {
     }
 }
 
-/// Runs a function on every term of a rule, told whether it is in an `else`.
+/// Visits the terms of a rule except the targets of `with` modifiers and
+/// tells the callback whether each term is in an `else` branch.
 fn each_term(rule: &mut Rule, run: &mut dyn FnMut(bool, &mut Term)) {
     let mut own = |term: &mut Term| run(false, term);
     terms(&mut rule.path, &mut own);

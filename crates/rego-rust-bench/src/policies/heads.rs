@@ -1,6 +1,6 @@
-//! Rule heads: fixed keys beside variable ones, sets, objects, defaults and
-//! `else`, data beside rules, and a package below a rule. They are asked for by
-//! path, by variable, as a whole and under `with`.
+//! Rule heads: fixed keys beside variable keys, sets, objects, defaults,
+//! `else`, data beside rules, and a package below a rule. The questions read
+//! them by path, by variable, as a whole, and under `with`.
 
 use super::{Case, ask};
 use crate::calls::Draw;
@@ -19,7 +19,7 @@ const INPUT: &[&str] = &[
     r#"{"ks": []}"#,
     r#"{"k": 1, "ks": [1, "a"], "v": {"a": 1}}"#,
 ];
-/// Bodies that give `k` its values, if any.
+/// Bodies that give `k` its values, if there are any.
 const LOOPS: &[&str] = &[
     "some k in input.ks",
     "some k in data.ks",
@@ -82,13 +82,15 @@ fn fixed(draw: &mut Draw) -> &'static str {
     }
 }
 
-/// What the rules of a policy have in common.
+/// The properties that the rules of a policy share.
 struct Rules {
-    /// Whether each is a set, as rules of one name mostly must be.
+    /// Whether the rules are sets. Rules of one name must usually all be sets,
+    /// or all not be.
     sets: bool,
-    /// Whether some have a variable in their name.
+    /// Whether rules may have a variable in their name.
     open: bool,
-    /// The names without one. A longer one beside another is a conflict.
+    /// The names without a variable. A name that continues another one is a
+    /// conflict, so most rules avoid it.
     fixed: Vec<String>,
 }
 
@@ -136,7 +138,8 @@ fn rule(name: &str, draw: &mut Draw, rules: &mut Rules) -> String {
     if !open && draw.chance(12) {
         return format!("{head} := {value}");
     }
-    // Beside a rule with a variable in its name, none has an `else`.
+    // No rule has an `else` if one of the rules may have a variable in its
+    // name.
     let other = if !rules.open && draw.chance(20) {
         draw.of(&[" else := 3", " else := false", r#" else := {"a": 1}"#])
     } else {
@@ -204,7 +207,7 @@ pub fn case(draw: &mut Draw) -> Case {
     }
     let mut asked: Vec<String> = names.iter().map(|name| format!("data.t.{name}")).collect();
     let mut read = asked.clone();
-    // In a package of their own, the questions may ask for all of `t`.
+    // Questions in a package of their own may read all of `t`.
     let apart = draw.chance(50);
     if apart {
         read.push("data.t".into());

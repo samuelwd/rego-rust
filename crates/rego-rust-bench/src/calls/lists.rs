@@ -1,4 +1,4 @@
-//! Texts and numbers that built-ins are known to stumble on.
+//! Strings and numbers that are known to be difficult for built-in functions.
 
 pub const NUMBERS: &[&str] = &[
     "0",
@@ -26,7 +26,7 @@ pub const NUMBERS: &[&str] = &[
     "123456789012345678901234567890",
     "0.30000000000000004",
 ];
-/// For what makes as many things as the number says.
+/// Small numbers, for functions whose result grows with the number.
 pub const SMALL: &[&str] = &[
     "0", "1", "2", "3", "7", "10", "-1", "-3", "1.5", "2.0", "64",
 ];
@@ -79,7 +79,7 @@ pub const WORDS: &[&str] = &[
     "\u{17f}\u{212a}\u{131}",
 ];
 
-/// Schemas and queries, some of which fit each other.
+/// Schemas and queries, some of which match each other.
 pub const GRAPHQL: &[&str] = &[
     "type Query { a: Int }",
     "type Query { a(b: Int = 1): [Query!] c: String }",
@@ -107,7 +107,9 @@ pub const GRAPHQL: &[&str] = &[
     "",
 ];
 
-/// JSON Schemas and documents. None points elsewhere, since OPA would fetch it. No pair has two errors, whose order is chance's.
+/// JSON Schemas and documents. No schema refers to another file or address,
+/// because OPA would fetch it. No pair of schema and document has two errors,
+/// because the order of the errors would be random.
 pub const SCHEMAS: &[&str] = &[
     "{\"type\": \"string\"}",
     "{\"type\": [\"integer\", \"null\"]}",
@@ -223,7 +225,7 @@ pub const FORMATS: &[&str] = &[
     "%G",
 ];
 
-/// What may be a number.
+/// Strings that may be numbers.
 pub const FIGURES: &[&str] = &[
     "0", "42", "-7", "1.50", "1e3", "0x10", "", "abc", "1_000", "+5", ".5", "5.", "Infinity",
     "NaN", " 1", "1e400",
@@ -256,7 +258,7 @@ pub const AMOUNTS: &[&str] = &[
     "1.0000001G",
 ];
 
-/// Regular expressions, and texts for them.
+/// Regular expressions, and strings to match with them.
 pub const REGEXES: &[&str] = &[
     "a",
     "abc",
@@ -298,7 +300,7 @@ pub const REGEXES: &[&str] = &[
     "(?m)^b",
 ];
 
-/// Globs, and names for them.
+/// Globs, and names to match with them.
 pub const PATHS: &[&str] = &[
     "*",
     "**",
@@ -332,7 +334,7 @@ pub const PATHS: &[&str] = &[
     "xby",
 ];
 
-/// Addresses and blocks of them.
+/// IP addresses and networks.
 pub const ADDRESSES: &[&str] = &[
     "10.0.0.0/24",
     "10.0.0.1",
@@ -355,7 +357,7 @@ pub const ADDRESSES: &[&str] = &[
     "10.0.0.0/031",
 ];
 
-/// Versions.
+/// Semantic versions.
 pub const VERSIONS: &[&str] = &[
     "1.0.0",
     "1.2.3",
@@ -378,7 +380,7 @@ pub const VERSIONS: &[&str] = &[
     "a.b.c",
 ];
 
-/// Dates, layouts, zones and durations.
+/// Dates, layouts, time zones, and durations.
 pub const DATES: &[&str] = &[
     "2024-02-29T12:30:45Z",
     "2024-02-29T12:30:45.123456789+05:30",
@@ -419,7 +421,7 @@ pub const DATES: &[&str] = &[
     "2024-02-29 12:30:45.678",
 ];
 
-/// JSON, YAML, paths and the words of a patch.
+/// JSON, YAML, paths, and the operations of a JSON patch.
 pub const DOCUMENTS: &[&str] = &[
     "{\"a\": 1, \"b\": [1, 2.50]}",
     "[1, 2",
@@ -452,7 +454,7 @@ pub const DOCUMENTS: &[&str] = &[
     "a: !!str 1",
 ];
 
-/// Encoded texts, queries and addresses of pages.
+/// Encoded strings, query strings, and URLs.
 pub const ENCODED: &[&str] = &[
     "",
     "YWJj",
@@ -488,7 +490,8 @@ pub const ENCODED: &[&str] = &[
     "http://x/\u{e9}",
 ];
 
-/// UUIDs of every version and variant.
+/// UUIDs of several versions and variants, in several spellings, and invalid
+/// ones.
 pub const IDS: &[&str] = &[
     "f47ac10b-58cc-1372-a567-0e02b2c3d479",
     "f47ac10b-58cc-2372-8167-0f02b2c3d479",

@@ -1,7 +1,7 @@
 //! Signatures, the MACs of tokens, and keys.
 //!
-//! OpenSSL reads a key from ASN.1 outside the module and hands its numbers to the
-//! module, which signs, checks and derives.
+//! OpenSSL reads a key from ASN.1 outside the module and passes its numbers to
+//! the module, which signs, verifies, and derives.
 
 use super::super::{Curve, Digest, Hash, Level, Padding, RsaParts, Sum};
 use super::points::{self, Shape, shape};
@@ -28,7 +28,8 @@ fn digest(hash: Hash, kind: KeyType) -> Result<Md, Failure> {
     fetched(name, &[kind])
 }
 
-/// What the module made of what it was given, or nothing when it refused that.
+/// Returns the result of an operation, or `None` if the module refused the
+/// input. Returns an error if the module no longer works.
 fn given<T>(made: Result<T, ErrorStack>) -> Result<Option<T>, Failure> {
     match made {
         Ok(made) => Ok(Some(made)),
@@ -36,7 +37,8 @@ fn given<T>(made: Result<T, ErrorStack>) -> Result<Option<T>, Failure> {
     }
 }
 
-/// The same for a key asked of the module itself, which may not have its kind.
+/// Like [`given`], for a key that was requested from the module itself. Ends
+/// the evaluation if the module has no approved algorithm for this kind of key.
 fn raw<T>(made: Result<PKey<T>, ErrorStack>) -> Result<Option<PKey<T>>, Failure> {
     match made {
         Err(errors) if is_unsupported(&errors) => {
@@ -47,8 +49,8 @@ fn raw<T>(made: Result<PKey<T>, ErrorStack>) -> Result<Option<PKey<T>>, Failure>
     }
 }
 
-/// The salt is as long as the digest, as RFC 7518 says and as the other builds
-/// ask.
+/// Sets the RSA padding. For PSS, the salt is as long as the digest, as RFC
+/// 7518 requires and as in the other builds.
 fn pad<T>(context: &mut PkeyCtxRef<T>, padding: Option<Padding>) -> Result<(), ErrorStack> {
     match padding {
         None => Ok(()),
@@ -60,8 +62,8 @@ fn pad<T>(context: &mut PkeyCtxRef<T>, padding: Option<Padding>) -> Result<(), E
     }
 }
 
-/// A key that the module does not take for this ends the evaluation. A signature
-/// that it does not take is not the key's.
+/// Verifies a signature. A key that the module refuses ends the evaluation. A
+/// signature that the module refuses is invalid.
 fn verify<T: HasPublic>(
     digest: Option<&MdRef>,
     key: &PKeyRef<T>,
@@ -118,7 +120,8 @@ pub fn verify_ecdsa(
     }
 }
 
-/// Checks by a key that is its own bytes, asked of the module itself.
+/// Verifies a signature with a public key in raw bytes, requested from the
+/// module itself.
 fn verify_raw(
     kind: KeyType,
     key: &[u8],
@@ -203,7 +206,7 @@ pub fn is_ml_dsa(level: Level, key: &[u8]) -> Result<bool, Failure> {
     Ok(raw(key)?.is_some())
 }
 
-/// The public key of a private one, or nothing when it is no key.
+/// The public key of a private key, or `None` if the private key is invalid.
 type Derived = Result<Option<Vec<u8>>, Failure>;
 
 fn ec_key(shape: &Shape, d: &[u8], point: &[u8]) -> Result<Option<PKey<Private>>, Failure> {
@@ -213,8 +216,8 @@ fn ec_key(shape: &Shape, d: &[u8], point: &[u8]) -> Result<Option<PKey<Private>>
     let made = || {
         let group = EcGroup::from_curve_name(shape.nid)?;
         let point = EcPoint::from_bytes(&group, point, &mut *BigNumContext::new()?)?;
-        // Every copy that OpenSSL makes of a secure number is cleared. Reading the
-        // key from ASN.1 left one behind.
+        // OpenSSL clears every copy of a number from `new_secure`. Reading the
+        // key from ASN.1 instead leaves an uncleared copy in memory.
         let mut number = Hidden(BigNum::new_secure()?);
         number.0.copy_from_slice(d)?;
         PKey::from_ec_key(EcKey::from_private_components(&group, &number.0, &point)?)
@@ -222,10 +225,10 @@ fn ec_key(shape: &Shape, d: &[u8], point: &[u8]) -> Result<Option<PKey<Private>>
     given(made())
 }
 
-/// The `openssl` crate does not ask the module for a private key's point, so this
-/// has it agree on a secret with the base point `G`: that secret is the `x` of
-/// `d * G`. Of the two points with this `x`, the right one is that by which the
-/// module accepts what it signs with `d`.
+/// Derives the public key of `d` with ECDH, because the `openssl` crate has no
+/// call that derives it in the module. The shared secret of `d` and the base
+/// point `G` is the `x` of `d * G`. Two points have this `x`. The right one is
+/// the one that verifies a signature made with `d`.
 pub fn ec_public(curve: Curve, d: &[u8]) -> Derived {
     let digest = digest(Hash::Sha256, KeyType::EC)?;
     let Some(shape) = shape(curve) else {
@@ -257,20 +260,22 @@ pub fn ec_public(curve: Curve, d: &[u8]) -> Derived {
     Ok(None)
 }
 
-/// The public half of a key asked of the module itself.
+/// Returns the public key of a private key that the module holds.
 fn half(key: Option<PKey<Private>>) -> Derived {
     let public = key.map(|key| key.raw_public_key());
     public.transpose().map_err(stopped)
 }
 
-/// The key's own bytes, asked of the module itself.
+/// Reads a private key from its raw bytes, requested from the module itself.
 fn private(kind: KeyType, bytes: &[u8]) -> Result<Option<PKey<Private>>, Failure> {
     check(&[], &[kind])?;
     let key = PKey::private_key_from_raw_bytes_ex(None, kind, Some(MODULE_C), bytes);
     raw(key)
 }
 
-/// OpenSSL's module has X25519, and not as an approved algorithm.
+/// Returns the public key of an X25519 private key. Ends the evaluation if the
+/// module doesn't have X25519 as an approved algorithm, as is the case for
+/// OpenSSL's module.
 pub fn x25519_public(d: &[u8]) -> Derived {
     half(private(KeyType::X25519, d)?)
 }
@@ -285,11 +290,13 @@ pub fn ml_dsa_public(level: Level, seed: &[u8]) -> Derived {
     half(raw(key)?)
 }
 
-/// A signature, or nothing when the key is refused.
+/// A signature, or `None` for an invalid or mismatched key. If the module
+/// refuses the signing operation, the evaluation ends with an error.
 type Signed = Result<Option<Vec<u8>>, Failure>;
 
-/// ECDSA's two numbers side by side. Nothing when the point is not the private
-/// key's, which shows when the signature is not the point's.
+/// Returns the two numbers of an ECDSA signature, `r` and `s`, one after the
+/// other. Returns `None` if `public` isn't the public key of `d`, because the
+/// signature then doesn't verify.
 pub fn sign_ecdsa(curve: Curve, hash: Hash, d: &[u8], public: &[u8], message: &[u8]) -> Signed {
     let digest = digest(hash, KeyType::EC)?;
     let Some(shape) = shape(curve) else {
@@ -332,8 +339,8 @@ pub fn sign_rsa(key: &RsaParts<'_>, padding: Padding, hash: Hash, message: &[u8]
     }
 }
 
-/// A part of a private key. It is cleared when it goes, and OpenSSL reckons with
-/// it in constant time.
+/// A secret number of a private key. It's cleared when it's dropped. OpenSSL
+/// uses constant-time arithmetic for a number from [`Hidden::of`].
 struct Hidden(BigNum);
 
 impl Hidden {
@@ -350,9 +357,9 @@ impl Drop for Hidden {
     }
 }
 
-/// Whether an RSA key's numbers belong together, which the module does not ask:
-/// that `n` is `pq`, that `d`, `dP` and `dQ` undo `e`, and that `qInv` undoes `q`.
-/// This is arithmetic about the key, by OpenSSL outside the module.
+/// Whether the numbers of an RSA key belong together, which the module doesn't
+/// check: `n` is `p * q`; `d`, `dP`, and `dQ` are inverses of `e`; and `qInv`
+/// is the inverse of `q`. OpenSSL does this arithmetic outside the module.
 fn is_whole(key: &RsaParts<'_>) -> Result<bool, ErrorStack> {
     let mut context = BigNumContext::new()?;
     let one = BigNum::from_u32(1)?;

@@ -1,4 +1,4 @@
-//! Arithmetic, bits, ranges and conversions.
+//! Arithmetic, bit operations, ranges, and conversions.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/numbers>
 
 use super::{Context, Failure, Out, computed, failed, number, raw, set, whole, wrong};
@@ -9,15 +9,16 @@ use num_bigint::BigInt;
 use num_traits::{One, Signed, ToPrimitive};
 use std::hash::{BuildHasher, RandomState};
 
-/// The two numbers given, once the steps that arithmetic on them takes are
-/// counted.
+/// Returns the two arguments as numbers, and counts the steps for arithmetic on
+/// them.
 fn pair<'a>(context: &mut Context, args: &'a [Value]) -> Result<(&'a Number, &'a Number), Failure> {
     let (a, b) = (number(args, 0)?, number(args, 1)?);
     context.tick(number::work([a, b]))?;
     Ok((a, b))
 }
 
-/// The one number given, in the same way.
+/// Returns the only argument as a number, and counts the steps for arithmetic
+/// on it.
 fn single<'a>(context: &mut Context, args: &'a [Value]) -> Result<&'a Number, Failure> {
     let n = number(args, 0)?;
     context.tick(number::work([n]))?;
@@ -29,7 +30,7 @@ pub fn plus(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value(Repr::Number(a.add(b))))
 }
 
-/// Subtraction, and the difference of two sets.
+/// Subtracts numbers, or returns the difference of two sets.
 pub fn minus(context: &mut Context, args: &[Value]) -> Out {
     match (&args[0], &args[1]) {
         (Value(Repr::Number(_)), Value(Repr::Number(_))) => {
@@ -85,8 +86,8 @@ pub fn round(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value(Repr::Number(single(context, args)?.round())))
 }
 
-/// OPA cuts the fraction off and adds one when what is left is not below
-/// zero, so `ceil(-0.4)` is 1.
+/// Rounds up as OPA does: removes the fraction, and adds one if there was a
+/// fraction and the rest isn't negative. `ceil(-0.4)` is therefore 1.
 pub fn ceil(context: &mut Context, args: &[Value]) -> Out {
     let n = single(context, args)?;
     let (cut, has_fraction) = n.cut();
@@ -101,7 +102,8 @@ pub fn ceil(context: &mut Context, args: &[Value]) -> Out {
 pub fn floor(context: &mut Context, args: &[Value]) -> Out {
     let n = single(context, args)?;
     let (cut, has_fraction) = n.cut();
-    // As above: `floor(-0.5)` is 0.
+    // As in OPA, one is subtracted only if the number without its fraction is
+    // negative, so `floor(-0.5)` is 0.
     let down = has_fraction && cut.is_negative();
     Ok(Value(Repr::Number(Number::from_bigint(if down {
         cut - 1
@@ -110,8 +112,9 @@ pub fn floor(context: &mut Context, args: &[Value]) -> Out {
     }))))
 }
 
-/// The whole numbers that a function on bits or ranges is given, each counted
-/// as arithmetic is. A failure names the first that is not one.
+/// Returns the integer arguments of a function on bits or ranges, and counts
+/// the steps for arithmetic on each. The error names the first argument that
+/// isn't an integer.
 fn bits<const N: usize>(context: &mut Context, args: &[Value]) -> Result<[BigInt; N], Failure> {
     let mut out = [const { BigInt::ZERO }; N];
     for (at, out) in out.iter_mut().enumerate() {
@@ -128,7 +131,7 @@ fn bits<const N: usize>(context: &mut Context, args: &[Value]) -> Result<[BigInt
     Ok(out)
 }
 
-/// A whole number, its text counted before it is written.
+/// Returns an integer as a value, and counts the steps for writing it.
 fn big(context: &mut Context, value: BigInt) -> Out {
     context.tick(number::writing(value.bits()))?;
     Ok(Value(Repr::Number(Number::from_bigint(value))))
@@ -154,7 +157,8 @@ pub fn bits_negate(context: &mut Context, args: &[Value]) -> Out {
     big(context, !a)
 }
 
-/// How far to shift. Go takes the lowest 64 bits of the number.
+/// Returns the number of bits to shift by. Like Go, uses only the lowest 64
+/// bits of the argument.
 fn shift(by: &BigInt) -> Result<u64, Failure> {
     if by.is_negative() {
         let message = "operand 2 must be an unsigned integer number but got a negative integer";
@@ -169,7 +173,7 @@ pub fn bits_lsh(context: &mut Context, args: &[Value]) -> Out {
     if number.bits() == 0 {
         return Ok(Value::int(0));
     }
-    // Before the shift, which makes a number of that many bits.
+    // Checked before the shift, because the result has `by` more bits.
     context.room(usize::try_from(by / 8).unwrap_or(usize::MAX))?;
     context.tick(number::writing(by))?;
     big(context, number << by)
@@ -186,7 +190,7 @@ fn numbers(context: &mut Context, [from, to, step]: [BigInt; 3]) -> Out {
         .to_usize()
         .unwrap_or(usize::MAX);
     let bits = from.bits().max(to.bits());
-    // Each number has a text of its own past 64 bits.
+    // An integer outside the range of an `i64` stores its text separately.
     let each = if bits > 63 { 24 + bits / 3 } else { 24 };
     context.room(count.saturating_mul(usize::try_from(each).unwrap_or(usize::MAX)))?;
     let each = number::writing(bits).saturating_add(1);
@@ -214,8 +218,9 @@ pub fn range_step(context: &mut Context, args: &[Value]) -> Out {
     numbers(context, all)
 }
 
-/// A number below `n`, the same for the same question all evaluation long. It
-/// is for spreading load, not for secrets.
+/// Returns a pseudo-random integer from 0 up to but excluding `|n|`, or 0 if
+/// `n` is 0. During one evaluation, the same arguments give the same number.
+/// The number is for spreading load, and isn't suitable as a secret.
 pub fn rand_intn(context: &mut Context, args: &[Value]) -> Out {
     raw::bytes(args, 0)?;
     let n = whole(args, 1)?.unsigned_abs();
@@ -272,8 +277,8 @@ pub fn to_number(context: &mut Context, args: &[Value]) -> Out {
     })
 }
 
-/// A number as Go's `strconv.ParseFloat` reads it: a `+`, leading zeros, `.5`,
-/// `1.` and `0x1p4` are fine.
+/// Reads a number as Go's `strconv.ParseFloat` does, including `+1`, leading
+/// zeros, `.5`, `1.`, and `0x1p4`.
 fn read(context: &mut Context, text: &str) -> Result<Number, Failure> {
     let bare = text.strip_prefix(['+', '-']).unwrap_or(text);
     let number = match bare.strip_prefix("0x").or(bare.strip_prefix("0X")) {
@@ -286,9 +291,13 @@ fn read(context: &mut Context, text: &str) -> Result<Number, Failure> {
     Ok(number)
 }
 
-/// Hexadecimal digits, with a point or not, and then always a power of two.
+/// Reads hexadecimal digits with an optional point and a required binary
+/// exponent.
 fn hexadecimal(context: &mut Context, text: &str, negative: bool) -> Result<Number, Failure> {
-    // Past any `float64`. OPA holds smaller ones, and this engine doesn't.
+    // Limit the sum of the significant hexadecimal digit count and the
+    // fractional digit count after trimming zeros. Longer inputs can still
+    // represent numbers that OPA accepts, so exceeding the limit stops
+    // the evaluation.
     const MOST: usize = 16_384;
     context.tick(1 + text.len() as u64 / 16)?;
     let bad = || Failure::Failed("invalid syntax".into());
@@ -296,7 +305,7 @@ fn hexadecimal(context: &mut Context, text: &str, negative: bool) -> Result<Numb
     let unknown = || Failure::from(Fault::new(EvalCode::Size, NoNumber::UNKNOWN));
     let (digits, power) = text.split_once(['p', 'P']).ok_or_else(bad)?;
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
-    // A `_` stands between two digits, or after the `0x`.
+    // A `_` may stand only between two digits or after the `0x`.
     let known = |part: &str, first: bool| {
         (first || !part.starts_with('_')) && !part.ends_with('_') && !part.contains("__")
     };
@@ -330,8 +339,8 @@ fn hexadecimal(context: &mut Context, text: &str, negative: bool) -> Result<Numb
         None if text.contains("p-") || text.contains("P-") => return Err(unknown()),
         None => return Err(too_large()),
     };
-    // Told apart before anything is built: the number is at least half of two
-    // to this power.
+    // Checks the range before building the number. For `n = power + bits`, the
+    // number is at least half of 2^n.
     let first = digits.chars().next().and_then(|c| c.to_digit(16));
     let first = first.map_or(0, |digit| 32 - digit.leading_zeros());
     let bits = i32::try_from(digits.len() * 4 - 4).unwrap_or(i32::MAX) + first.cast_signed();
@@ -341,7 +350,8 @@ fn hexadecimal(context: &mut Context, text: &str, negative: bool) -> Result<Numb
     if power < -16_384 {
         return Err(unknown());
     }
-    // A power below zero is multiplied out as one of five, and written.
+    // A negative power of two is computed as a power of five, which has fewer
+    // than three bits for each place, and is then written in decimal.
     let made = u64::from(bits.unsigned_abs()) + 3 * u64::from(power.unsigned_abs());
     context.tick(number::writing(made))?;
     let value = BigInt::parse_bytes(digits.as_bytes(), 16).ok_or_else(bad)?;
@@ -349,7 +359,7 @@ fn hexadecimal(context: &mut Context, text: &str, negative: bool) -> Result<Numb
     Number::binary(value, power).map_err(|_| unknown())
 }
 
-/// The same, past the range of a `float64` too.
+/// Reads a decimal number, even one outside the range of a `float64`.
 pub fn any(text: &str) -> Result<Number, Failure> {
     let (sign, rest) = match text.strip_prefix('-') {
         Some(rest) => ("-", rest),
@@ -384,7 +394,8 @@ pub fn any(text: &str) -> Result<Number, Failure> {
         out.push_str(fraction);
     }
     out.push_str(exponent);
-    // What is no digit in the rest is found when it is read.
+    // Checks only the whole part. `Number::read` finds invalid characters in
+    // the rest.
     if whole.bytes().any(|b| !b.is_ascii_digit()) {
         return Err(bad());
     }

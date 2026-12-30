@@ -53,7 +53,8 @@ fn decision<'t>(path: &'t [String], peer: &'t Peer) -> Decision<'t> {
     }
 }
 
-/// The input and result that are left, the paths, and whether there's a record.
+/// Returns the remaining input and result with the lists of paths, and whether there is a
+/// record.
 fn masked(policy: &str) -> (String, bool) {
     let path = ["app".to_owned(), "x".to_owned()];
     let peer = peer();
@@ -125,7 +126,8 @@ fn a_mask_that_fails_takes_all() {
 fn a_policy_can_drop_the_record() {
     assert!(!masked("package system.log\ndrop if input.path == \"app/x\"").1);
     assert!(masked("package system.log\ndrop if input.path == \"other\"").1);
-    // What is below `mask` or `drop` is neither, so nobody knows what it was for.
+    // Rules below `mask` or `drop` are neither masks nor drops. Their purpose is unknown,
+    // so the record stays without its input and result.
     for wrong in [
         "package system.log.mask\nmask contains \"/input/card\"",
         "package system.log.mask.a\nx := 1",
@@ -137,7 +139,8 @@ fn a_policy_can_drop_the_record() {
         assert!(is_kept);
         assert_eq!(text, r#"- - ["/input", "/result"] []"#, "{wrong}");
     }
-    // What isn't an answer to that takes out what may have been private.
+    // If the result of `drop` isn't a boolean, or if the rule fails, the record stays
+    // without its input and result, because some of them may be private.
     for wrong in [
         "drop := \"yes\"",
         "drop := 1 if input.input\ndrop := 2 if input.input",
@@ -231,13 +234,14 @@ fn a_value_is_the_same_in_the_log() {
     let value = rows.into_iter().next().unwrap().remove("x").unwrap();
     let text = serde_json::to_string(&converted(&value, 0)).unwrap();
     assert_eq!(text, json::to_json(&value));
-    // A deep one doesn't end the thread of the log.
+    // A value that is nested too deeply becomes null, so that it can't overflow the stack
+    // of the log's thread.
     let deep = format!("{}{}", "[".repeat(900), "]".repeat(900));
     let deep = converted(&json::parse(&deep).unwrap(), 0);
     assert!(serde_json::to_string(&deep).unwrap().contains("[null]"));
 }
 
-/// Written alike, so whoever names one means both.
+/// Both keys are written the same, so a mask with that name applies to both.
 #[test]
 fn a_mask_takes_out_all_keys_with_its_name() {
     let both = || {

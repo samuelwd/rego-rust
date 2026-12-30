@@ -9,13 +9,15 @@ cargo-fuzz = true
 
 [workspace]
 
-# cargo fuzz turns these on by itself, unless it is told not to.
+# `cargo fuzz` turns these checks on by default. `fuzz/run.sh` doesn't use
+# `cargo fuzz`.
 [profile.release]
 debug-assertions = true
 overflow-checks = true
 
 [features]
-# What the targets of the server need: they build its files as their own.
+# The dependencies of the server's targets, which compile the server's files as
+# their own.
 server = [
   "rego-rust/network", "dep:audit-log", "dep:authzen-rust", "dep:flate2", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:rustls-native-certs", "dep:serde", "dep:serde_json", "dep:tar",
   "dep:tokio", "dep:tokio-rustls", "dep:tower-service", "dep:tracing", "dep:tracing-subscriber", "dep:x509-cert",
@@ -26,8 +28,8 @@ aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-
 base64 = "0.23.1"
 libfuzzer-sys = "0.4.13"
 rego-rust = { path = "../crates/rego-rust" }
-# As in the root's Cargo.toml.
-audit-log = { path = "../vendor/audit-log", version = "0.2.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"], optional = true }
+# The same dependency as in the root's Cargo.toml.
+audit-log = { path = "../vendor/audit-log", version = "0.2.1", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"], optional = true }
 authzen-rust = { path = "../vendor/authzen-rust/crates/authzen-rust", features = ["server"], optional = true }
 flate2 = { version = "1.1.11", optional = true }
 http-body-util = { version = "0.1.5", optional = true }

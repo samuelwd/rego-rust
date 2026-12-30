@@ -1,13 +1,14 @@
-//! Classes of characters by Go's names, `\p{Greek}` and the like, for the crate.
+//! Character classes with Go's names, such as `\p{Greek}`, written for the `regex` crate.
 
 use super::names::{CHANGES, NAMES, PAIRS};
 use super::syntax::range;
 use std::fmt::Write as _;
 
-/// Writes the class of this name and answers the crate's name for it, or
-/// `None` when Go has no such class.
+/// Writes the class with this name. Returns the crate's class or the ranges that
+/// the written class is based on, from which the caller estimates the cost.
+/// Returns `None` if Go has no such class.
 pub fn write(name: &str, not: bool, fold: bool, out: &mut String) -> Option<&'static str> {
-    // Go looks a name up without its case, spaces, `-` and `_`.
+    // Go ignores case, spaces, `-`, and `_` in the name.
     let plain: String = name
         .chars()
         .filter(|c| !matches!(c, '_' | '-' | ' '))
@@ -33,9 +34,9 @@ pub fn write(name: &str, not: bool, fold: bool, out: &mut String) -> Option<&'st
         Err(_) => ("", ""),
     };
     match class {
-        // Halves of pairs, which no text has.
+        // Surrogates, which no text contains.
         "gc=Cs" => out.push_str("[^\\x00-\\x{10FFFF}]"),
-        // Scripts that the crate does not know.
+        // Scripts that the crate doesn't support.
         "sc=Beria_Erfe" | "sc=Sidetic" | "sc=Tai_Yo" | "sc=Tolong_Siki" => {}
         ranges if ranges.starts_with('\\') => out.push_str(ranges),
         known => {
@@ -50,9 +51,9 @@ pub fn write(name: &str, not: bool, fold: bool, out: &mut String) -> Option<&'st
     Some(class)
 }
 
-/// The most ranges that a class has, and about how many characters the crate
-/// goes through to find their other cases, as it was measured. The large ones
-/// have figures of their own.
+/// Returns the largest number of ranges in a class, and the approximate number
+/// of characters that the crate visits to find their other cases. Both are
+/// measured. The large classes have their own numbers.
 pub fn extent(class: &str) -> (u32, u32) {
     match class {
         "gc=C" | "gc=Cn" => (750, 625),
@@ -65,8 +66,8 @@ pub fn extent(class: &str) -> (u32, u32) {
     }
 }
 
-/// Large ranges without a character that has another case. The crate does not go
-/// through a range within one.
+/// Large ranges in which no character has another case. The crate doesn't visit the
+/// characters of a range inside one of these.
 const CASELESS: [(u32, u32); 4] = [
     (0x2d2e, 0xa63f),
     (0xabc0, 0xfaff),
@@ -74,7 +75,7 @@ const CASELESS: [(u32, u32); 4] = [
     (0x1_e944, 0x10_ffff),
 ];
 
-/// How many characters of a range the crate goes through to find their other
+/// Returns how many characters of a range the crate visits to find their other
 /// cases.
 pub fn folding(low: u32, high: u32) -> u32 {
     let within = |(from, to): &(u32, u32)| (*from <= low) && (high <= *to);
@@ -84,7 +85,7 @@ pub fn folding(low: u32, high: u32) -> u32 {
     }
 }
 
-/// The other case of a character, when Go knows it and the crate does not.
+/// Returns the other case of a character if Go has it and the crate doesn't.
 pub fn partner(c: u32) -> Option<u32> {
     PAIRS.iter().find_map(|(one, other)| match c {
         c if c == *one => Some(*other),
@@ -93,7 +94,8 @@ pub fn partner(c: u32) -> Option<u32> {
     })
 }
 
-/// Writes the other cases of a range's characters that the crate does not know.
+/// Writes the other cases that the crate doesn't have for the characters of a
+/// range.
 pub fn partners(low: u32, high: u32, out: &mut String) {
     let within = |c: &u32| (low..=high).contains(c);
     for (one, other) in PAIRS {
@@ -124,8 +126,8 @@ mod tests {
         }
     }
 
-    /// A `regex` crate with a newer Unicode knows more by itself: `names.rs` is
-    /// to be written anew then, by `examples/names/main.rs`.
+    /// If this test fails, the `regex` crate probably has a newer version of
+    /// Unicode. Regenerate `names.rs` with `examples/names/main.rs` then.
     #[test]
     fn the_changes_are_those_of_this_version_of_the_crate() {
         let knows = |class: &str| regex::Regex::new(class).is_ok();

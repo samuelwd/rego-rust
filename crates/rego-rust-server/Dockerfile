@@ -1,9 +1,10 @@
 # Build from the root of the repository, for x86_64 or arm64:
 #   docker build -f crates/rego-rust-server/Dockerfile -t rego-rust-server .
-# With --platform for the other of the two, the program is cross-compiled, without emulation.
+# With --platform for the other architecture, the program is cross-compiled, without emulation.
 ARG RUST=rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67
 
-# Of the image's platform. Only its glibc is used, and nothing runs in it.
+# This stage has the image's platform. The build uses only its files, such as glibc. Nothing runs in
+# it.
 FROM $RUST AS target
 
 FROM --platform=$BUILDPLATFORM $RUST AS build
@@ -25,7 +26,8 @@ if [ "$TARGETARCH" != "$BUILDARCH" ]; then
   mkdir -p "$library"
   ln -s "/target$library"/*.[ao] "$library/"
 fi
-# Without the glibc packages for cross-compilers, which get no security updates.
+# Links the target image's glibc. Debian's glibc packages for cross-compilers get no security
+# updates.
 cat > "$CARGO_HOME/config.toml" <<CONFIG
 [build]
 target = "$cpu-unknown-linux-gnu"
@@ -41,18 +43,20 @@ CONFIG
 RUN
 WORKDIR /src
 COPY . .
-# The linker warns that a static getaddrinfo needs glibc's files. Those for other sources than /etc/hosts
-# and DNS, which are in the program. The image has no nsswitch.conf, so no others are asked.
+# The linker warns that a static getaddrinfo needs glibc's shared libraries at run time. Only
+# sources other than /etc/hosts and DNS need them: those two are in the program. The image has no
+# nsswitch.conf, so getaddrinfo uses no other source.
 RUN --mount=type=bind,from=target,target=/target <<RUN
 set -eu
 cargo auditable build --release --locked -p rego-rust-server
 mkdir -p /image/etc/ssl/certs /image/var/lib/dpkg/status.d
 cp /build/*-unknown-linux-gnu/release/rego-rust-server LICENSE NOTICE THIRD-PARTY.md /image/
 cp -r licenses /image/
-# The license texts of what is in the program: its crates, and Rust's standard library.
+# The license texts of the program's crates and of Rust's standard library.
 sh scripts/licenses.sh /image/licenses/crates.txt rego-rust-server
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /image/licenses/rust-library.html
-# glibc is part of the program. Its license, and its version where scanners look for packages.
+# glibc is part of the program. Its license is included, and its version is where scanners look for
+# packages.
 cp /target/usr/share/doc/libc6/copyright /image/licenses/glibc
 cp /target/etc/os-release /image/etc/
 # The public CAs, for bundle services and http.send
@@ -66,8 +70,8 @@ RUN
 # The program is static, so it needs no base. There's nothing else to run in the image.
 FROM scratch
 COPY --from=build /image /
-# The settings are in this file, so that another one can be mounted in its place. Variables
-# would come before it.
+# The settings are in this file and not in environment variables, so that another file can be
+# mounted in its place. Variables would take precedence over that file.
 COPY --from=build /src/crates/rego-rust-server/image.conf /etc/rego-rust-server.conf
 ENV REGO_SERVER_CONFIG=/etc/rego-rust-server.conf
 USER 65532:65532

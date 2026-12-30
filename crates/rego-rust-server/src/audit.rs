@@ -1,5 +1,6 @@
-//! The audit log: what the crate `audit-log` is given of the server, and what the server
-//! says of the log. Without a destination there's no log, and nothing is made for one.
+//! The audit log. This module passes the server's events to the crate `audit-log`, and
+//! reports the state of the log. If no destination is set, there is no log, and no
+//! records are made.
 
 use std::fmt::Write as _;
 use std::net::IpAddr;
@@ -24,23 +25,23 @@ use crate::files;
 use crate::load::{Failure, Loaded, Part};
 use crate::server::Peer;
 
-/// What `docs/audit-log.md` calls the types that the crate doesn't have.
+/// Event types that the crate doesn't have. `docs/audit-log.md` describes them.
 const FILES_LOADED: &str = "server.files.load";
 const OMITTED: &str = "access.records.omit";
 
-/// The largest file of settings.
+/// The maximum size of the settings file in bytes.
 const LARGEST_FILE: usize = 1 << 20;
-/// The longest `X-Request-ID` that is recorded.
+/// The maximum length of an `X-Request-ID` that is recorded.
 const LONGEST_REQUEST_ID: usize = 256;
-/// How long the log has at the end, at least.
+/// The minimum time that the log gets to write its records when the server stops.
 const SHORTEST_END: Duration = Duration::from_secs(5);
-/// The time between two looks at the destinations.
+/// The time between two checks of the destinations.
 pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(5);
 
-/// Where the settings of the log are.
+/// Where the settings of the log come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Source {
-    /// Standard output alone, in a format, with the values at these paths.
+    /// Only standard output, with a format and the paths of the values to include.
     Stdout(String, Vec<String>),
     File(PathBuf),
 }
@@ -61,13 +62,14 @@ impl Source {
         Ok(settings)
     }
 
-    /// Whether the settings can be read.
+    /// Returns an error if the settings can't be read.
     pub fn check(&self) -> Result<(), String> {
         self.settings().map(drop)
     }
 }
 
-/// Which values the settings have in a record. What isn't wanted isn't handed over.
+/// The values that records may have, according to the settings. A path with a `*` counts
+/// for every value. Other values aren't passed to the log.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Wants {
     pub subject: bool,
@@ -92,49 +94,51 @@ impl Wants {
         }
     }
 
-    /// Whether a record has something that a policy could have to mask.
+    /// Whether records have any value that a policy might need to mask.
     pub fn is_any(self) -> bool {
         let of_request = self.subject || self.action || self.resource || self.input;
         of_request || self.result || self.query || self.error
     }
 }
 
-/// Who asks for something, as far as it's known.
+/// Who sent a request, as far as that is known.
 #[derive(Clone, Copy)]
 pub(crate) struct Caller<'t> {
     pub peer: &'t Peer,
     pub client: Option<&'t Client>,
-    /// `None` before a request was read.
+    /// `None` before the request was read.
     pub headers: Option<&'t HeaderMap>,
 }
 
-/// Whether the records of a batch have room.
+/// Whether there is room for the records of a batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Room {
     Enough,
-    /// The records of others need what is left. The batch goes on without its own.
+    /// The remaining room is for the records of other requests. The batch continues
+    /// without its own records.
     None,
-    /// The same, and a destination stops: no decision goes unrecorded.
+    /// The remaining room is for others, and a destination is set to stop when it is
+    /// full. The batch must stop, so that no decision goes unrecorded.
     Stop,
 }
 
 pub(crate) struct Audit {
     logger: Logger,
-    /// `None` once it's closed.
+    /// `None` after the log was closed.
     log: Mutex<Option<AuditLog>>,
     lines: Vec<Line>,
     queue: usize,
-    /// How many bytes of inputs and results a batch can hand over.
+    /// The number of bytes of inputs and results that a batch can add to the log.
     batch_bytes: u64,
     pub wants: Wants,
-    /// How many bytes of a text a record has.
+    /// The maximum number of bytes of a text in a record.
     longest: usize,
-    /// As OPA's events have them, for the policy that masks.
+    /// The labels as OPA's events have them, for the policy that masks values.
     pub labels: Value,
     omitted: AtomicU64,
 }
 
-/// The types of the crate, with what this server adds to them.
+/// Returns the crate's event types, with the fields and types that this server adds.
 fn catalog() -> Result<Catalog, String> {
     let types = decision_server_events().into_iter().map(|one| {
         let revision = || Field::text("revision", 256);
@@ -174,8 +178,8 @@ fn labels(settings: &Settings, instance: &str) -> Value {
     Value::object(own.into_iter().chain(given).collect())
 }
 
-/// The first bytes of a text, and a few more than `most` if it's longer, so that the record
-/// says that it was cut.
+/// Returns the start of a text. If the text is longer than `most`, the result is slightly
+/// longer than `most` too, so that the record shows that the text was cut.
 pub(crate) fn beginning(text: &str, most: usize) -> &str {
     let end = most.saturating_add(8);
     if text.len() <= end {
@@ -194,7 +198,8 @@ fn party(client: &Client) -> Party {
     }
 }
 
-/// `X-Request-ID`, if it's a short and visible text.
+/// Returns the `X-Request-ID` header if it is short and has only printable ASCII
+/// characters and tabs.
 fn request_id(headers: &HeaderMap) -> Option<String> {
     let id = headers.get("x-request-id")?.to_str().ok()?;
     (1..=LONGEST_REQUEST_ID)
@@ -202,13 +207,13 @@ fn request_id(headers: &HeaderMap) -> Option<String> {
         .then(|| id.to_owned())
 }
 
-/// `traceparent` (W3C Trace Context). One that isn't well-formed is left out, as it comes
-/// from the client.
+/// Returns the `traceparent` header (W3C Trace Context). An invalid one is left out,
+/// because it comes from the client.
 pub(crate) fn trace(headers: &HeaderMap) -> Option<Trace> {
     headers.get("traceparent")?.to_str().ok()?.parse().ok()
 }
 
-/// The name of a kind of error, such as `spool_full`.
+/// Returns the code for a kind of error, such as `spool_full` for `SpoolFull`.
 fn code(name: &str) -> String {
     let mut code = String::with_capacity(name.len() + 4);
     for letter in name.chars() {
@@ -220,10 +225,10 @@ fn code(name: &str) -> String {
     code
 }
 
-/// Why the server ends before it listens.
+/// Why the server stops before it listens.
 #[derive(Debug)]
 pub(crate) struct Ended {
-    /// The exit code: 2 for a setting, or else 1.
+    /// The exit code: 2 for an invalid setting, 1 for anything else.
     pub code: u8,
     pub reason: String,
 }
@@ -244,7 +249,7 @@ impl<T: Into<String>> From<T> for Ended {
 }
 
 impl Audit {
-    /// Opens the destinations.
+    /// Reads the settings and opens the destinations.
     pub fn start(source: &Source) -> Result<Self, Ended> {
         let invalid = |error: String| Ended::invalid(format!("audit-config: {error}"));
         let settings = source.settings().map_err(invalid)?;
@@ -286,23 +291,24 @@ impl Audit {
         })
     }
 
-    /// Hands an event over. The error is that a destination stops, and then it must not
-    /// happen.
+    /// Records an event that is about to happen. If the log can't take the event, for
+    /// example because a destination has stopped, the event must not happen.
     pub fn record(&self, event: Event) -> Result<(), audit_log::Refused> {
         self.logger.record(event).map(drop)
     }
 
-    /// The same for what has happened already. The log counts and tells what it can't take.
+    /// Records an event that has already happened. If the log can't take the event, it
+    /// counts and reports that itself.
     fn note(&self, event: Event) {
         let _ = self.record(event);
     }
 
-    /// A text of a request, and not much more of it than a record has.
+    /// Returns a text of a request, cut to about the length that a record can have.
     pub fn text(&self, text: &str) -> Text {
         beginning(text, self.longest).to_owned().into()
     }
 
-    /// An event of a type, with what is known of its request.
+    /// Returns an event of this type, with what is known of its request.
     pub fn of(&self, kind: &'static str, caller: Caller<'_>) -> Event {
         self.about(Event::new(kind), caller)
     }
@@ -326,13 +332,14 @@ impl Audit {
         self.note(event.detail("settings", settings));
     }
 
-    /// Somebody wasn't let in. A client can cause this at will, so equal ones are counted.
+    /// Records that a client was refused. A client can cause this as often as it likes,
+    /// so equal events are counted instead of repeated.
     pub fn refused(&self, caller: Caller<'_>, reason: &'static str) {
         let address = caller.peer.ip.as_ref().map(IpAddr::to_string);
         let event = self.of(CALLER_REFUSED, caller);
         self.note(
             event
-                // Each connection has a port of its own.
+                // The port is left out because it differs for each connection.
                 .address(address.unwrap_or_else(|| "unix".into()))
                 .outcome(Outcome::Failure)
                 .reason(reason)
@@ -361,14 +368,15 @@ impl Audit {
         self.failed(event, &failure.0);
     }
 
-    /// `source` says where the bundle is from: `bundle` for the service, `saved` for its copy.
+    /// `source` says where the bundle comes from: `bundle` for the service, `saved` for
+    /// the saved copy.
     pub fn bundle_failed(&self, source: &str, bundle: &str, reason: &str) {
         let event = Event::new(LOADED).detail("source", format!("{source}:{bundle}"));
         self.failed(event, reason);
     }
 
     fn failed(&self, event: Event, reason: &str) {
-        // The same can fail at each look for changes.
+        // The same failure can repeat each time the files are checked for changes.
         self.note(
             event
                 .outcome(Outcome::Failure)
@@ -385,7 +393,7 @@ impl Audit {
         });
     }
 
-    /// A client is about to change the data at a path.
+    /// Records that a client is about to change the data at a path.
     pub fn data_changes(
         &self,
         caller: Caller<'_>,
@@ -400,8 +408,8 @@ impl Audit {
         )
     }
 
-    /// A client is about to upload or delete a policy. `revision` is that of the policies
-    /// after it.
+    /// Records that a client is about to upload or delete a policy. `revision` is the
+    /// revision of the policies after the change.
     pub fn policy_changes(
         &self,
         caller: Caller<'_>,
@@ -421,12 +429,14 @@ impl Audit {
         )
     }
 
-    /// Whether the records of a batch have room. A client can ask for 100 decisions at
-    /// once, so these have the first half of each queue alone. `copied` is how many bytes the
-    /// batch has handed over: past a quarter of a queue's, it's as if that were half full.
+    /// Returns whether there is room for the records of a batch. A client can ask for 100
+    /// decisions at once, so batches can only use the first half of each queue. `copied`
+    /// is about how many bytes the batch has added to the log. If that is more than a
+    /// quarter of the smallest limit for a queue's bytes, the batch gets no more room.
     pub fn room(&self, copied: u64) -> Room {
         let status = self.logger.status();
-        // What waits to become records is on its way to each destination.
+        // Events that wait to become records will go to every destination, so they count
+        // for each queue.
         let is_over = |waiting: u64, most: usize| {
             status.waiting.saturating_add(waiting) > most as u64 / 2 || self.is_large(copied)
         };
@@ -436,11 +446,14 @@ impl Audit {
         let is_full_itself = is_over(0, self.queue);
         let lines = || self.lines.iter().zip(&status.destinations);
         if self.lines.iter().any(|line| line.stops) {
-            // The others drop what they have no room for, and don't end the batch.
+            // Destinations that don't stop drop the records that they have no room for,
+            // so they don't end the batch.
             let is_full = is_full_itself || lines().any(|one| one.0.stops && is_full(one));
             return if is_full { Room::Stop } else { Room::Enough };
         }
-        // One that is down doesn't cost the others their records.
+        // Records are only left out if the log's own queue has no room for them, or if no
+        // destination has. A single destination that is down doesn't keep the others from
+        // getting records.
         if is_full_itself || lines().all(is_full) {
             Room::None
         } else {
@@ -448,12 +461,12 @@ impl Audit {
         }
     }
 
-    /// Whether a batch has handed over so many bytes that it gets no more room.
+    /// Returns whether a batch has added so many bytes that it gets no more room.
     pub fn is_large(&self, copied: u64) -> bool {
         copied > self.batch_bytes
     }
 
-    /// Records of a batch were left out.
+    /// Records that records of a batch were left out.
     pub fn omitted(&self, caller: Caller<'_>, decision_id: &str, records: u64) {
         self.omitted.fetch_add(records, Relaxed);
         let event = self.of(OMITTED, caller).outcome(Outcome::Failure);
@@ -464,7 +477,7 @@ impl Audit {
         );
     }
 
-    /// Whether decisions can be given, as far as it depends on their records.
+    /// Returns whether the log can take records, so that decisions can be made.
     pub fn is_ready(&self) -> bool {
         self.logger.ready().is_ok()
     }
@@ -473,8 +486,8 @@ impl Audit {
         self.logger.status()
     }
 
-    /// The state of each destination, as the members of the health that the admin listener
-    /// gives.
+    /// Returns the state of each destination, as JSON members for the health answer of
+    /// the admin listener.
     pub fn health(&self) -> String {
         let is_ready = if self.is_ready() { "ok" } else { "failed" };
         let destinations = self.status().destinations.into_iter().map(|one| {
@@ -500,7 +513,7 @@ impl Audit {
         )
     }
 
-    /// The counters, in the text format of Prometheus.
+    /// Adds the counters in the text format of Prometheus.
     pub fn metrics(&self, text: &mut String) {
         let status = self.status();
         text.push_str("# TYPE rego_audit_events_total counter\n");
@@ -521,7 +534,8 @@ impl Audit {
             self.omitted.load(Relaxed)
         );
         let all = &status.destinations;
-        // A name has no control characters, and JSON escapes the others as Prometheus does.
+        // The name has no control characters. For all others, JSON and Prometheus use the
+        // same escapes.
         let name = |one: &audit_log::DestinationStatus| quoted(&one.name);
         text.push_str("# TYPE rego_audit_records_total counter\n");
         for one in all {
@@ -554,7 +568,8 @@ impl Audit {
         }
     }
 
-    /// Records the end, and gives the log time to write what waits.
+    /// Records that the server stops, and gives the log time to write the remaining
+    /// records.
     pub fn close(&self, most: Duration) {
         self.note(Event::new(STOPPED));
         let log = self
@@ -588,7 +603,7 @@ impl Audit {
     }
 }
 
-/// What was known of the destinations at the last look.
+/// The state of the destinations at the last check.
 #[derive(Default)]
 pub(crate) struct Watched {
     states: Vec<(bool, u64)>,
@@ -596,8 +611,8 @@ pub(crate) struct Watched {
 }
 
 impl Watched {
-    /// Logs what has changed since the last look: a destination that fails or takes records
-    /// again, and records that were lost.
+    /// Logs what has changed since the last check: destinations that fail or work again,
+    /// and records that were lost.
     pub fn look(&mut self, audit: &Audit) {
         let status = audit.status();
         let lost = status.dropped - self.dropped.min(status.dropped);

@@ -1,4 +1,5 @@
-//! Copies of the bundles that were downloaded, for a start without the service.
+//! Saved copies of downloaded bundles, which let a server start without the bundle
+//! service.
 
 use std::fs::{self, Permissions, hard_link, metadata, read, rename, set_permissions, write};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -17,7 +18,8 @@ fn persist(folder: &Path) -> String {
     format!("--bundle-persist={}", folder.display())
 }
 
-/// With an audit log, an answer has an ID too.
+/// Waits until a decision has this result. Only the result is compared, because the
+/// response also has a decision ID if there's an audit log.
 fn wait_for(server: &Server, body: &str) {
     let result = body.trim_matches(['{', '}', '\n']);
     until("the bundle", || {
@@ -31,7 +33,7 @@ fn wait_for_file(file: &Path, bytes: &[u8]) {
     });
 }
 
-/// Writes a copy as the server does.
+/// Writes a copy with the same mode as the server does.
 fn put(file: &Path, bytes: &[u8]) {
     let _ = fs::remove_file(file);
     write(file, bytes).expect("a file");
@@ -46,7 +48,7 @@ fn a_start_without_the_service_uses_the_copy() {
         r#"{"roots":["app","list"],"revision":"r1"}"#.into(),
     );
     let service = Service::start(Reply::bundle(&first, "1"));
-    // It's made if it isn't there.
+    // The server creates the folder if it doesn't exist.
     let saved = folder().join("a/b");
     let persist = persist(&saved);
     let file = saved.join("app.tar.gz");
@@ -91,7 +93,7 @@ fn a_start_without_the_service_uses_the_copy() {
         server.decisions(1).iter().any(has_copy).then_some(())
     });
 
-    // The service is back.
+    // The service is available again.
     service.sends(Reply::bundle(&bundle("false"), "2"));
     look(&server, &service);
     wait_for(&server, DENIED);
@@ -127,7 +129,7 @@ fn a_bundle_that_cannot_be_used_is_not_saved() {
     service.sends(Reply::bundle(&wrong, "2"));
     look(&server, &service);
     server.wait_for_log("what was in use stays");
-    // What comes after it is saved, and nothing before that.
+    // The next usable bundle is saved, and the unusable one never is.
     service.sends(Reply::bundle(&bundle("false"), "3"));
     until("the next copy", || {
         let now = read(&file).expect("the copy");
@@ -209,7 +211,7 @@ fn a_copy_goes_through_all_that_a_download_goes_through() {
         assert!(line.contains(reason), "{reason}: {line}");
         assert_eq!(server.decide(EMPTY).status, 503, "{reason}");
         assert_eq!(server.metric(IN_USE), 0);
-        // It isn't changed, for whoever looks for the reason.
+        // The copy isn't changed, so that the reason can be investigated.
         assert_eq!(read(saved.join("app.tar.gz")).expect("the copy"), bytes);
     }
 }
@@ -259,7 +261,8 @@ fn a_copy_that_others_have_a_hand_in_is_refused() {
     }
 }
 
-/// Whoever can write to the folder can give an old copy its name back.
+/// Anyone who can write to a folder without the sticky bit could put an old copy back
+/// in place.
 #[test]
 fn a_folder_that_others_can_write_is_refused() {
     let good = archive(&bundle("true"));
@@ -283,7 +286,7 @@ fn a_folder_that_others_can_write_is_refused() {
             server.wait_for_log("others can write to the folder");
             assert_eq!(server.decide(EMPTY).status, 503, "{mode:o}");
         }
-        // Nor is a copy written there.
+        // The server doesn't write a copy to a refused folder either.
         service.sends(Reply::bundle(&bundle("false"), "2"));
         look(&server, &service);
         wait_for(&server, DENIED);
@@ -304,7 +307,7 @@ fn a_folder_that_others_can_write_is_refused() {
 #[test]
 fn a_disk_that_cannot_be_written_stops_nothing() {
     let service = Service::start(Reply::bundle(&bundle("true"), "1"));
-    // A file where the folder should be.
+    // A file is at the path where the folder should be.
     let saved = folder().join("saved");
     write(&saved, "").expect("a file");
     let server = start(&service, &[&persist(&saved), "--bundle-interval=1"]);
@@ -316,7 +319,8 @@ fn a_disk_that_cannot_be_written_stops_nothing() {
     wait_for(&server, DENIED);
     assert_eq!(server.get("/health").status, 200);
 
-    // It's tried again without a new bundle, and what a server left half written goes.
+    // Saving is retried without a new bundle, and incomplete files that a server left
+    // are removed.
     service.sends(Reply::same());
     fs::remove_file(&saved).expect("no file");
     fs::create_dir(&saved).expect("a folder");

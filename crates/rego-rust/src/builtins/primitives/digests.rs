@@ -1,4 +1,4 @@
-//! Digests and MACs by the `RustCrypto` crates.
+//! Digests and MACs with the RustCrypto crates.
 
 use super::{Digest, Sum};
 use crate::builtins::Failure;
@@ -35,8 +35,8 @@ pub fn mac(kind: Digest, key: &[u8], message: &[u8]) -> Result<Sum, Failure> {
     }
 }
 
-/// Whether two texts are the same. It compares their MACs by a key made for
-/// this, so the time taken says nothing of where they differ.
+/// Whether two texts are equal. This compares their HMACs with a random key, so
+/// that the time doesn't depend on where the texts differ.
 pub fn equal(a: &[u8], b: &[u8]) -> Result<bool, Failure> {
     let key = RandomState::new().hash_one(0).to_be_bytes();
     let b = begun::<Hmac<sha2::Sha256>>(&key, b)?

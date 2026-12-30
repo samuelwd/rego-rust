@@ -1,5 +1,5 @@
-//! A schema's JSON into what values are checked by, as gojsonschema's
-//! `schema.go` does it, its messages included.
+//! Compiles a schema's JSON into the parts that validate values, as
+//! gojsonschema's `schema.go` does, with the same error messages.
 
 use super::decimal::Decimal;
 use super::pool::{Draft, MAP, Node, Pool, text_of};
@@ -12,14 +12,14 @@ use crate::value::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-/// How deep schemas may nest, through references too.
+/// How deep schemas may nest, including through references.
 const MAX_DEPTH: usize = 2000;
 
 const TYPES: [&str; 7] = [
     "array", "boolean", "integer", "number", "null", "object", "string",
 ];
 
-/// What `additionalProperties` and `additionalItems` may be.
+/// The value of `additionalProperties` or `additionalItems`.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum More {
     #[default]
@@ -34,10 +34,11 @@ pub enum Dependency {
     Schema(usize),
 }
 
-/// One schema. Others it refers to are by their place in `Schema::parts`.
+/// One compiled schema. It refers to other schemas by their index in
+/// [`Schema::parts`].
 #[derive(Debug, Default)]
 pub struct Part {
-    /// `true` or `false` in place of a schema.
+    /// Set if the schema is just `true` or `false`.
     pub pass: Option<bool>,
     pub reference: Option<usize>,
     pub types: Vec<&'static str>,
@@ -79,12 +80,13 @@ pub struct Part {
 
 #[derive(Debug)]
 pub struct Schema {
-    /// The whole schema is the first.
+    /// The root schema is the first part.
     pub parts: Vec<Part>,
     pub idle: Idle,
 }
 
-/// What a text takes beside its bytes, with its place in a list or a map.
+/// The size of a string and its entry in a list or a map, not counting its
+/// text.
 const TEXT: u64 = 64;
 
 type Map = BTreeMap<String, usize>;
@@ -100,9 +102,9 @@ struct Compiler<'c> {
     context: &'c mut Context,
     pool: Pool,
     parts: Vec<Part>,
-    /// How many patterns there are so far.
+    /// The number of patterns compiled so far.
     patterns: usize,
-    /// The schemas that references led to, by the reference.
+    /// The parts that references lead to, by the text of the reference.
     known: HashMap<String, usize>,
     depth: usize,
 }
@@ -128,8 +130,8 @@ impl Schema {
 }
 
 impl Schema {
-    /// About how many bytes it takes, but for the names and texts in it, which
-    /// are the schema's own.
+    /// Returns the approximate size in bytes, without the names and texts,
+    /// which are as large as in the schema's source.
     pub fn weight(&self) -> u64 {
         let of = |part: &Part| {
             let patterns = part.patterns.iter().map(|(pattern, _)| pattern);
@@ -142,7 +144,8 @@ impl Schema {
 }
 
 impl Compiler<'_> {
-    /// A pattern, or `None` when it is none. The schema holds on to it.
+    /// Compiles a pattern, or returns `None` if it is invalid. The compiled
+    /// schema keeps the pattern, so its size is counted.
     fn regex(&mut self, pattern: &str) -> Result<Option<Numbered>> {
         match regexes::compiled_to_keep(self.context, pattern) {
             Err(Failure::Failed(_)) => Ok(None),
@@ -162,7 +165,7 @@ impl Compiler<'_> {
 
     fn new_part(&mut self) -> Result<usize> {
         self.context.tick(10)?;
-        // In a list that doubles.
+        // Twice the size, because the list doubles its capacity as it grows.
         self.context.grow(2 * size_of::<Part>() as u64)?;
         self.parts.push(Part::default());
         Ok(self.parts.len() - 1)
@@ -218,7 +221,9 @@ impl Compiler<'_> {
             let reference = Url::parse(&reference).map_err(Failure::Failed)?;
             match self.known.get(&reference.text()) {
                 Some(known) => self.parts[part].reference = Some(*known),
-                // The first place to follow a reference reads nothing beside it.
+                // As in gojsonschema, the first visit to a reference skips
+                // the remaining keywords. The ID, definitions, title, and
+                // description have already been checked.
                 None => return self.follow(part, &reference, draft),
             }
         }
@@ -232,7 +237,7 @@ impl Compiler<'_> {
         self.combinations(part, &map, draft)
     }
 
-    /// Whether the node may be a schema: a map or a boolean.
+    /// Returns whether the node can be a schema: an object or a boolean.
     fn is_schema(&self, node: usize) -> bool {
         matches!(self.pool.nodes[node], Node::Bool(_) | Node::Map(_))
     }
@@ -260,7 +265,8 @@ impl Compiler<'_> {
                 for item in list.iter() {
                     match &self.pool.nodes[*item] {
                         Node::Text(name) => names.push(name.clone()),
-                        // The ones before it are looked at first.
+                        // As in gojsonschema, an error in an earlier name takes
+                        // precedence.
                         _ => {
                             self.add_types(part, &names)?;
                             return wrong_type("type", "string/Array Of Strings");
@@ -292,7 +298,7 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// `additionalProperties` or `additionalItems`.
+    /// Reads `additionalProperties` or `additionalItems`.
     fn more(&mut self, map: &Map, key: &str, draft: Draft) -> Result<More> {
         let node = *map.get(key).unwrap_or(&0);
         match self.node(map, key) {
@@ -417,8 +423,9 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// A bound and its exclusive kind, which is a boolean beside the bound in
-    /// draft 4 and a number of its own from draft 6.
+    /// Reads a bound and its exclusive form. The exclusive form is a boolean
+    /// that modifies the bound in draft 4, and a separate number from draft 6
+    /// on.
     fn bound(
         &mut self,
         map: &Map,
@@ -450,7 +457,8 @@ impl Compiler<'_> {
         }
     }
 
-    /// A count, which is a whole number from 0 written without a point.
+    /// Reads a nonnegative `i64` written without a decimal point or an
+    /// exponent.
     fn count(&self, map: &Map, key: &str) -> Result<Option<i64>> {
         let count = match self.node(map, key) {
             None => return Ok(None),
@@ -482,7 +490,8 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// What copies of the texts in a list take, and the set that finds doubles.
+    /// Returns the size of a copy of the texts in a list. The size includes the
+    /// set that finds duplicates.
     fn lengths(&self, list: &[usize]) -> u64 {
         let texts = list.iter().map(|item| match &self.pool.nodes[*item] {
             Node::Text(text) => TEXT + text.len() as u64,

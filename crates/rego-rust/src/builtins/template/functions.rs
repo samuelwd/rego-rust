@@ -1,5 +1,5 @@
-//! The functions a template has, as `text/template/funcs.go` has them, and
-//! how Go prints a template's values.
+//! The functions of a template, as in Go's `text/template/funcs.go`, and the
+//! printing of a template's values.
 
 use super::exec::{Item, Run, Slice, fail};
 use crate::buffer::Buffer;
@@ -24,7 +24,7 @@ macro_rules! functions {
                 match self { $(Function::$variant => $name,)* }
             }
 
-            /// The least and the most arguments it takes.
+            /// Returns the smallest and the largest number of arguments.
             pub fn arguments(self) -> (usize, usize) {
                 match self { $(Function::$variant => ($least, $most),)* }
             }
@@ -119,7 +119,7 @@ pub fn call<'v>(
     Ok(Item::Made(made.into()))
 }
 
-/// Go's kinds of value for `eq` and `lt`.
+/// Returns the kind of a value, as Go distinguishes kinds for `eq` and `lt`.
 fn kind(item: &Item) -> u8 {
     match item {
         Item::Missing | Item::Null => 0,
@@ -173,7 +173,8 @@ fn less(run: &mut Run, args: &[Item]) -> Result<bool, Failure> {
     }
 }
 
-/// A place in a list or text of this length.
+/// Returns the index for a list or a text of this length. The length itself is
+/// accepted too.
 fn place(index: &Item, length: usize) -> Result<usize, Failure> {
     let Some(at) = whole(index) else {
         return fail("cannot index slice/array with the value");
@@ -254,7 +255,7 @@ fn slice<'v>(run: &mut Run<'v, '_, '_>, args: &[Item<'v>]) -> Result<Item<'v>, F
     })
 }
 
-/// What an action prints.
+/// Returns the text that an action prints for a value.
 pub fn printed(run: &mut Run, item: &Item) -> Result<String, Failure> {
     match item {
         Item::Missing | Item::Null => Ok("<no value>".into()),
@@ -266,7 +267,8 @@ pub fn printed(run: &mut Run, item: &Item) -> Result<String, Failure> {
     }
 }
 
-/// Go's `fmt.Sprint`, or `fmt.Sprintln`.
+/// Formats the arguments as Go's `fmt.Sprint` does, or as `fmt.Sprintln` does
+/// if `line` is true.
 fn print(run: &mut Run, args: &[Item], line: bool) -> Result<String, Failure> {
     let mut out = run.context.buffer();
     for (at, item) in args.iter().enumerate() {
@@ -282,7 +284,7 @@ fn print(run: &mut Run, args: &[Item], line: bool) -> Result<String, Failure> {
     Ok(out.done())
 }
 
-/// The arguments as one text, for `html` and its like.
+/// Returns the arguments as one text, for `html` and similar functions.
 fn joined(run: &mut Run, args: &[Item]) -> Result<String, Failure> {
     let none = || Item::Text("<no value>");
     let args: Vec<Item> = args
@@ -376,7 +378,8 @@ impl Shown for Item<'_> {
 }
 
 impl Item<'_> {
-    /// `inside` a list or map a null has no verb to be bad for.
+    /// Prints a value with a verb. `inside` says whether the value is in a list
+    /// or a map, where a null isn't reported as a wrong argument for the verb.
     fn within(
         &self,
         verb: char,
@@ -411,7 +414,8 @@ impl Item<'_> {
                 context.tick(text.len() as u64 / 16)?;
                 Some(Arg::Text(text.as_bytes().into()))
             }
-            // Go asks only a list or a map by itself whether it is an error.
+            // Go checks only an outermost list or map for whether it is an
+            // error value.
             Item::List(_) | Item::Map(_) if verb == 'w' && !inside => None,
             Item::List(_) | Item::Map(_) => return self.many(verb, spec, context, out),
         };

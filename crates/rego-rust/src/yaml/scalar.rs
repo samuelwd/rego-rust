@@ -1,5 +1,6 @@
-//! What a scalar means, by the rules of the library OPA uses
-//! (`go.yaml.in/yaml/v3`, `resolve`), which are neither YAML 1.1's nor 1.2's.
+//! Decides what a scalar means, by the rules of the library that OPA uses
+//! (`resolve` in `go.yaml.in/yaml/v3`). They differ from both YAML 1.1 and YAML
+//! 1.2.
 
 use crate::error::{EvalCode, Fault};
 use crate::json::Refused;
@@ -13,13 +14,13 @@ pub enum Scalar {
     Null,
     Bool(bool),
     Int(i128),
-    /// Infinite or no number too: JSON has neither, but a key may be one.
+    /// Can be infinite or NaN. JSON has no such numbers, but a key can be one.
     Float(f64),
     Text(String),
 }
 
-/// The scalar with the tag it is given, `int` for `!!int`. None is a plain one
-/// without a tag.
+/// Reads a scalar with the given tag, such as `int` for `!!int`. `None` means a
+/// plain scalar without a tag.
 pub fn read(text: &str, tag: Option<&str>) -> Result<Scalar, Refused> {
     let wrong = |kind: &str| Err(format!("yaml: cannot read {text:?} as !!{kind}").into());
     match (tag, tag.map_or(Scalar::Null, |_| plain(text))) {
@@ -30,7 +31,8 @@ pub fn read(text: &str, tag: Option<&str>) -> Result<Scalar, Refused> {
         | (Some("float"), found @ Scalar::Float(_)) => Ok(found),
         (Some("float"), Scalar::Int(n)) if i64::try_from(n).is_ok() => Ok(Scalar::Float(n as f64)),
         (Some(kind @ ("null" | "bool" | "int" | "float")), _) => wrong(kind),
-        // OPA reads these.
+        // OPA accepts timestamps, so this is reported as a limit of this
+        // engine, not as invalid YAML.
         (Some("timestamp"), _) => {
             let why = "a !!timestamp in a YAML text, which this engine cannot read";
             Err(Refused::Limit(Fault::new(EvalCode::Internal, why)))
@@ -43,7 +45,8 @@ pub fn read(text: &str, tag: Option<&str>) -> Result<Scalar, Refused> {
     }
 }
 
-/// The bytes as Go's JSON writes them: each that is no UTF-8 is U+FFFD.
+/// Decodes Base64. Each byte that isn't part of valid UTF-8 becomes U+FFFD, as
+/// when Go writes JSON.
 fn binary(text: &str) -> Option<String> {
     let text = text.replace(['\r', '\n'], "");
     let bytes = base64::engine::general_purpose::STANDARD.decode(text);
@@ -55,13 +58,13 @@ fn binary(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// Whether the library's reader lets the character stand in a text.
+/// Whether OPA's YAML library accepts the character in a text.
 /// <https://yaml.org/spec/1.2.2/#51-character-set>
 pub fn is_allowed(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | ' '..='~' | '\u{85}' | '\u{a0}'..='\u{fffd}' | '\u{10000}'..)
 }
 
-/// What a plain scalar without a tag is.
+/// Returns the meaning of a plain scalar without a tag.
 pub fn plain(text: &str) -> Scalar {
     match text {
         "" | "~" | "null" | "Null" | "NULL" => return Scalar::Null,
@@ -75,7 +78,8 @@ pub fn plain(text: &str) -> Scalar {
         _ => {}
     }
     let found = match text.as_bytes()[0] {
-        // Here an underscore must stand between digits.
+        // In a number that starts with a point, an underscore must be between
+        // digits.
         b'.' if text
             .split('_')
             .skip(1)
@@ -103,20 +107,21 @@ pub fn plain(text: &str) -> Scalar {
 }
 
 fn unsigned(digits: &str, base: u32) -> Option<u64> {
-    // Rust would take a sign.
+    // `from_str_radix` would also accept a sign.
     let is_digit = digits.starts_with(|c: char| c.is_digit(base));
     is_digit.then(|| u64::from_str_radix(digits, base).ok())?
 }
 
-/// `strconv.ParseInt`, in a base.
+/// Parses an integer like Go's `strconv.ParseInt` with the given base.
 fn signed(text: &str, base: u32) -> Option<i64> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let n = i128::from(unsigned(digits, base)?);
     i64::try_from(if text.starts_with('-') { -n } else { n }).ok()
 }
 
-/// `strconv.ParseInt` in the base that the text names, or `ParseUint`: 010 is
-/// 8, as in YAML 1.1.
+/// Parses an integer like Go's `strconv.ParseInt` with the base that the prefix
+/// names, or like `ParseUint` if there is no sign. A leading zero means octal,
+/// as in YAML 1.1: `010` is 8.
 fn int(text: &str) -> Option<i128> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (base, digits) = match digits.as_bytes() {
@@ -132,7 +137,8 @@ fn int(text: &str) -> Option<i128> {
     (is_plain || i64::try_from(n).is_ok()).then_some(n)
 }
 
-/// `[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?`, within a `float64`.
+/// Parses `[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?`. Returns `None`
+/// if the number is too large for a `float64`.
 fn float(text: &str) -> Option<Scalar> {
     let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     let rest = text.strip_prefix(['+', '-']).unwrap_or(text);
@@ -162,14 +168,14 @@ impl Scalar {
         })
     }
 
-    /// The scalar as a key: JSON has only strings.
+    /// Returns the scalar as an object key. JSON only has string keys.
     pub fn key(self) -> Result<String, String> {
         Ok(match self {
             Scalar::Null => return Err("yaml: a key must not be null".into()),
             Scalar::Bool(on) => on.to_string(),
             Scalar::Text(text) => text,
             Scalar::Int(n) => n.to_string(),
-            // OPA cuts it to 32 bits.
+            // OPA rounds such a key to a `float32`.
             Scalar::Float(n) => match n as f32 {
                 n if n.is_nan() => ".nan".into(),
                 f32::INFINITY => ".inf".into(),
@@ -185,7 +191,7 @@ fn number(text: &str) -> Result<Value, String> {
     Ok(Value(Repr::Number(number)))
 }
 
-/// A `float64` as Go's JSON writes it: `2.50` becomes 2.5.
+/// Formats a `float64` as Go's JSON does: `2.50` becomes `2.5`.
 fn json(value: f64) -> String {
     let size = value.abs();
     if size != 0.0 && !(1e-6..1e21).contains(&size) {
@@ -194,9 +200,10 @@ fn json(value: f64) -> String {
     value.to_string()
 }
 
-/// A number as Go's `%g` writes it: `1e+06`.
+/// Formats a number as Go's `%g` does, such as `1e+06`.
 pub fn shortest(value: impl Display + LowerExp) -> String {
-    // `d.ddde12`: the shortest digits that read back as the same number.
+    // `{:e}` gives `d.ddde12`, with the fewest digits that parse back to the
+    // same number.
     let shortest = format!("{value:e}");
     let (digits, exponent) = shortest.split_once('e').unwrap_or((&shortest, "0"));
     let power: i32 = exponent.parse().unwrap_or(0);

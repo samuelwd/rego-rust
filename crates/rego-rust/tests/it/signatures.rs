@@ -1,9 +1,10 @@
-//! Signatures, MACs and chains of certificates by keys of every kind, right and
-//! wrong, with the answers OPA 1.22.2 gave. The keys were made for this with
-//! OpenSSL, and the files hold no private one.
+//! Valid and invalid signatures, MACs, and certificate chains with every kind
+//! of key, compared with the results of OPA 1.22.2. The keys were made for this
+//! test with OpenSSL. The files contain no private key.
 //!
-//! Every build runs them. A build may end the evaluation where OPA has an answer,
-//! and never gives another: `ends` names the builds that do.
+//! Every build with `crypto` or `fips` runs these tests. A build can end the
+//! evaluation where OPA has a result, but never returns another result. `ends`
+//! names the builds that end it.
 
 use super::empty;
 use rego_rust::{Engine, EvalCode, Options, Value, json};
@@ -15,7 +16,7 @@ fn a_signature_is_judged_as_opa_does_or_ends_the_evaluation() {
         let line = json::parse(line).expect("a line is JSON");
         let text = |name: &str| line.get_str(name).and_then(Value::as_str);
         let (what, call) = (text("what").expect("a name"), text("call").expect("a call"));
-        // An error must not become a yes behind a `not` either.
+        // The error must also end a `not`, which could otherwise be true.
         let policy = format!("package t\np := {call}\nq if not {call}\n");
         let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
         let ends = text("ends").is_some_and(|by| by == "every build" || cfg!(feature = "fips"));
@@ -33,9 +34,10 @@ fn a_signature_is_judged_as_opa_does_or_ends_the_evaluation() {
             let (p, q) = (ask("p"), ask("q"));
             let expected = match (ends, answer) {
                 (true, _) => (Err(EvalCode::Internal), Err(EvalCode::Internal)),
-                // With no value there is an error in strict mode.
+                // In strict mode, a call without a result is an error.
                 (_, None) if strict => (Err(EvalCode::Builtin), Err(EvalCode::Builtin)),
-                // A call with a reference behind it is made before the `not`.
+                // OPA evaluates a call that is followed by a reference before
+                // the `not`.
                 (_, None) if call.ends_with("[0]") => (Ok(None), Ok(None)),
                 (_, answer) => {
                     let is_true = answer.and_then(Value::as_bool) == Some(true);

@@ -1,5 +1,5 @@
-//! Refuses rules that depend on themselves, as OPA does: evaluation then
-//! always ends.
+//! Refuses rules that depend on themselves, as OPA does. Without recursion, every evaluation
+//! ends.
 //! <https://www.openpolicyagent.org/docs/faq#recursion>
 
 use crate::error::{LoadCode, LoadError, Location};
@@ -7,36 +7,40 @@ use crate::plan::{Node, NodeId};
 use crate::value::Value;
 use std::collections::HashMap;
 
-/// How many documents may be looked at for paths with unknown keys.
+/// The maximum number of nodes that can be visited to resolve paths. A node counts each time
+/// that a new path leads to it, and once more when `children` sorts it by its key.
 const MAX_LOOKS: usize = 10_000_000;
 
-/// Which groups of rules and functions read which.
+/// The graph of which groups of rules and functions read which others.
 ///
-/// The groups come first in `edges`, and then the functions. The rest are no
-/// rules, but parts of the document that many rules may read, so that `n`
-/// rules that read `n` others make `2n` edges: for each node, all there is at
-/// it and all there is below it, and after those what paths with unknown keys
-/// may lead to.
+/// `edges` has first the groups, and then the functions. The remaining entries aren't rules.
+/// They stand for parts of `data` that many rules can read, so that `n` rules that read `n`
+/// others need only `2n` edges. For each node, there is one entry for everything at the node
+/// and one for everything below it. After these come entries for what paths with unknown keys
+/// can lead to.
 pub struct Graph {
     edges: Vec<Vec<usize>>,
     at: Vec<Location>,
     groups: usize,
-    /// The paths that were read, each a step further than another.
+    /// The paths that were read so far, as a tree: each path is one key longer than its
+    /// parent.
     paths: Vec<Reached>,
     looks: usize,
 }
 
-/// What a path leads to.
+/// What a path can lead to. A path with unknown keys can lead to many nodes.
 struct Reached {
-    /// The nodes it ends at that are no rule's, and may be gone on from.
+    /// The nodes at the end of the path that have no rules, from which a longer path can
+    /// continue.
     nodes: Vec<NodeId>,
-    /// The place in `edges` of the rules met on the way or at the end.
+    /// The entry in `edges` for the rules along the path or at its end.
     rules: Option<usize>,
-    /// The place of all there is at the path, once that was asked.
+    /// The entry in `edges` for everything that reading the path can read. Calculated when it
+    /// is first needed.
     all: Option<usize>,
-    /// The paths one key longer; `None` stands for any key.
+    /// The paths that are one key longer, by that key. `None` stands for an unknown key.
     longer: HashMap<Option<Value>, usize>,
-    /// The nodes' children by their key, once that was asked.
+    /// The children of `nodes` by their key. Calculated when it is first needed.
     by_key: Option<HashMap<Value, Vec<NodeId>>>,
 }
 
@@ -61,7 +65,7 @@ impl Graph {
         graph
     }
 
-    /// The place of all there is at a node.
+    /// Returns the entry in `edges` for everything at a node.
     fn all(&self, node: NodeId) -> usize {
         self.at.len() + 2 * node
     }
@@ -76,7 +80,8 @@ impl Graph {
     ) -> Result<(), LoadError> {
         self.at[from] = at.clone();
         for path in reads {
-            // To read any member of a document is to read all of it.
+            // Unknown keys at the end of a path are dropped, because reading any member of a
+            // value counts as reading the whole value.
             let known = path.iter().rposition(Option::is_some);
             let to = self.reach(nodes, &path[..known.map_or(0, |last| last + 1)]);
             self.edges[from].extend(to);
@@ -90,7 +95,7 @@ impl Graph {
         Ok(())
     }
 
-    /// A group's value holds the values of the rules below it.
+    /// Records that a group's value contains the values of the rules below its node.
     pub fn holds(&mut self, group: usize, node: NodeId) {
         let below = self.all(node) + 1;
         if self.edges[group].first() != Some(&below) {
@@ -98,7 +103,8 @@ impl Graph {
         }
     }
 
-    /// The place that leads to all the groups a path may read.
+    /// Returns the entry in `edges` that leads to all groups that a path can read, or `None`
+    /// if there are none.
     fn reach(&mut self, nodes: &[Node], path: &[Option<Value>]) -> Option<usize> {
         let mut at = 0;
         for key in path {
@@ -123,7 +129,8 @@ impl Graph {
         self.paths[at].all
     }
 
-    /// A place that leads to these.
+    /// Returns an entry in `edges` that leads to all entries in `to`. Adds one if there are
+    /// several.
     fn place(&mut self, to: Vec<usize>) -> Option<usize> {
         if to.len() > 1 {
             self.edges.push(to);
@@ -132,7 +139,8 @@ impl Graph {
         to.first().copied()
     }
 
-    /// Keeps what a path leads to, and gives its number.
+    /// Adds a path that leads to the nodes in `ends`, and returns its position in `paths`.
+    /// `rules` is the entry for the rules along the path so far.
     fn reached(&mut self, nodes: &[Node], rules: Option<usize>, ends: Vec<NodeId>) -> usize {
         self.looks += ends.len();
         let (ruled, ends): (Vec<NodeId>, _) = ends
@@ -151,7 +159,8 @@ impl Graph {
         self.paths.len() - 1
     }
 
-    /// The children of a path's nodes, or those with one key.
+    /// Returns the children of a path's nodes that have this key, or all children if the key
+    /// is unknown.
     fn children(&mut self, nodes: &[Node], at: usize, key: Option<&Value>) -> Vec<NodeId> {
         let here = &mut self.paths[at];
         let Some(key) = key else {
@@ -173,10 +182,11 @@ impl Graph {
         by_key.get(key).cloned().unwrap_or_default()
     }
 
-    /// For each place, those that read it.
+    /// Returns the reversed graph: for each entry in `edges`, the entries that read it.
     pub fn read_by(self, nodes: &[Node]) -> Vec<Vec<usize>> {
         let mut read_by = vec![Vec::new(); self.edges.len()];
-        // That a group's value holds what is below it makes none of it read.
+        // The edges from `holds` are left out: a group whose value contains the rules below
+        // it doesn't read those rules.
         let mut held = vec![usize::MAX; self.edges.len()];
         for (at, node) in nodes.iter().enumerate() {
             if let Some(group) = node.rules {
@@ -191,7 +201,8 @@ impl Graph {
         read_by
     }
 
-    /// These groups and functions, and all whose value rests on one of them.
+    /// Returns the given groups and functions, and all others whose value depends on one of
+    /// them.
     pub fn leading_to(&self, these: Vec<usize>) -> Vec<usize> {
         if these.is_empty() {
             return these;
@@ -215,7 +226,7 @@ impl Graph {
         found
     }
 
-    /// Refuses a group that depends on itself.
+    /// Refuses a group or function that depends on itself.
     pub fn check<'n>(&self, name: impl Fn(usize) -> &'n String) -> Result<(), LoadError> {
         #[derive(Clone, Copy, PartialEq)]
         enum Mark {
@@ -229,7 +240,8 @@ impl Graph {
             if marks[start] != Mark::New {
                 continue;
             }
-            // Depth first, with the way here kept beside each open group.
+            // A depth-first search. `way` is the path from the start to the current entry,
+            // with the edges of each entry that are still to follow.
             let mut way = vec![(start, self.edges[start].iter())];
             marks[start] = Mark::Open;
             while let Some((id, next)) = way.last_mut() {
@@ -240,7 +252,8 @@ impl Graph {
                         way.pop();
                     }
                     Some(to) if marks[*to] == Mark::Open => {
-                        // Some of these are no rules, but never all.
+                        // A cycle can include entries for paths, but at least one entry is
+                        // a rule or function.
                         let ring = way.iter().skip_while(|(id, _)| id != to);
                         let rules = ring.map(|(id, _)| *id).filter(|id| *id < self.at.len());
                         let rules: Vec<usize> = rules.collect();

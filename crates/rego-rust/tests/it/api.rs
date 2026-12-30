@@ -1,4 +1,4 @@
-//! The public API as a caller sees it.
+//! Tests of the public API.
 
 use crate::empty;
 use rego_rust::{
@@ -91,7 +91,7 @@ fn a_query_belongs_to_its_engine() {
     assert_eq!(error.code.as_str(), "wrong_engine");
 }
 
-/// A service keeps an engine beside its threads, and logs with `Debug`.
+/// A service shares an engine between its threads, and may log it with `Debug`.
 #[test]
 fn an_engine_crosses_threads_and_prints_no_policy() {
     fn crosses<T: Send + Sync + 'static>() {}
@@ -118,14 +118,16 @@ fn a_document_that_is_refused_says_why() {
             .zip('a'..)
             .map(|(to, from)| format!("{to}: &{to} [{}]\n", vec![format!("*{from}"); 9].join(", ")))
             .collect::<String>();
-    // OPA calls it too many aliases, and holds the number to be a zero.
+    // OPA also rejects this YAML text, because it has too many aliases. The
+    // JSON number is 0 in OPA, but this parser refuses it.
     assert_eq!(code(parse_yaml(&bomb)), ParseCode::Invalid);
     assert_eq!(code(json::parse("1e-2147483647")), ParseCode::Size);
     let error = json::parse("{").expect_err("it is no JSON").to_string();
     assert!(error.starts_with("invalid_document: "), "{error}");
 }
 
-/// More stack is taken as the text nests, on a thread that has little.
+/// The parser needs more stack for each level, and must also work on a thread
+/// with a small stack.
 #[test]
 fn a_document_is_read_as_deep_as_a_value_may_nest() {
     let read = || {
@@ -157,7 +159,8 @@ fn half_a_surrogate_pair_is_read_as_go_reads_it() {
     assert!(read(r#"["\ud800""#).is_err());
 }
 
-/// In a small object and in one that is sorted as a whole.
+/// Covers a small object and a large one, because small objects are sorted in
+/// another way at first.
 #[test]
 fn an_object_keeps_a_name_once_with_its_last_value() {
     for more in [0, 20] {
@@ -190,11 +193,32 @@ fn a_value_is_looked_into_by_its_kind() {
     assert_eq!(items[1].to_string(), "2.50");
     assert!(value.get_str("a").is_some_and(Value::is_null));
     assert_eq!(value.get_str("c").and_then(Value::as_bool), Some(true));
-    // One kind is never taken for another.
+    // The value of one type is never converted to another type.
     assert_eq!(value.as_str(), None);
     assert_eq!(items[0].as_bool(), None);
     assert_eq!(
         format!("{value:?}"),
         r#"{"a": null, "b": [1, 2.50], "c": true}"#
     );
+}
+
+/// Tests that a nested body in a query can declare a name again, as OPA allows.
+#[test]
+fn a_nested_body_in_a_query_can_redeclare_a_name() {
+    let engine = Engine::load(&[]).expect("no policies load");
+    for (text, answer) in [
+        ("x := 1; y := [x | x := 2]", "[2]"),
+        ("x := 1; y := [z | some x in [2]; z := x]", "[2]"),
+        ("x := 1; y := {k: x | some k, x in [5]}", r#"{"0":5}"#),
+        ("x := 1; y := [z | z := [x | x := 3]]", "[[3]]"),
+    ] {
+        let query = engine.query(text).expect("the query loads");
+        let results = engine
+            .eval(&query, &Value::object(vec![]), None, &Options::default())
+            .expect("the query is evaluated");
+        assert_eq!(results.len(), 1, "{text}");
+        let value = |name: &str| results[0].get(name).map(rego_rust::json::to_json);
+        assert_eq!(value("x").as_deref(), Some("1"), "{text}");
+        assert_eq!(value("y").as_deref(), Some(answer), "{text}");
+    }
 }

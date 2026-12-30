@@ -1,5 +1,5 @@
-//! What Rego says about itself: `rego.parse_module`, and the annotations
-//! `rego.metadata.chain` and `rego.metadata.rule` give.
+//! Functions about Rego itself: `rego.parse_module`, and the annotations that
+//! `rego.metadata.chain` and `rego.metadata.rule` return.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/rego>
 
 pub mod annotations;
@@ -14,15 +14,17 @@ use crate::program::MAX_SOURCE;
 use crate::value::Value;
 use std::sync::Arc;
 
-/// What the tree takes for a token, in bytes.
+/// The size in bytes that the syntax tree takes for each token.
 const TREE: usize = 200;
-/// What the tree takes in addition for each statement, in a list that doubles.
+/// The additional size for each statement, in a list that doubles its capacity
+/// as it grows.
 const STATEMENT: usize = 2 * size_of::<Stmt>();
-/// What a template string takes in addition: its parts, and the lists of them and of their
-/// tokens, which begin with room for four.
+/// The additional size for a template string: its parts, and the lists of the parts and of
+/// their tokens. Each list starts with room for four.
 const TEMPLATE: usize = 4 * (size_of::<TemplatePart>() + size_of::<Part>() + size_of::<Token>());
-/// What a comment counts, in bytes, beside its text: two objects with five names.
-/// [`module::write`] doubles it, and they take up to twice as much again.
+/// The size in bytes to count for a comment, in addition to its text: two objects with
+/// five names. [`module::write`] doubles the number, and the objects can take twice as
+/// much again.
 const COMMENT: usize = 128;
 
 pub fn parse_module(context: &mut Context, args: &[Value]) -> Out {
@@ -32,8 +34,8 @@ pub fn parse_module(context: &mut Context, args: &[Value]) -> Out {
         return Err(Fault::new(EvalCode::Size, message).into());
     }
     context.tick(source.len() as u64)?;
-    // Each byte can be a token, and the tree has a term or more for most tokens. Each `#`
-    // can be a comment.
+    // Each byte can be a token, and the tree has at least one term for most tokens. Each
+    // `#` can start a comment.
     let comments = source.bytes().filter(|b| *b == b'#').count();
     let tokens = source.len().saturating_mul(size_of::<Token>());
     context.room(tokens.saturating_add(comments.saturating_mul(COMMENT)))?;
@@ -54,7 +56,8 @@ fn read(context: &mut Context, name: &str, source: &str) -> Out {
     context.room(tree)?;
     let tokens: Arc<[Token]> = tokens.into();
     let module = parser::module_of(file.clone(), tokens.clone()).map_err(unread)?;
-    // The values are made beside the tree. It counts half, as they may take twice their size.
+    // The values are made while the tree still exists. The tree counts half, because values
+    // may take twice their counted size.
     let held = tree as u64 / 2;
     context.size -= held;
     let made = module::write(context, name, source, &module, tokens, comments);
@@ -62,12 +65,12 @@ fn read(context: &mut Context, name: &str, source: &str) -> Out {
     made
 }
 
-/// The most that the tree of these tokens takes.
+/// Returns the largest size that the syntax tree of these tokens can take.
 fn in_tree(tokens: &[Token]) -> usize {
     let mut taken = 0_usize;
     let mut row = 0;
     for token in tokens {
-        // A statement begins on a line of its own, or after one of these.
+        // A statement begins on a new line, or after one of these symbols.
         let begins = token.row != row;
         let more = match &token.tok {
             Tok::Sym(";" | "{" | "|") => STATEMENT,
@@ -86,19 +89,21 @@ fn in_tree(tokens: &[Token]) -> usize {
     taken
 }
 
-/// Why there is no tree. What OPA could read is no failure of the module's.
+/// Returns the error for a module without a syntax tree. If OPA could parse the
+/// module, the error ends the evaluation instead of only failing the call.
 fn unread(error: LoadError) -> Failure {
     let code = match error.code {
         LoadCode::TooLarge => EvalCode::Depth,
-        // The parser of OPA has no such errors: its compiler finds them later.
+        // OPA's parser accepts these modules, and its compiler reports the
+        // errors later.
         LoadCode::Unsupported | LoadCode::Compile => EvalCode::Internal,
         _ => return Failure::Failed(error.to_string()),
     };
     Fault::new(code, error.to_string()).into()
 }
 
-/// These two are answered when a policy is loaded. A call that is left is
-/// one outside a rule.
+/// Calls of these two functions are replaced when a policy is loaded. A call
+/// that is still evaluated is outside a rule.
 pub fn metadata_chain(_: &mut Context, _: &[Value]) -> Out {
     failed("the rego.metadata.chain function must only be called within the scope of a rule")
 }

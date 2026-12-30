@@ -1,4 +1,4 @@
-//! Checks the signatures of bundles: `.signatures.json` has a JSON Web Token that
+//! Checks the signatures of bundles. `.signatures.json` contains a JSON Web Token that
 //! lists the hash of each file.
 
 use std::collections::BTreeMap;
@@ -23,7 +23,7 @@ use crate::files;
 use crate::load::Failure;
 use crate::texts::{cut, hex};
 
-/// The largest file with a key.
+/// The largest size of a key file in bytes.
 const LARGEST_KEY: usize = 64 << 10;
 
 const RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
@@ -33,11 +33,12 @@ const P384: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.132.0.34");
 const P521: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.132.0.35");
 const ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
 
-/// An algorithm of a token (RFC 7518, section 3.1), and what checks it.
+/// The name of a signature algorithm (RFC 7518, section 3.1), and its implementation.
 type Scheme = (&'static str, &'static dyn VerificationAlgorithm);
 
-/// The algorithms that go with a public key, and its bits. HMAC is none of them:
-/// whoever can check that can sign with it. An RSA key has 2048 bits at least.
+/// Returns the signature algorithms that a public key can be used with, and the bits
+/// of the key. HMAC isn't supported, because anyone who can verify an HMAC can also
+/// create one. RSA keys must have at least 2048 bits.
 fn schemes_of(pem: &str) -> Option<(Vec<Scheme>, Vec<u8>)> {
     let key = if let Ok(der) = CertificateDer::from_pem_slice(pem.as_bytes()) {
         let certificate = Certificate::from_der(&der).ok()?;
@@ -72,14 +73,14 @@ fn schemes_of(pem: &str) -> Option<(Vec<Scheme>, Vec<u8>)> {
     Some((schemes, bits))
 }
 
-/// The algorithms of the hashes of files.
+/// The hash algorithms for files.
 const HASHES: [(&str, &Algorithm); 3] = [
     ("SHA-256", &SHA256),
     ("SHA-384", &SHA384),
     ("SHA-512", &SHA512),
 ];
 
-/// A public key, and the algorithms that go with its kind.
+/// A public key, and the signature algorithms for its type.
 struct Key {
     id: String,
     bits: Vec<u8>,
@@ -92,12 +93,14 @@ pub(crate) struct Keys {
     scope: String,
 }
 
-/// A text from a bundle as an error shows it: quoted, and not too long.
+/// Formats a text from a bundle for an error message: quoted and shortened.
 pub(crate) fn shown(text: &str) -> String {
     format!("{:?}", cut(text, 100))
 }
 
-/// What the token has of the signer, and nobody has checked before the signature.
+/// Returns a text member of the token's header or payload, or `None` if the member is
+/// missing, null, or empty. Before the signature is verified, the text must not be
+/// trusted.
 fn text_member<'v>(value: &'v Value, name: &str) -> Result<Option<&'v str>, String> {
     let member = value.get_str(name).filter(|member| !member.is_null());
     let text = member.map(|member| {
@@ -108,10 +111,10 @@ fn text_member<'v>(value: &'v Value, name: &str) -> Result<Option<&'v str>, Stri
     Ok(text.transpose()?.filter(|text| !text.is_empty()))
 }
 
-/// A time of the token in seconds since 1970.
+/// Returns a time from the token, in seconds since 1970.
 fn time_member(value: &Value, name: &str) -> Result<Option<f64>, String> {
     let time = value.get_str(name).map(|time| {
-        // A string would be quoted.
+        // The JSON of a string has quotes, so it doesn't parse as a number.
         let time = json::to_json(time).parse::<f64>().ok();
         time.filter(|time| time.is_finite())
             .ok_or_else(|| format!("the token's {name} isn't a time"))
@@ -120,8 +123,8 @@ fn time_member(value: &Value, name: &str) -> Result<Option<f64>, String> {
 }
 
 impl Keys {
-    /// Reads the keys of the settings, if they have any. What they're made of is added
-    /// to the hash.
+    /// Reads the keys named in the settings, or returns `None` if there are none. The
+    /// scope, the IDs, and the key files are added to `hash`.
     pub fn read(config: &Config, hash: &mut Context) -> Result<Option<Self>, Failure> {
         if config.verify_keys.is_empty() {
             return Ok(None);
@@ -137,7 +140,7 @@ impl Keys {
         Keys::new(files, config.verify_scope.clone()).map(Some)
     }
 
-    /// Takes IDs, files, and their contents.
+    /// Creates the keys from their IDs, file paths, and file contents.
     pub fn new(files: Vec<(String, &Path, String)>, scope: String) -> Result<Self, Failure> {
         let key = |(id, path, pem): (String, &Path, String)| {
             let what = "not a public key or certificate in PEM (RSA, EC, or Ed25519)";
@@ -148,10 +151,12 @@ impl Keys {
         Ok(Keys { keys, scope })
     }
 
-    /// Checks the token of a `.signatures.json`, and gives the files that it lists.
+    /// Verifies the token in the text of a `.signatures.json`, and returns the files
+    /// that it lists.
     pub fn verify(&self, text: &str, now: u64) -> Result<Listed, String> {
         let value = json::parse(text).map_err(|_| "not valid JSON")?;
-        // `opa build` names OPA's own way to sign, and `opa sign` names none.
+        // `opa build` writes the name of OPA's default plugin, and `opa sign` writes
+        // no name.
         let plugin = value.get_str("plugin");
         if plugin.is_some_and(|name| !["", "_default"].iter().any(|own| *name == (*own).into())) {
             return Err("signatures of a plugin aren't supported".into());
@@ -172,7 +177,7 @@ impl Keys {
         };
         let (header, payload) = (&object(header)?, &object(payload)?);
         let signature = decoded(signature)?;
-        // It names what a reader must know to understand the token.
+        // `crit` lists extensions that a verifier must understand to accept the token.
         if header.get_str("crit").is_some() {
             return Err("the token has a crit header, which isn't supported".into());
         }
@@ -196,7 +201,8 @@ impl Keys {
             .verify(signed.as_bytes(), &signature)
             .map_err(|_| format!("the signature isn't one of the key {:?}", key.id))?;
 
-        // From here on, it's what the signer wrote.
+        // The signature is valid, so from here on the payload is known to come from
+        // the signer.
         let now = now as f64;
         if time_member(payload, "exp")?.is_some_and(|end| end <= now) {
             return Err("the signature has expired".into());
@@ -233,19 +239,20 @@ impl Keys {
     }
 }
 
-/// The files that a signature lists, with their hashes, until each is found.
+/// The files that a signature lists, with their hashes. Each file is removed when its
+/// check begins, so a second file with the same path is refused.
 #[derive(Debug)]
 pub(crate) struct Listed(BTreeMap<String, (&'static Algorithm, String)>);
 
-/// A value as `opa sign` hashes it: with sorted keys, without spaces, and with only
-/// those characters escaped that JSON or JavaScript asks for.
+/// Returns a value in the form that `opa sign` hashes: keys sorted, no spaces, and
+/// only the escapes that JSON or JavaScript requires.
 fn canonical(value: &Value) -> String {
     let text = json::to_json(value);
     let mut out = String::with_capacity(text.len());
     let mut rest = text.as_str();
     while let Some(at) = rest.find('\\') {
         out.push_str(&rest[..at]);
-        // Two characters, or six with `\u`.
+        // An escape has two characters, or six if it starts with `\u`.
         let length = if rest[at..].starts_with("\\u") { 6 } else { 2 };
         let end = (at + length).min(rest.len());
         out.push_str(match &rest[at..end] {
@@ -261,7 +268,8 @@ fn canonical(value: &Value) -> String {
 }
 
 impl Listed {
-    /// Checks a file against its hash. Of a manifest or data it's that of the value.
+    /// Checks a file against its listed hash. The hash of a manifest or data file
+    /// covers its value, not its bytes.
     pub fn check(&mut self, names: &[String], bytes: &[u8]) -> Result<(), String> {
         let path = names.join("/");
         let (algorithm, want) = self
@@ -285,7 +293,7 @@ impl Listed {
         }
     }
 
-    /// Checks that no file is missing.
+    /// Checks that every listed file was found.
     pub fn finish(self) -> Result<(), String> {
         match self.0.keys().next() {
             Some(name) => Err(format!(

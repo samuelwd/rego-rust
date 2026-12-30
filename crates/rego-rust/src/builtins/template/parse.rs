@@ -1,4 +1,5 @@
-//! A template's tokens into trees, as `text/template/parse/parse.go` does.
+//! Parses a template's tokens into trees, as Go's
+//! `text/template/parse/parse.go` does.
 
 use super::MAIN;
 use super::functions::Function;
@@ -7,7 +8,9 @@ use crate::builtins::{Context, Failure};
 use crate::error::{EvalCode, Fault};
 use std::collections::HashMap;
 
-/// How deep blocks and brackets may nest. Go has no limit for blocks.
+/// How deep the parser's calls can nest. A block takes two levels, one for the
+/// control and one for its body, and a pair of parentheses takes one. Go has no
+/// limit for blocks.
 const MAX_DEPTH: usize = 1000;
 
 pub type List<'t> = Vec<Node<'t>>;
@@ -26,7 +29,8 @@ pub enum Node<'t> {
 
 #[derive(Debug)]
 pub struct Pipe<'t> {
-    /// The variables it gives a value to, and whether they exist already.
+    /// The variables that the pipeline sets. `assign` distinguishes assignment
+    /// with `=` from declaration with `:=`.
     pub names: Vec<&'t str>,
     pub assign: bool,
     pub commands: Vec<Vec<Operand<'t>>>,
@@ -46,13 +50,13 @@ pub enum Operand<'t> {
     /// `$x.a.b`
     Variable(&'t str, Vec<&'t str>),
     Pipe(Pipe<'t>),
-    /// `(pipe).a.b`, or a function's name and fields.
+    /// `(pipe).a.b`, or a function's name with fields.
     Chain(Box<Operand<'t>>, Vec<&'t str>),
 }
 
 type Result<T> = std::result::Result<T, Failure>;
 
-/// The templates by name.
+/// The parsed templates, by name.
 pub type Templates<'t> = HashMap<String, List<'t>>;
 
 fn fail<T>(message: impl Into<String>) -> Result<T> {
@@ -62,7 +66,7 @@ fn fail<T>(message: impl Into<String>) -> Result<T> {
 struct Parser<'t> {
     tokens: Vec<Tok<'t>>,
     at: usize,
-    /// The variables in sight.
+    /// The variables in scope.
     names: Vec<&'t str>,
     ranges: usize,
     depth: usize,
@@ -76,8 +80,8 @@ enum Ended {
     Else,
 }
 
-/// What the tree takes for a token, in bytes: a node of its own, or a list with
-/// places for four.
+/// The size of the tree for each token, in bytes: a node of its own, or a list
+/// with room for four entries.
 const TREE: usize = 200;
 
 pub fn templates<'t>(context: &mut Context, text: &'t str) -> Result<Templates<'t>> {
@@ -115,7 +119,7 @@ pub fn templates<'t>(context: &mut Context, text: &'t str) -> Result<Templates<'
     Ok(parser.templates)
 }
 
-/// Whether nothing is there but spaces.
+/// Returns whether the list contains only white space.
 fn is_empty(list: &[Node]) -> bool {
     list.iter()
         .all(|n| matches!(n, Node::Text(text) if text.trim().is_empty()))
@@ -132,7 +136,7 @@ impl<'t> Parser<'t> {
         tok
     }
 
-    /// The next token that is no space.
+    /// Returns the next token that isn't a space.
     fn next_word(&mut self) -> Tok<'t> {
         while self.peek() == Tok::Space {
             self.at += 1;
@@ -154,7 +158,7 @@ impl<'t> Parser<'t> {
         }
     }
 
-    /// Reads one level deeper, with stack enough for it.
+    /// Reads one level deeper, with enough stack for it.
     fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if self.depth >= MAX_DEPTH {
             return Err(Fault::new(EvalCode::Depth, "a template nests too deep").into());
@@ -165,7 +169,9 @@ impl<'t> Parser<'t> {
         out
     }
 
-    /// Of two templates of one name the one that is not empty stays.
+    /// Adds a template. A new definition replaces an empty one. An empty
+    /// definition leaves a nonempty one in place. Two nonempty definitions
+    /// with the same name are an error.
     fn add(&mut self, name: String, list: List<'t>) -> Result<()> {
         match self.templates.get(&name) {
             Some(known) if !is_empty(known) => {
@@ -187,8 +193,9 @@ impl<'t> Parser<'t> {
         self.body_of(name)
     }
 
-    /// A template's body up to its `{{end}}`: it sees no variable but `$`,
-    /// and no loop around it.
+    /// Reads a template's body up to its `{{end}}`. Only `$` is initially in
+    /// scope. The body can declare its own variables but can't break or
+    /// continue a loop outside the definition.
     fn body_of(&mut self, name: String) -> Result<()> {
         let names = std::mem::replace(&mut self.names, vec!["$"]);
         let ranges = std::mem::take(&mut self.ranges);
@@ -201,7 +208,7 @@ impl<'t> Parser<'t> {
         self.add(name, list)
     }
 
-    /// A text in quotes.
+    /// Reads a quoted text.
     fn text(&mut self) -> Result<String> {
         if let Tok::Quoted(text) = self.next_word() {
             return literal(text);
@@ -225,7 +232,8 @@ impl<'t> Parser<'t> {
         })
     }
 
-    /// What an action says, or how it ends the list it is in.
+    /// Reads an action. Returns its node, or how the action ends the current
+    /// list.
     fn action(&mut self) -> Result<std::result::Result<Node<'t>, Ended>> {
         let Tok::Name(word) = self.peek_word() else {
             return Ok(Ok(Node::Action(self.pipe("command", Tok::Close)?)));
@@ -268,7 +276,8 @@ impl<'t> Parser<'t> {
                 return Ok(Err(Ended::End));
             }
             "else" => {
-                // `{{else if` and `{{else with` leave the word for `control`.
+                // `{{else if` and `{{else with` leave the keyword for
+                // `control`.
                 if !matches!(self.peek_word(), Tok::Name("if" | "with")) {
                     self.expect_close()?;
                 }
@@ -370,7 +379,7 @@ impl<'t> Parser<'t> {
         Ok(pipe)
     }
 
-    /// Operands with spaces between, up to a `|`, which is taken, or a
+    /// Reads operands separated by spaces, up to a `|`, which is consumed, or a
     /// closing bracket.
     fn command(&mut self) -> Result<Vec<Operand<'t>>> {
         let mut out = Vec::new();
@@ -464,12 +473,11 @@ impl<'t> Parser<'t> {
 }
 
 fn literal(text: &str) -> Result<String> {
-    match unquoted(text) {
-        Some(text) => Ok(text),
-        None if text.contains("\\x") || text.contains(['1', '2', '3']) => {
-            let message = "a text in a template is no UTF-8, which this engine cannot hold";
-            Err(Fault::new(EvalCode::Internal, message).into())
-        }
-        None => fail("invalid syntax"),
-    }
+    let Some(bytes) = unquoted(text) else {
+        return fail("invalid syntax");
+    };
+    String::from_utf8(bytes).map_err(|_| {
+        let message = "a text in a template is no UTF-8, which this engine cannot hold";
+        Fault::new(EvalCode::Internal, message).into()
+    })
 }

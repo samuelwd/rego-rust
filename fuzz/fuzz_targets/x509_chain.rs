@@ -1,15 +1,17 @@
 #![no_main]
-//! Chains whose signatures are right, so that a mutation reaches the rules
-//! behind them: name constraints, policies, path lengths, uses.
+//! Tests certificate chains with valid signatures, so that a mutation reaches
+//! the rules that are checked after the signatures: name constraints, policies,
+//! path lengths, and key usages.
 //!
-//! The bytes are one record a certificate: subject and issuer (4 bits each),
-//! key and signer (4 bits each), what kind it is, two bytes of length, and that
-//! many bytes of extensions, which go into the certificate as they stand. The
-//! keys are made up here from fixed seeds.
+//! The input has one record for each certificate: the subject and the issuer (4
+//! bits each), the key and the signer (4 bits each), a byte for the kind of
+//! certificate, two bytes for a length, and that many bytes of extensions,
+//! which are put into the certificate unchanged. The keys are made here from
+//! fixed seeds.
 //!
-//! The kind's two lowest bits are the version. With its highest bit set, the
-//! bytes begin with a rule for many names, long ones too, as no input this
-//! short could hold them: see `many`.
+//! The two lowest bits of the kind are the version. If its highest bit is set,
+//! the extensions start with a description of many names, which can be long. An
+//! input this short couldn't contain them itself. See `many`.
 #[path = "common.rs"]
 mod common;
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
@@ -50,13 +52,16 @@ fn name(i: u8) -> Vec<u8> {
 }
 
 const ED: &[u8] = &[0x30, 5, 6, 3, 0x2b, 0x65, 0x70];
-/// As much of one list of names as still fits in a text the engine reads.
+/// The most bytes that the repeated names of one extension take, so that the
+/// whole chain still fits in a text that the engine reads.
 const LIST: usize = 384 * 1024;
 
-/// One extension from five bytes and a text: a list of names (0), or what an
-/// authority permits (1) or excludes (2); the kind of name; how often it comes,
-/// a power of two; how many times an `a` stands before the text, another or none;
-/// and how long the text is. A rule that says `b` ends an authority's list.
+/// Makes one extension from five bytes and a text. The bytes are: whether the
+/// extension is a list of names (0), or the names that an authority permits (1)
+/// or excludes (2); the kind of name; how often the name occurs, as a power of
+/// two, up to the size `LIST`; how many `a` are put before the text, which is
+/// zero or a power of two; and the length of the text. The list of an authority
+/// ends with a rule for the name `b`.
 fn many(bytes: &[u8]) -> Option<(Vec<u8>, &[u8])> {
     let ([list, kind, times, stretch, length], rest) = bytes.split_first_chunk::<5>()?;
     let (text, rest) = rest.split_at_checked((*length as usize).min(rest.len()))?;
@@ -64,7 +69,7 @@ fn many(bytes: &[u8]) -> Option<(Vec<u8>, &[u8])> {
     let one = tlv(tag, &[&vec![b'a'; (1 << (stretch % 20)) >> 1], text]);
     let list = list % 3;
     let entry = |name: Vec<u8>| if list == 0 { name } else { tlv(0x30, &[&name]) };
-    // The rule after the long ones, which their names keep to.
+    // The short rule after the long ones, which the leaf's names can match.
     let last = if list == 0 {
         Vec::new()
     } else {

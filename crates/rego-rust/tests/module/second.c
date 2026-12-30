@@ -1,8 +1,11 @@
-/* A provider for the tests of ../module.rs, and for nothing else. Its algorithms
- * say `fips=yes`, as the module's do, and give sevens for every digest, MAC,
- * signature and secret. SECOND names what it has: a digest, a kind of key with what
- * is done with it, `generate`, which are Ed25519 keys that it can only make, or
- * `signatures`, which are signatures and a key exchange without their keys. */
+/* An OpenSSL provider for the tests of ../module.rs. Its algorithms claim
+ * `fips=yes`, as the module's do. Every digest, MAC, signature, and shared secret
+ * is 32 bytes of the value 7, and every signature verifies. The variable SECOND
+ * selects its algorithms:
+ *   a digest      only this digest
+ *   a kind of key this kind of key, and all signatures, MACs, and ECDH
+ *   generate      Ed25519 keys that the provider can generate but not import
+ *   signatures    all signatures, MACs, and ECDH, without any kind of key */
 #include <openssl/core.h>
 #include <openssl/core_dispatch.h>
 #include <openssl/core_names.h>
@@ -29,14 +32,15 @@ static int sevens(void *context, unsigned char *out, size_t *length, size_t size
     return 1;
 }
 
-/* No type: whoever holds a key may hand it over as it likes. */
+/* The provider declares no import parameters. Its import callback accepts
+ * any parameters for the selected key type. */
 static const OSSL_PARAM *types(int selection) {
     (void)selection;
     static const OSSL_PARAM NONE[] = {OSSL_PARAM_END};
     return NONE;
 }
 
-/* What an EC key is used with has other names than the key. */
+/* The algorithms that use an EC key have other names than the key. */
 static const char *ec_name(int operation) {
     return operation == OSSL_OP_KEYEXCH ? "ECDH" : "ECDSA";
 }

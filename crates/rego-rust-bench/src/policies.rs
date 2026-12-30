@@ -1,6 +1,6 @@
-//! Made-up policies whose rules may or may not exist, load or hold: what a
-//! policy says about who may do what goes wrong first where a rule holds that
-//! OPA refuses or gives no value.
+//! Made-up policies whose rules may or may not exist, load, or hold. For an
+//! authorization policy, the most serious fault is a rule that holds here while
+//! OPA refuses the policy or gives the rule no value.
 
 mod functions;
 mod heads;
@@ -10,9 +10,9 @@ mod scopes;
 
 use crate::calls::Draw;
 
-/// A policy with what is asked of it.
+/// A policy with the questions about it.
 pub struct Case {
-    /// The first is `package t`.
+    /// The policy's modules. The first one is `package t`.
     pub modules: Vec<String>,
     pub data: &'static str,
     pub input: &'static str,
@@ -22,7 +22,8 @@ pub struct Case {
 
 type Maker = fn(&mut Draw) -> Case;
 
-/// The kinds of policies: the letter a case's name starts with, and its maker.
+/// The kinds of policies. Each has the letter that starts its cases' names, and
+/// the function that makes a case.
 pub const KINDS: [(char, Maker); 5] = [
     ('h', heads::case),
     ('s', safety::case),
@@ -32,12 +33,12 @@ pub const KINDS: [(char, Maker); 5] = [
 ];
 
 impl Draw {
-    /// Whether something happens that does so many times in a hundred.
+    /// Returns `true` with a probability of `of_100` percent.
     fn chance(&mut self, of_100: usize) -> bool {
         self.below(100) < of_100
     }
 
-    /// So many different members of a list, in any order.
+    /// Returns up to `count` different members of a list, in random order.
     fn some_of<'t>(&mut self, list: &[&'t str], count: usize) -> Vec<&'t str> {
         let mut left = list.to_vec();
         let taken = count.min(left.len());
@@ -47,8 +48,8 @@ impl Draw {
     }
 }
 
-/// Adds rules `q0`, `q1` and so on, to the policy or `apart` from it, and the
-/// policy to the modules.
+/// Adds the rules `q0`, `q1`, and so on to the policy, or to a package of their
+/// own if `apart` is true. Then puts the policy first in the modules.
 fn ask(
     questions: Vec<String>,
     apart: bool,

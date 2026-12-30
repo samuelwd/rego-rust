@@ -1,5 +1,6 @@
-//! Signatures and MACs. This file says which algorithms a key may be used with,
-//! and what each costs. `primitives` does the rest.
+//! Signatures and MACs. This file has the rules for which algorithm a key can
+//! be used with, and the cost of each operation. `primitives` does the
+//! cryptography.
 
 use super::der::{Der, INTEGER, SEQUENCE};
 use super::keys::{Curve, Level, Private, Public, RsaPrivate, RsaPublic};
@@ -7,7 +8,7 @@ use super::{Context, Failure, failed, unable};
 pub use crate::builtins::primitives::{Hash, Padding};
 use crate::builtins::primitives::{RsaParts, Work, extra, signatures};
 
-/// The kind of signature an algorithm's name stands for.
+/// The kind of signature that an algorithm uses.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Scheme {
     Mac(Hash),
@@ -16,8 +17,8 @@ pub enum Scheme {
     Ed25519,
 }
 
-/// A check costs steps by the time it takes: about one for each tenth of a
-/// microsecond.
+/// Returns the steps for verifying a signature with this key. One step is about
+/// a tenth of a microsecond.
 fn cost(key: &Public) -> u64 {
     match key {
         Public::Rsa(key) => {
@@ -38,8 +39,9 @@ fn cost(key: &Public) -> u64 {
     }
 }
 
-/// Whether the signature is the key's. `false` too when the key is of another
-/// kind than the scheme needs: the token never chooses how a key is used.
+/// Returns whether the signature was made with this key. Returns `false` if the
+/// key is of a different kind than the scheme needs, so a token can't choose
+/// how a key is used.
 pub fn verify(
     context: &mut Context,
     key: &Public,
@@ -53,7 +55,7 @@ pub fn verify(
             verify_rsa(key, padding, hash, message, signature)
         }
         (Scheme::Ecdsa(hash), Public::Ec { curve, point }) => {
-            // OPA parts a signature in the middle, whatever its length.
+            // OPA splits a signature in the middle, whatever its length.
             let (r, s) = signature.split_at(signature.len() / 2);
             if *curve == Curve::P224 {
                 return on_p224(r, s);
@@ -73,9 +75,10 @@ pub fn verify(
     }
 }
 
-/// Whether an Ed25519 key is written in a form that Go takes, and that RFC 8032
-/// and this library refuse: with a `y` of the field's prime or more, or with a
-/// sign for the `x` of 0, whose `y` is 1 or one less than the prime.
+/// Returns whether an Ed25519 key has a form that Go accepts, but RFC 8032 and
+/// this library refuse: with a `y` that isn't less than the field's prime, or
+/// with the sign bit set although `x` is 0, which is the case if `y` is 1 or
+/// the prime minus 1.
 fn is_loose(key: &[u8]) -> bool {
     let Ok([first, middle @ .., last]) = <&[u8; 32]>::try_from(key) else {
         return false;
@@ -85,7 +88,7 @@ fn is_loose(key: &[u8]) -> bool {
     past(0xed) || last & 0x80 != 0 && (past(0xec) || *first == 1 && all(0) && last & 0x7f == 0)
 }
 
-/// A certificate's own signature, which is in ASN.1 for ECDSA.
+/// Verifies the signature of a certificate, which uses ASN.1 for ECDSA.
 pub fn verify_asn1(
     context: &mut Context,
     key: &Public,
@@ -124,9 +127,10 @@ pub fn verify_ml_dsa(
     }
 }
 
-/// A signature said to be by a key on P-224. It is none when one of its numbers
-/// is zero or longer than the curve's, and nearly every signature by a key on
-/// another curve is of that kind.
+/// Handles a signature for a key on P-224. The signature is invalid if one of
+/// its numbers is zero or longer than 28 bytes, which is the case for nearly
+/// every signature with a key on a larger curve. Otherwise the evaluation ends,
+/// because this engine can't verify the signature.
 fn on_p224(r: &[u8], s: &[u8]) -> Result<bool, Failure> {
     let possible = |number: &[u8]| {
         let first = number.iter().position(|b| *b != 0);
@@ -138,7 +142,7 @@ fn on_p224(r: &[u8], s: &[u8]) -> Result<bool, Failure> {
     Ok(false)
 }
 
-/// The two numbers of a signature in ASN.1, each above nothing.
+/// Returns the two numbers of an ASN.1 signature, which can't be negative.
 fn two_numbers(signature: &[u8]) -> Option<(&[u8], &[u8])> {
     let mut all = Der(signature);
     let mut inner = all.read(SEQUENCE, "").ok()?;
@@ -150,8 +154,9 @@ fn two_numbers(signature: &[u8]) -> Option<(&[u8], &[u8])> {
     (all.is_empty() && inner.is_empty()).then_some(both)
 }
 
-/// The two numbers as ASN.1 has them. `None` when they are longer than any
-/// curve's, which no check would pass.
+/// Encodes the two numbers in ASN.1. Returns `None` if one is zero or longer
+/// than the numbers of any supported curve, because such a signature is never
+/// valid.
 fn ecdsa_der(r: &[u8], s: &[u8]) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(144);
     for number in [r, s] {
@@ -175,7 +180,7 @@ fn ecdsa_der(r: &[u8], s: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// What Go's `crypto/rsa` asks of a public key before it uses it.
+/// Returns whether a public key meets the requirements of Go's `crypto/rsa`.
 fn sound(key: &RsaPublic) -> bool {
     key.bits() >= 1024
         && key.n.last().is_some_and(|b| b & 1 == 1)
@@ -195,7 +200,8 @@ fn verify_rsa(
         return Ok(false);
     }
     if cfg!(feature = "fips") && key.bits() < 2048 {
-        // The module itself would still check one (SP 800-131A, "legacy use").
+        // The FIPS module itself would still verify with such a key (SP
+        // 800-131A, "legacy use").
         return unable(
             "check a signature by an RSA key of less than 2048 bits, which FIPS mode refuses",
         );
@@ -215,7 +221,8 @@ fn verify_rsa(
     signatures::verify_rsa([&key.n, &e[first..]], padding, hash, message, signature)
 }
 
-/// Compares in a time that says nothing of where the two differ.
+/// Verifies a MAC. The time of the comparison doesn't depend on where the two
+/// values differ.
 pub fn verify_mac(
     context: &mut Context,
     secret: &[u8],
@@ -227,10 +234,13 @@ pub fn verify_mac(
     signatures::verify_mac(hash, secret, message, tag)
 }
 
-/// A public key is no secret, so nothing is signed with one.
+/// What the error says if an Ed25519 key, public or private, is given for an HS
+/// signature. A public key isn't secret, so it's never used as the secret of a
+/// signature.
 pub const ED25519_SECRET: &str = "make an HS signature with an Ed25519 key";
 
-/// Signs as a token holds a signature: ECDSA's two numbers side by side.
+/// Signs a message. The signature has the form that tokens use, which for ECDSA
+/// is the two numbers next to each other.
 pub fn sign(
     context: &mut Context,
     key: &Private,

@@ -1,4 +1,4 @@
-//! The Policy API.
+//! Tests of the Policy API.
 
 use std::fs::{create_dir_all, write};
 
@@ -134,7 +134,8 @@ fn a_client_of_decisions_needs_policy_writes() {
     assert_eq!(send("PUT", "x", "package other\nx := 1"), 200);
     assert_eq!(send("GET", "x", ""), 200);
     assert_eq!(server.get("/v1/data/other/x").body, "{\"result\":1}\n");
-    // What decides on the server itself is for the files alone.
+    // Only files and bundles can provide the package `system`, which controls
+    // the server itself.
     let own = "package system.authz\nallow := true";
     for text in [
         own,
@@ -171,7 +172,8 @@ fn uploads_give_way_to_files_and_bundles() {
         let answer = put(&server, id, text);
         assert_eq!(answer.status, status, "{id} {text}: {}", answer.body);
     }
-    // They stay when files are loaded again.
+    // Uploaded policies stay in use after a reload, unless a file has the same
+    // ID or a bundle owns their package.
     assert_eq!(server.change("PUT", "/v1/data/mine", "1").status, 204);
     write(policies.join("new.rego"), "package new\nx := 2").expect("a file");
     with_roots("\"b\"");
@@ -200,7 +202,7 @@ fn an_uploaded_policy_for_access_holds_at_once() {
     let answer = server.send("GET", "/v1/data", &[JSON], b"");
     assert_eq!(answer.status, 401);
 
-    // An ID is the same however its slash is written.
+    // An ID is the same whether its slash is percent-encoded or not.
     let policy =
         "package system.authz\ndefault allow := false\nallow if not input.path[2] == \"mine\"";
     let server = Server::start(&folder_with(policy), &["--authorization=basic"]);

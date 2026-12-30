@@ -33,7 +33,7 @@ spec:
   egress:
     {{- toYaml . | nindent 4 }}
   {{- else }}
-  # The server needs none for these values.
+  # With these values, the server doesn't need to connect to anything.
   egress: []
   {{- end }}
 {{- end }}

@@ -260,3 +260,17 @@
 {"call": "strings.render_template(\"{{.a}}\", {\"a\": 1e3, \"b\": 100000000000000000000000})", "answer": "1e3"}
 {"call": "strings.render_template(\"a\", {k: v | some k, v in {null: 2}})"}
 {"call": "strings.render_template(\"{{.}}\", {\"b\": 100000000000000000000000, \"c\": 1e-7})", "answer": "map[b:100000000000000000000000 c:1e-7]"}
+{"call": "strings.render_template(\"{{ 0x10000000000000000p-64 }}\", {})", "answer": "1"}
+{"call": "strings.render_template(\"{{ 0x10000000000000800p-64 }}\", {})", "answer": "1"}
+{"call": "strings.render_template(\"{{ 0x10000000000000801p-64 }}\", {})", "answer": "1.0000000000000002"}
+{"call": "strings.render_template(\"{{ 0x1.00000000000008000000000000000000000001p0 }}\", {})", "answer": "1.0000000000000002"}
+{"call": "strings.render_template(\"{{ 0x1.000000000000080000000000000000000000000p0 }}\", {})", "answer": "1"}
+{"call": "strings.render_template(\"{{ 0x0.00000000000000000000000000000000001p140 }}\", {})", "answer": "1"}
+{"call": "strings.render_template(\"{{ 0x0p0 }} {{ 0x00000000000000000000000p5 }}\", {})", "answer": "0 0"}
+{"call": "strings.render_template(\"{{ 0x1.8p-3 }} {{ -0x1p4 }}\", {})", "answer": "0.1875 -16"}
+{"call": "strings.render_template(\"{{ 0xp1 }}\", {})"}
+{"call": "strings.render_template(\"{{ .\ud802\udd40 }}\", {\"\ud802\udd40\": 1})", "answer": "1"}
+{"call": "strings.render_template(\"{{ .\u00e9\u0663 }}\", {\"\u00e9\u0663\": 1})", "answer": "1"}
+{"call": "strings.render_template(\"{{ .² }}\", {\"²\": 1})"}
+{"call": "strings.render_template(`{{ \"1\\q\" }}`, {})"}
+{"call": "strings.render_template(`{{ \"\\x4\" }}`, {})"}

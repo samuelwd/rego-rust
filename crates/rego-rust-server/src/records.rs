@@ -1,4 +1,4 @@
-//! The records of decisions for the audit log, one by one as they are made.
+//! Records each decision in the audit log as it is made.
 
 use std::time::{Instant, SystemTime};
 
@@ -10,17 +10,20 @@ use crate::audit::Room;
 use crate::decisions::{Asked, Decision, NotLogged, Told, effect};
 use crate::events::{Event, Events, Outcome};
 
-/// How many decisions of a batch are recorded between two looks at the queues.
+/// The number of decisions in a batch between two checks for room in the audit log's queues.
+/// Once the records of a batch are large, each further decision is checked.
 const LOOK_EVERY: usize = 32;
 
-/// The answer in place of a decision that can't be recorded.
+/// Returns the response that replaces a decision that can't be recorded.
 fn unlogged(events: &Events, why: NotLogged) -> Refused {
     events.report(&Event::NotLogged(why));
     Refused::busy("The decision can't be logged, so it isn't given")
 }
 
 impl Work {
-    /// Records a decision. If that fails, the client gets no decision.
+    /// Records a decision, if there is an audit log. If the settings require the record and
+    /// the log can't take it, the client gets the returned error instead of the decision. If
+    /// the settings allow it, records of a batch are omitted when the queues are full.
     pub fn record(
         &mut self,
         asked: Asked<'_>,
@@ -37,7 +40,8 @@ impl Work {
         let (Some(audit), Some(id)) = (&events.audit, self.id) else {
             return Ok(());
         };
-        // Until something is left out, a batch looks from time to time.
+        // A batch checks regularly whether the queues have room. Once a record is omitted, the
+        // rest of the batch is omitted too.
         let index = told.and_then(|told| told.index);
         if self.omitted > 0 {
             self.omitted += 1;
@@ -79,9 +83,11 @@ impl Work {
             erased: Vec::new(),
             masked: Vec::new(),
         };
-        // Time of their own, or a slow decision couldn't be masked, but one for all records of
-        // the request. The client can't end them, or its record would have nothing in it. A
-        // mask that misses a value because a function fails isn't one.
+        // Masking has its own time limit, so that a slow decision can still be masked. All
+        // records of the request share that limit. A client that disconnects doesn't cancel
+        // the masks, because the record would then lack its content. Strict mode makes an
+        // error in a built-in function fail the mask, so that a value that should be masked
+        // isn't recorded.
         let most = self.server.config.decision_timeout;
         let end = *self.masks_end.get_or_insert_with(|| Instant::now() + most);
         let mut options = self.options.clone().with_deadline(end).with_strict(true);
@@ -98,7 +104,7 @@ impl Work {
             .map_err(|refused| unlogged(events, refused.into()))
     }
 
-    /// Tells the audit log of the records of a batch that it doesn't have.
+    /// Records in the audit log how many records of a batch were omitted.
     pub fn tell_omitted(&self) {
         if let (Some(audit), Some(id)) = (&self.server.events.audit, self.id)
             && self.omitted > 0

@@ -1,4 +1,5 @@
-//! The server as its clients meet it: the real program, over real sockets.
+//! Tests of the server from the outside: they run the real program and use real
+//! sockets.
 
 mod audit;
 mod authorization;

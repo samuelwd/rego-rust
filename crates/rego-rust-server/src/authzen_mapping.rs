@@ -1,18 +1,19 @@
-//! What an AuthZEN request is to a rule, and what the rule's value is as an AuthZEN
-//! decision. Nothing here knows of HTTP.
+//! Converts an AuthZEN request into a rule's input, and a rule's value into an AuthZEN
+//! decision. Nothing here depends on HTTP.
 
 use authzen_rust::serde_json::{self, Map};
 use authzen_rust::{Decision, EvaluationRequest};
 use rego_rust::{Value, json};
 
-/// The `input` of the rule: `subject`, `action`, and `resource`, and `context` if the
-/// request has one. `None` can't happen, since both read and write JSON.
+/// Returns the `input` of the rule: `subject`, `action`, and `resource`, and `context` if
+/// the request has one. Returns `None` if the engine can't read the request's JSON, for
+/// example because of a number outside OPA's range.
 pub(crate) fn input(request: &EvaluationRequest) -> Option<Value> {
     json::parse(&serde_json::to_string(request).ok()?).ok()
 }
 
-/// Whether a value lets the access go on: `true`, or an object whose `decision` is
-/// `true`. Nothing else does, and no value at all least of all.
+/// Returns whether a value permits the access. Only `true` and an object whose `decision`
+/// is `true` do. An undefined value doesn't.
 fn is_permit(value: Option<&Value>) -> bool {
     let is_true = |value: &Value| value.as_bool() == Some(true);
     value.is_some_and(|value| is_true(value) || value.get_str("decision").is_some_and(is_true))
@@ -21,14 +22,14 @@ fn is_permit(value: Option<&Value>) -> bool {
 /// Why a value can't be sent as a decision.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Unfit {
-    /// The `context` is no object. It can hold a condition, so a permit without it could
-    /// be more than the rule gives.
+    /// The `context` isn't an object, or can't be converted. It can contain a condition
+    /// for the access, so the decision isn't sent without it.
     Context,
     TooLarge,
 }
 
-/// The decision of a rule's value, whose `context` has at most so many bytes as JSON.
-/// Gives how many it has too.
+/// Returns the decision for a rule's value, and the length of its `context` as JSON. The
+/// `context` can have at most `most` bytes.
 pub(crate) fn decision(value: Option<&Value>, most: usize) -> Result<(Decision, usize), Unfit> {
     let decision = Decision::from(is_permit(value));
     let context = value.and_then(|value| value.get_str("context"));
@@ -100,7 +101,7 @@ mod tests {
             "x".repeat(100)
         );
         assert_eq!(decided(&long), Err(Unfit::TooLarge));
-        // Deeper than what is read back.
+        // This value is nested more deeply than `serde_json` reads.
         let deep = format!(
             r#"{{"decision":true,"context":{{"a":{}{}}}}}"#,
             "[".repeat(300),

@@ -10,7 +10,7 @@ fn a_long_text_is_cut_and_shows_it() {
     assert_eq!(beginning("abc", 1), "abc");
     let cut = beginning("aaaaaaaaaaaaaaaaaaaa", 2);
     assert_eq!(cut.len(), 10);
-    // Never within a character.
+    // The text is never cut within a character.
     assert_eq!(
         beginning("\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}", 1).len(),
         8

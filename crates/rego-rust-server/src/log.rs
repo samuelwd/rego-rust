@@ -1,5 +1,7 @@
-//! The operational log, on standard error. None of its lines has a request, an
-//! attribute value or, unless `--log-policy-errors` is given, a text of a policy.
+//! The operational log, on standard error. Its lines include text from a policy only
+//! if `--log-policy-errors` is set, and values from a request only if a policy
+//! prints them and `--log-print` is set. The line about a change of the data or of a
+//! policy includes the path or ID from the request.
 
 use std::fmt;
 use std::io::{self, Write as _};
@@ -14,14 +16,15 @@ pub(crate) enum Format {
     Json,
 }
 
-/// From here on, events are written.
+/// Starts the log. Events before this call aren't written.
 pub(crate) fn start(format: Format, level: Level) {
     let log = tracing_subscriber::fmt()
         .with_writer(io::stderr)
         .with_max_level(level)
         .with_ansi(false)
         .with_target(false)
-        // It would write to standard error that this can't be written to, and panic.
+        // Otherwise, if standard error can't be written to, the library reports that
+        // on standard error too, which panics.
         .log_internal_errors(false);
     match format {
         Format::Text => log.init(),
@@ -34,13 +37,13 @@ pub(crate) fn start(format: Format, level: Level) {
     }
 }
 
-/// Writes an error of the command line, when no format is known yet.
+/// Writes an error in the command line, before the log format is known.
 pub(crate) fn plain(error: impl fmt::Display) {
     let _ = writeln!(io::stderr().lock(), "error: {error}");
 }
 
-/// An event that a client can cause at will, so it's logged at most once in ten
-/// seconds, with the number of times that it wasn't.
+/// Limits the logging of an event that clients can cause as often as they like to
+/// once in ten seconds, and counts the occurrences that were left out.
 pub(crate) struct Repeated {
     state: Mutex<(Option<Instant>, u64)>,
 }
@@ -54,7 +57,8 @@ impl Repeated {
         }
     }
 
-    /// Calls `log` with the number that was left out, if it's time.
+    /// Calls `log` with the number of occurrences left out since the last call,
+    /// unless that call was less than ten seconds ago.
     pub fn log(&self, log: impl FnOnce(u64)) {
         let mut state = self
             .state
@@ -71,7 +75,8 @@ impl Repeated {
     }
 }
 
-/// Has a panic write where it was and not its message, which can quote a value.
+/// Makes a panic log its location without its message, because the message can quote
+/// a value.
 pub(crate) fn quiet_panics() {
     std::panic::set_hook(Box::new(|panic| {
         let place = panic.location().map(ToString::to_string);

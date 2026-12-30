@@ -1,6 +1,6 @@
-# The Rust toolchain every checkout builds with:
-# a fixed release, so rustup's moving stable never changes a pass. Raise it
-# on purpose, in a change of its own.
+# The Rust toolchain that every checkout builds with (TESTING.md, "Rust
+# crates"). It's a fixed release, so that an update of rustup's stable channel
+# can't change the result of a check. Update it in a change of its own.
 [toolchain]
 channel = "1.100.0"
 components = ["clippy", "rustfmt"]

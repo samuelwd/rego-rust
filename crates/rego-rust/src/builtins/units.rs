@@ -1,4 +1,4 @@
-//! Amounts with a unit: `10Ki`, `1.5GB`.
+//! Amounts with a unit, such as `10Ki` and `1.5GB`.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/units>
 
 use super::{Context, Failure, Out, failed, text};
@@ -8,21 +8,22 @@ use crate::value::{Repr, Value};
 use num_bigint::BigInt;
 use num_traits::{Pow, Signed, Zero};
 
-/// OPA's own limit on an exponent.
+/// The most digits that OPA accepts in an exponent.
 const MAX_EXPONENT_DIGITS: usize = 6;
-/// Past this the evaluation ends before any large power is made.
+/// The largest exponent, positive or negative. A larger one ends the evaluation
+/// before any large power is computed.
 const MAX_EXPONENT: i64 = 1000;
-/// How many digits an amount may have.
+/// The most digits that an amount can have.
 const MAX_DIGITS: usize = 10_000;
 
-/// Exactly `top / bottom`.
+/// An amount, which is exactly `top / bottom`.
 struct Amount {
     top: BigInt,
     bottom: BigInt,
 }
 
-/// The number and the unit after it. An `e` belongs to the number when an
-/// exponent follows it, and otherwise is a unit.
+/// Splits a text into the number and the unit. An `e` belongs to the number if
+/// an exponent follows, and to the unit otherwise.
 fn cut(text: &str) -> (&str, &str) {
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -74,7 +75,7 @@ fn amount(context: &mut Context, text: &str, scale: (u64, u32)) -> Result<Amount
     if all.len() > MAX_DIGITS {
         return too_large("an amount has too many digits");
     }
-    // The amount is read, held against its power of ten and written again.
+    // The amount is parsed, combined with a power of ten, and written again.
     context.tick(4 * number::writing(4 * all.len() as u64))?;
     let mut top: BigInt = all.parse().map_err(|_| bad())?;
     top *= sign;
@@ -91,7 +92,8 @@ fn amount(context: &mut Context, text: &str, scale: (u64, u32)) -> Result<Amount
     })
 }
 
-/// The base and the power of a unit: `k` is 1000, `ki` 1024.
+/// Returns the base and the exponent of a unit: 1000 to the power of 1 for `k`,
+/// and 1024 to the power of 1 for `ki`.
 fn scale(unit: &str) -> Option<(u64, u32)> {
     let mut letters = unit.chars();
     let Some(first) = letters.next() else {
@@ -120,7 +122,8 @@ pub fn parse(context: &mut Context, args: &[Value]) -> Out {
     if number.is_empty() {
         return failed("no amount provided");
     }
-    // Only the first letter's case counts: `m` is a thousandth, `M` a million.
+    // Case only matters for the first letter: `m` is a thousandth, and `M` a
+    // million.
     let mut unit = unit.to_string();
     if let Some((at, _)) = unit.char_indices().nth(1) {
         unit = format!("{}{}", &unit[..at], unit[at..].to_lowercase());
@@ -136,8 +139,9 @@ pub fn parse(context: &mut Context, args: &[Value]) -> Out {
     };
     let mut amount = amount(context, number, known)?;
     if thousandth {
-        // OPA takes the thousandth that a `float64` holds, which is a little
-        // more: `1000m` is `1.0000000000`, and no whole number.
+        // OPA multiplies by the nearest `float64` to a thousandth, which is
+        // slightly larger. The exact product for `1000m` exceeds 1, so OPA
+        // rounds it to `1.0000000000` instead of writing the integer `1`.
         amount.top *= 4_611_686_018_427_388_u64;
         amount.bottom <<= 62_u32;
     }
@@ -145,7 +149,7 @@ pub fn parse(context: &mut Context, args: &[Value]) -> Out {
     if rest.is_zero() {
         return Ok(Value(Repr::Number(Number::from_bigint(whole))));
     }
-    // Ten places, the last rounded, as OPA prints it.
+    // Rounds to ten decimal places, as OPA does.
     let places = BigInt::from(10).pow(10u32);
     let twice = amount.top.abs() * places * 2 + &amount.bottom;
     let rounded: BigInt = twice / (&amount.bottom * 2);
@@ -161,7 +165,7 @@ pub fn parse_bytes(context: &mut Context, args: &[Value]) -> Out {
     if number.is_empty() {
         return failed("no byte amount provided");
     }
-    // A `b` alone is no unit; after another letter it may be left out.
+    // A `b` alone isn't a unit. After another letter, the `b` is optional.
     let known = match unit.strip_suffix('b') {
         Some("") => None,
         Some(short) => scale(short),
@@ -170,8 +174,8 @@ pub fn parse_bytes(context: &mut Context, args: &[Value]) -> Out {
     let Some(known) = known else {
         return failed(format!("byte unit {unit} not recognized"));
     };
-    // Refuses what is no amount. The bytes themselves OPA counts in binary
-    // floating point, and cuts: `1.0000001G` is 1000000099 of them.
+    // Only checks that the amount is valid. OPA computes the bytes in binary
+    // floating point and truncates them: `1.0000001G` is 1000000099 bytes.
     amount(context, number, known)?;
     let unit = BigInt::from(known.0).pow(known.1);
     let bytes = super::numbers::any(number)?.scaled(unit);

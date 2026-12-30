@@ -1,5 +1,5 @@
-//! What is refused, and how: hosts, pages, methods, and paths that this server
-//! doesn't have.
+//! Requests that the server refuses: unknown hosts, web pages, and unsupported methods and
+//! paths.
 
 use std::io::{Read as _, Write as _};
 use std::time::Duration;
@@ -19,7 +19,8 @@ fn an_invalid_setting_has_an_exit_code_of_its_own() {
     assert_eq!(code(&["--policies=/none", "--listen=127.0.0.1:0"]), Some(1));
 }
 
-/// Its values are the policies that decide who may ask, and what they rest on.
+/// `GET /v1/data` leaves out the package `system`, which contains the policies that
+/// authorize requests and their data.
 #[test]
 fn everything_is_without_the_package_system() {
     let folder = folder_with("package app\nallow := true\n");
@@ -59,7 +60,8 @@ fn an_undefined_decision_is_not_false() {
     }
 }
 
-/// None of these is mistaken for a decision.
+/// A route that isn't supported responds with an error that can't be mistaken for a
+/// decision.
 #[test]
 fn what_is_left_out_says_so() {
     let server = Server::start(&folder_with(ALLOWS), &[]);
@@ -90,7 +92,8 @@ fn what_is_left_out_says_so() {
     }
 }
 
-/// Another path than the one that was asked for has another answer.
+/// A path isn't normalized, because the response would then be for a different path than
+/// the one requested.
 #[test]
 fn a_path_is_not_cleaned() {
     let server = Server::start(&folder_with(ALLOWS), &[]);
@@ -101,7 +104,7 @@ fn a_path_is_not_cleaned() {
         "/v1/data/app/%2e%2e/allow",
     ] {
         let answer = server.get(path);
-        // An encoded dot is a name as any other, which no rule has.
+        // A percent-encoded dot is part of an ordinary name, and no rule has that name.
         let expected = if path.contains('%') {
             "{}\n"
         } else {
@@ -143,7 +146,7 @@ fn a_name_that_is_not_ours_is_refused() {
     assert_eq!(answer.expect("an answer").status, 421);
 }
 
-/// What a proxy before the server could read in another way.
+/// Requests that a proxy in front of the server could interpret differently.
 #[test]
 fn an_ambiguous_request_is_refused() {
     let server = Server::start(&folder_with(ALLOWS), &["--query-api=on"]);
@@ -163,7 +166,7 @@ fn an_ambiguous_request_is_refused() {
     }
     let answer = exchange(&mut stream, fragment.as_bytes()).expect("an answer");
     assert_eq!(answer.status, 400);
-    // A request that comes byte by byte is the same request.
+    // A request that arrives byte by byte is interpreted in the same way.
     let mut stream = server.connect();
     for byte in good.as_bytes() {
         stream.write_all(&[*byte]).expect("a byte");
@@ -173,7 +176,7 @@ fn an_ambiguous_request_is_refused() {
         read_answer(&mut stream, false).expect("an answer").status,
         200
     );
-    // The rest of a body that nobody needs isn't the next request line.
+    // The rest of an unneeded body isn't read as the next request line.
     let mut stream = server.connect();
     let unread = |headers: &[(&str, &str)]| message("GET", "/health", headers, b"#");
     let whole = unread(&[("Content-Length", "1")]);
@@ -181,7 +184,9 @@ fn an_ambiguous_request_is_refused() {
         let answer = exchange(&mut stream, message).expect("an answer");
         assert_eq!(answer.status, status);
     }
-    // Of one that doesn't come, or that the client asks about first, nobody knows the end.
+    // If the body is incomplete, the end of the request is unknown, so the connection is
+    // closed. It's also closed after `Expect: 100-continue`, because the client may never
+    // send the body.
     for headers in [
         &[("Content-Length", "2")][..],
         &[("Content-Length", "1"), ("Expect", "100-continue")],
@@ -192,7 +197,7 @@ fn an_ambiguous_request_is_refused() {
             (200, Some("close"))
         );
     }
-    // Also in parts, and after an empty line.
+    // The fragment is also detected if the request arrives in parts after an empty line.
     let mut stream = server.connect();
     for part in [
         "\r\n",
@@ -237,7 +242,7 @@ fn a_web_page_is_refused() {
         assert_eq!(answer.status, 403, "{origin}");
         assert!(!answer.body.contains("result\""));
     }
-    // What a page loads as an image has no `Origin`.
+    // A browser can request an image for a page without sending an `Origin`.
     for site in ["cross-site", "same-site", "", "Same-Origin"] {
         for path in ["/v1/data/app/allow", "/health", "/none"] {
             for address in [server.address, server.admin] {
@@ -257,8 +262,9 @@ fn a_web_page_is_refused() {
     }
 }
 
-/// Two servers in a row must not disagree on where a request ends. Of a length and
-/// chunks the chunks count, and nothing after them is read (RFC 9112, section 6.1).
+/// Two servers in a chain must agree on where a request ends. If a request has both a
+/// length and chunks, the chunks take precedence, and nothing after them is read
+/// (RFC 9112, section 6.1).
 #[test]
 fn a_request_with_two_lengths_ends_the_connection() {
     let server = Server::start(&folder_with(ALLOWS), &[]);
@@ -310,7 +316,7 @@ fn each_listener_has_its_own_paths() {
         (200, 200, 200)
     );
     assert_eq!((ask("POST", "/metrics"), ask("GET", "/reload")), (405, 405));
-    // The admin listener makes no decisions.
+    // The admin listener doesn't make decisions.
     assert_eq!(
         (
             ask("GET", "/v1/data/app/allow"),
@@ -349,7 +355,8 @@ fn queries_are_off() {
     assert_eq!(server.decide(EMPTY).body, ALLOWED);
 }
 
-/// `HEAD` has no body, so nothing in it can be missed.
+/// `HEAD` is refused: its response has no body, so a client could miss that there's no
+/// decision.
 #[test]
 fn head_is_no_decision() {
     let server = Server::start(&folder_with(ALLOWS), &[]);
@@ -361,7 +368,7 @@ fn head_is_no_decision() {
     );
 }
 
-/// As OPA does: in characters, with the name of the file and none for a query.
+/// As in OPA, a column counts characters, and a query has no file name.
 #[test]
 fn an_error_has_the_place_that_opa_gives() {
     let policy =

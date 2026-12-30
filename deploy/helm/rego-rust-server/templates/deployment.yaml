@@ -30,7 +30,7 @@ spec:
       {{- if or $values.podAnnotations $values.audit.config }}
       annotations:
         {{- if $values.audit.config }}
-        # The server reads it when it starts, so a change needs new pods.
+        # The server reads this configuration when it starts, so a change needs new pods.
         checksum/audit: {{ toJson $values.audit.config | sha256sum }}
         {{- end }}
         {{- with $values.podAnnotations }}
@@ -51,14 +51,14 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
-        # Can read the mounted Secrets.
+        # This group can read the mounted Secrets.
         fsGroup: 65532
-        # Otherwise a volume that is mounted again gets files that the group can write, and the
-        # server refuses its spools and saved bundles.
+        # Otherwise, the group can write the files of a volume that is mounted again, and the server
+        # refuses its spools and saved bundles.
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      # Longer than the server needs to stop.
+      # This is longer than the server needs to stop.
       terminationGracePeriodSeconds: {{ add (index $values.settings "shutdown-delay") (index $values.settings "shutdown-timeout") (max 5 (index $values.settings "shutdown-timeout")) 5 }}
       topologySpreadConstraints:
         - maxSkew: 1
@@ -112,7 +112,8 @@ spec:
             {{- end }}
             {{- if $bundles.persistVolume }}
             - name: REGO_SERVER_BUNDLE_PERSIST
-              # The server makes this folder for itself alone. The volume's own can be open to all.
+              # The server creates this folder for itself alone. The volume's own folder can be
+              # open to all.
               value: /saved/bundles
             {{- end }}
             {{- if $bundles.keysConfigMap }}
@@ -138,9 +139,10 @@ spec:
             - name: metrics
               containerPort: 8383
             {{- end }}
-          # These ask the listener for monitoring, also if it's only on the loopback address of the pod.
-          # While a bundle service, or a receiver of the audit log with on_full "stop", is down,
-          # the pod isn't ready. A restart wouldn't help, so the others ask only if it's live.
+          # The probes ask the listener for monitoring, even if it only listens on the pod's
+          # loopback address. The pod is ready while all bundles are loaded and the audit log
+          # accepts records. If a bundle service or a receiver of the audit log is down, a restart
+          # wouldn't help, so the other probes only ask if the server is live.
           startupProbe:
             exec:
               command: [/rego-rust-server, --health-check, live]
@@ -166,7 +168,8 @@ spec:
           resources:
             {{- toYaml $values.resources | nindent 12 }}
           volumeMounts:
-            # Whole folders: a file that is mounted with subPath never changes.
+            # These are whole folders, because a file that is mounted with subPath never
+            # changes.
             - name: policies
               mountPath: /policies
               readOnly: true
@@ -231,7 +234,7 @@ spec:
           {{- else if $values.policies.volume }}
           {{- toYaml $values.policies.volume | nindent 10 }}
           {{- else }}
-          # The bundles have everything.
+          # The bundles contain all policies and data.
           emptyDir: {}
           {{- end }}
         {{- with $bundles.tokenSecret }}
@@ -295,7 +298,8 @@ spec:
         - name: audit-data
           {{- toYaml $values.audit.volume | nindent 10 }}
         {{- else if $auditBytes }}
-        # A pod that writes more is evicted, so this is an eighth more than audit.config allows.
+        # A pod that writes more than this is evicted. It is an eighth more than audit.config
+        # allows, with 4 MiB added for each spool.
         - name: audit-data
           emptyDir:
             sizeLimit: {{ $auditBytes }}

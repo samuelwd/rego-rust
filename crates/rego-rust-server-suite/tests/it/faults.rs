@@ -1,4 +1,4 @@
-//! Every case notices every fault that its answers can have.
+//! Every case detects every fault that its answers can have.
 
 use crate::replay::{Fault, play};
 use rego_rust_server_suite::case::{Case, read};
@@ -31,8 +31,8 @@ fn outcome(judged: &Judged) -> Outcome {
     judged.outcome.clone()
 }
 
-/// Several cases at once: the ones that look whether a connection stays open
-/// spend their time waiting.
+/// Checks several cases at once, because the cases that test whether a
+/// connection stays open spend most of their time waiting.
 fn each(check: impl Fn(&Case) + Sync) {
     let next = Mutex::new(all().into_iter());
     thread::scope(|scope| {
@@ -48,7 +48,7 @@ fn each(check: impl Fn(&Case) + Sync) {
     });
 }
 
-/// The server without a fault: the recorded answers pass their own cases.
+/// Without a fault, the recorded answers pass their own cases.
 #[test]
 fn recorded_answers_pass() {
     each(|case| {
@@ -61,7 +61,8 @@ fn recorded_answers_pass() {
     });
 }
 
-/// The fault, and what the difference that names it says.
+/// Each fault, and the texts that can report it. The differences must contain
+/// at least one of these texts.
 const FAULTS: [(Fault, &[&str]); 12] = [
     (Fault::Status, &["status "]),
     (Fault::HeaderMissing, &["no header "]),
@@ -144,8 +145,8 @@ fn a_server_that_never_answers_fails() {
     );
 }
 
-/// A change of any one value in any recorded body is a difference that names
-/// its place.
+/// A change of any single value in any recorded JSON body causes a difference
+/// that names the value's place. Parts that may vary are left out.
 #[test]
 fn every_value_of_every_body_is_compared() {
     let mut changed = 0;
@@ -161,12 +162,12 @@ fn every_value_of_every_body_is_compared() {
                     Value::Bool(value) => (!value).into(),
                     Value::Null => json!({}),
                     Value::String(text) => format!("{text}x").into(),
-                    // Equal as a number, and written in another way.
+                    // The numbers are equal, but written differently.
                     Value::Number(number) if number.to_string() == "1" => {
                         serde_json::from_str("1.0").unwrap()
                     }
                     Value::Number(_) => 77.into(),
-                    // An empty array or object.
+                    // The value is an empty array or object.
                     _ => Value::Null,
                 };
                 let got = Received {
@@ -189,7 +190,8 @@ fn every_value_of_every_body_is_compared() {
     assert!(changed > 1000, "{changed}");
 }
 
-/// The places of a body's values that hold no others, outside its open parts.
+/// Collects the pointers to all values that contain no other values, except
+/// those in parts that may vary.
 fn leaves(value: &Value, path: &str, found: &mut Vec<String>) {
     match value {
         Value::Object(open) if open.contains_key("$kind") => {}

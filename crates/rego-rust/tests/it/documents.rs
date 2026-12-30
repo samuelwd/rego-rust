@@ -1,6 +1,6 @@
-//! What is there when no rule holds. A document that exists though nothing
-//! gave it is a yes that nobody wrote, for `p if grants[input.user]`.
-//! Every answer here is OPA 1.22.2's.
+//! Tests which documents exist if no rule defines a value. A document that
+//! exists without a rule can grant access by accident, for example in `p if
+//! grants[input.user]`. The expected results are those of OPA 1.22.2.
 
 use crate::{agree, empty, evaluated};
 use rego_rust::{Engine, Options};
@@ -44,7 +44,7 @@ fn an_empty_document_deep_below_a_variable_key_is_not_there() {
         ("p if u.x.y", "undefined"),
     ];
     agree(rules, "{}", "{}", &cases);
-    // What a rule itself gives is there, empty or not.
+    // A value that a rule defines exists, even if it is empty.
     let rules = "u[a] := {} if some a in [\"k\"]\nu.x := {}\nu.y := set()\nu.z := [] if input.no";
     agree(
         rules,
@@ -94,7 +94,8 @@ fn a_function_is_in_no_document() {
     agree(rules, "{}", r#"{"s": "abc"}"#, &cases);
 }
 
-/// As OPA, which evaluates an object for the one key that is asked for.
+/// Like OPA, the engine evaluates an object only for the key that the reference
+/// asks for.
 #[test]
 fn a_key_that_rules_disagree_about_ends_no_question_about_the_others() {
     let input = r#"{"k": "b", "a": "a", "b": "b", "xs": [["a", 1], ["b", 2], ["b", 3]]}"#;
@@ -113,7 +114,8 @@ fn a_key_that_rules_disagree_about_ends_no_question_about_the_others() {
         ("p := [o | o := owner[_]]", "error"),
         ("p if \"a\" in object.keys(owner)", "error"),
         ("p := [owner.b, owner.a]", "error"),
-        // In another order, so that what is kept is asked again.
+        // `owner.a` has a value, but `owner.zz` doesn't, so the call has no
+        // result.
         (
             "p := object.union({\"a\": owner.a}, {\"b\": owner.zz})",
             "undefined",
@@ -132,7 +134,8 @@ fn a_key_that_rules_disagree_about_ends_no_question_about_the_others() {
         ("p := [v | v := u[_].x]", "error"),
     ];
     agree(deep, "{}", input, &answered);
-    // Between the rule and one at a fixed key, and a set and a value.
+    // Conflicts between the rule and a rule with a fixed key, and between a set
+    // and a value.
     let rules =
         "u[k] := v if { some x in input.xs; k := x[0]; v := x[1] }\nu.a := 2\nu.c contains 1";
     let input = r#"{"xs": [["a", 1], ["c", 1], ["z", 5]]}"#;
@@ -162,8 +165,10 @@ fn a_package_below_a_variable_key() {
     assert_eq!(rule(&load(r#"["c"]"#), "p"), "error");
 }
 
-/// OPA's answers: read from above, a value that a `with` puts in the place of
-/// packages keeps the objects that led to their rules.
+/// OPA's results. If a `with` replaces a document that contains rules with an
+/// object, reading a document above it still shows the objects that lead to the
+/// rules. This doesn't apply if the new value isn't an object, or if the
+/// replaced document itself is read.
 #[test]
 fn what_stands_above_a_replaced_document_keeps_its_packages() {
     let rules = "u.a.b.c := 1\nu.d.e := 1 if false\nu.f(x) := x\nv.a := 1\n";

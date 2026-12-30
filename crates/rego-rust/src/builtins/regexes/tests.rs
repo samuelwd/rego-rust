@@ -2,8 +2,8 @@ use super::*;
 use crate::Options;
 use crate::builtins::Cache;
 
-/// The crate keeps the states of both directions of a search in up to 2 MiB each, beside the
-/// pattern and the table of its groups.
+/// For each direction of a search, the crate caches up to 2 MiB of states, in addition to
+/// the pattern and the table of its groups.
 #[test]
 fn a_search_counts_with_its_caches() {
     let mut context = Context::new(&Options::default(), Arc::default());
@@ -14,7 +14,8 @@ fn a_search_counts_with_its_caches() {
     assert!(pattern.searching() >= least, "{}", pattern.searching());
 }
 
-/// The crate makes the table of the groups at the first search, and keeps it.
+/// The crate makes the table of groups at the first search, and keeps it in the
+/// pattern.
 #[test]
 fn a_pattern_is_kept_with_the_table_of_its_groups() {
     let cache = Arc::<Cache>::default();

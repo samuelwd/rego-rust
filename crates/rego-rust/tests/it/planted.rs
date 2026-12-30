@@ -1,7 +1,8 @@
-//! What no test here noticed when somebody planted a fault on purpose
-//! (`docs/testing.md`, "Planted faults"). Every answer is OPA 1.22.2's, unless
-//! the test says that this engine differs. Answers that OPA's own cases don't
-//! ask for either are in `cases/ours`, in the files that begin with `RR-planted`.
+//! Tests for faults that were planted on purpose and that no other test
+//! detected (`docs/testing.md`, "Planted faults"). The expected results are
+//! those of OPA 1.22.2, unless the test says that this engine differs. More
+//! cases that OPA's own cases don't cover are in `cases/ours`, in the files
+//! that start with `RR-planted`.
 
 use crate::{agree, p_with, refusal};
 use rego_rust::{Engine, EvalCode, Options, Value};
@@ -84,7 +85,7 @@ fn a_rule_has_another_value_below_a_with() {
     agree("q := input.n", "{}", r#"{"n": 1}"#, &rules);
 }
 
-/// The function that stands in for `count` calls the real one.
+/// The function that replaces `count` calls the original `count`.
 #[test]
 fn a_replacement_does_not_call_itself() {
     let rules = [("p := x if x := count([1]) with count as more", "2")];
@@ -106,7 +107,7 @@ fn rules_and_data_below_one_name_are_gone_through_together() {
     agree("s.a.c := 1", data, "{}", &rules);
 }
 
-/// Each side comes from the same step of the loop.
+/// Both sides of the comparison come from the same step of the loop.
 #[test]
 fn a_member_is_compared_with_its_own_place() {
     let rules = [
@@ -126,8 +127,9 @@ fn a_graph_is_followed_to_its_end() {
     assert_eq!(p_with(rule, graph), r#"{"a", "b", "c", "d", "e"}"#);
 }
 
-/// A text that is not UTF-8 may be equal to no other. OPA answers `false`; this
-/// engine says that it can't tell (`docs/differences.md`).
+/// U+FFFD in a glob must not match an invalid byte. OPA returns `false`, and
+/// this engine ends the evaluation because it doesn't support such a glob
+/// (`docs/differences.md`).
 #[test]
 fn a_glob_with_a_replacement_character_does_not_match_a_bad_byte() {
     let rule = r#"p := glob.match("a\ufffd*", ["x"], base64.decode("Yf9i"))"#;
@@ -175,8 +177,8 @@ fn a_with_that_would_hide_another_is_refused() {
     assert!(refused.contains("`with`"), "{refused}");
 }
 
-/// OPA has no such limit. A value may nest 1,000 levels here, whether it is
-/// given or made.
+/// OPA has no such limit. Here a value can have 1,000 levels, whether it is
+/// input or created by the policy.
 #[test]
 fn neither_an_input_nor_a_made_value_nests_too_deep() {
     let nested =
@@ -198,7 +200,7 @@ fn neither_an_input_nor_a_made_value_nests_too_deep() {
     );
 }
 
-/// RFC 6902, 4.4: the place it moves to may not be below the one it moves from.
+/// RFC 6902, section 4.4: a value can't be moved to a place inside itself.
 #[test]
 fn json_patch_moves_nothing_into_itself() {
     let policy = r#"p := json.patch([1, [2]], [{"op": "move", "from": "/0", "path": "/0/0"}])"#;

@@ -1,11 +1,13 @@
-//! Which paths of the input a query can read, or where that can't be told.
+//! Determines which paths of `input` a query can read.
 //!
-//! This goes through the plan, which is all that the evaluator runs: what the
-//! rule index and the lookups in loops read stands in it too. Every part of a
-//! plan is named here without a `..`, so that a new one has to say what it reads.
+//! This traverses the plan, which is all that the evaluator runs. The plan also
+//! contains everything that the rule index and the lookups in loops read. Each
+//! struct of the plan is destructured without `..`, so that a new field causes
+//! a compile error until it's handled here.
 //!
-//! A path stands for its value and all below it. So what becomes of a value that
-//! was read, in a variable, a function or a rule, reads nothing more.
+//! A path stands for its value and everything below it. A value that was read
+//! into a variable, a function argument, or a rule therefore adds no more
+//! paths.
 
 use crate::error::{At, Location, NOWHERE};
 use crate::ir::Callee;
@@ -50,7 +52,8 @@ const WHOLE: &str = "input is used as a whole";
 const COMPUTED: &str = "a path in input has a computed key";
 const CHANGED: &str = "input is changed by `with`";
 
-/// The paths that the query can read, or the first place that doesn't tell.
+/// Returns the paths that the query can read, or the first use of `input` whose
+/// path can't be determined.
 pub fn of(program: &Program, query: &Query) -> Result<BTreeSet<Vec<Value>>, UnknownInputPath> {
     if query.program != program.id {
         return Err(UnknownInputPath {
@@ -74,7 +77,8 @@ pub fn of(program: &Program, query: &Query) -> Result<BTreeSet<Vec<Value>>, Unkn
     }
     let place = |at: At| program.places.get(at).or_else(|| query.places.get(at));
     let unknown = reads.unknown.into_iter().map(|(at, why)| (place(at), why));
-    // What stands in the query comes first, and then the files by name.
+    // A use without a location, which is in the query itself, comes first. The
+    // others are sorted by file name, position, and message.
     let first = unknown.min_by_key(|(at, why)| (at.map(|at| (&at.file, at.row, at.col)), *why));
     match first {
         None => Ok(reads.paths),
@@ -89,14 +93,17 @@ struct Reads<'p> {
     program: &'p Program,
     paths: BTreeSet<Vec<Value>>,
     unknown: Vec<(At, &'static str)>,
-    /// The nearest place around what is being gone through.
+    /// The location of the nearest function call, comprehension, or rule around
+    /// the current part.
     at: At,
-    /// What was come to already.
+    /// The groups of rules, functions, and nodes of `data` that were already
+    /// visited.
     groups: Vec<bool>,
     functions: Vec<bool>,
     nodes: Vec<bool>,
-    /// The rules that were come to and are still to be gone through. A chain of
-    /// rules is as long as a policy likes, and takes no stack this way.
+    /// The rules that still have to be traversed. This is a list and not
+    /// recursion, because a chain of rules can have any length and would
+    /// overflow the stack.
     waiting: Vec<&'p Rule>,
 }
 
@@ -124,7 +131,8 @@ impl<'p> Reads<'p> {
         }
     }
 
-    /// Goes through a part that may have a place of its own.
+    /// Traverses a part of the plan. If the part has a location, it replaces
+    /// `self.at` until `run` returns.
     fn within(&mut self, at: At, run: impl FnOnce(&mut Self)) {
         let at = if at == NOWHERE { self.at } else { at };
         let around = std::mem::replace(&mut self.at, at);
@@ -173,7 +181,8 @@ impl<'p> Reads<'p> {
 
     fn change(&mut self, change: &'p Change) {
         match change {
-            // The paths below would be those of another input.
+            // Paths that are read below this `with` belong to the changed
+            // input.
             Change::Input(_, expr) => {
                 self.unknown.push((self.at, CHANGED));
                 self.expr(expr);
@@ -185,7 +194,8 @@ impl<'p> Reads<'p> {
     }
 
     fn iter(&mut self, iter: &'p Iter) {
-        // What is looked up stands in the guards, in `out` or in the steps behind.
+        // `find` isn't traversed, because what it looks up is also in the
+        // guards, `out`, or the steps that follow.
         let Iter {
             root,
             path,
@@ -194,7 +204,8 @@ impl<'p> Reads<'p> {
             find: _,
         } = iter;
         if let Root::Input = root {
-            // A loop goes through all members of what is above its key.
+            // A loop reads all members of its value, so the path ends before
+            // the first key that the loop iterates over.
             let single = path.iter().map_while(|key| match key {
                 Key::At(expr) => Some(expr),
                 Key::Each(_) => None,
@@ -219,10 +230,12 @@ impl<'p> Reads<'p> {
         self.pattern(out);
     }
 
-    /// Notes the path in the input that these keys are.
+    /// Adds the path with these keys. The path is unknown if a key isn't a
+    /// constant, or if there are no keys.
     fn input<'k>(&mut self, keys: impl Iterator<Item = &'k Expr>) {
-        // `1e0` equals `1`, and only `1` finds an item of an array: whoever compares
-        // the paths would take one for the other.
+        // `1e0` equals `1`, but only `1` finds an item of an array. A caller
+        // that compares the paths would take one for the other, so `1e0` counts
+        // as a computed key.
         let constant = |key: &Expr| match key {
             Expr::Const(value) if value.names_one_place() => Some(value.clone()),
             _ => None,
@@ -244,8 +257,8 @@ impl<'p> Reads<'p> {
         }
     }
 
-    /// Comes to every rule at or below a place in `data`, of which a key that
-    /// isn't known may take any.
+    /// Adds every rule at or below a place in `data`, because a computed key
+    /// can select any of them.
     fn node(&mut self, node: NodeId) {
         let mut open = vec![node];
         while let Some(node) = open.pop() {
@@ -267,7 +280,8 @@ impl<'p> Reads<'p> {
 
     fn callee(&mut self, callee: Callee) {
         match callee {
-            // They get their arguments, and nothing else of the input.
+            // Built-in and custom functions receive input only through their
+            // arguments, which the caller traverses.
             Callee::Builtin(_) | Callee::Custom(_) => {}
             Callee::Func(id) => {
                 if !std::mem::replace(&mut self.functions[id], true) {

@@ -1,5 +1,6 @@
 //! OPA's Policy API: `GET`, `PUT`, and `DELETE` on `/v1/policies`. Uploaded policies
-//! are kept in memory. Those of files and bundles can only be read.
+//! are kept in memory. Clients can read the policies of files and bundles, but can't
+//! change them.
 
 use hyper::{Method, StatusCode};
 use rego_rust::Value;
@@ -12,7 +13,7 @@ use crate::server::Server;
 use crate::texts::Module;
 use crate::world::{Policies, World};
 
-/// How many policies clients can upload, and how long an ID can be.
+/// The largest number of uploaded policies, and the longest ID in bytes.
 const MOST_UPLOADS: usize = 10_000;
 const LONGEST_ID: usize = 1024;
 
@@ -21,7 +22,7 @@ fn unknown(id: &str) -> Refused {
     Refused::new(StatusCode::NOT_FOUND, "resource_not_found", message)
 }
 
-/// The policy with an ID, or all of them.
+/// Returns the policy with an ID, or all policies if `id` is `None`.
 pub(crate) fn read(policies: &Policies, id: Option<&str>) -> Result<Value, Refused> {
     let value = |module: &Module| {
         Value::object(vec![
@@ -39,7 +40,8 @@ pub(crate) fn read(policies: &Policies, id: Option<&str>) -> Result<Value, Refus
     }
 }
 
-/// Uploads or deletes a policy, if all policies and data hold together after it.
+/// Uploads or deletes a policy. The change is refused if the remaining policies
+/// don't compile, or conflict with the data.
 pub(crate) fn write(
     server: &Server,
     ask: &Ask,
@@ -92,7 +94,8 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// Whether a client may put a text at an ID, or delete what is there.
+/// Checks whether a client may upload a policy with this ID, or delete the one that
+/// has it.
 fn check(
     layers: &Layers,
     policies: &Policies,
@@ -115,7 +118,7 @@ fn check(
             return Err(Refused::invalid(message));
         }
     }
-    // One without a package doesn't load.
+    // A policy without a package is refused later, when it's loaded.
     let packages = [old, new].into_iter().flatten();
     for package in packages.filter_map(|module| module.package.as_ref()) {
         if package.first().is_some_and(|name| name == OWN_PACKAGE) {
@@ -161,7 +164,7 @@ mod tests {
             let refused = check(&layers, policies, "new", new).unwrap_err();
             assert_eq!(refused.status, StatusCode::BAD_REQUEST);
             assert!(refused.message.contains("10000 uploaded policies"));
-            // One that is there can still be changed, or make room.
+            // At the limit, uploaded policies can still be replaced and deleted.
             check(&layers, policies, "1", new)?;
             check(&layers, policies, "1", None)
         };

@@ -1,5 +1,5 @@
-//! Downloads bundles from the service of the settings, and looks for new ones from
-//! time to time. What fails leaves the bundle in use as it is.
+//! Downloads bundles from the service in the settings, and checks regularly for new ones.
+//! If a download fails, the bundle in use stays.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -24,34 +24,38 @@ use crate::server::Server;
 use crate::service::Service;
 use crate::signature::Keys;
 
-/// The first wait after a failure. Each further one is twice as long.
+/// The wait after the first failure. It doubles with each further failure, up to the
+/// interval between two checks.
 pub(crate) const SHORTEST_WAIT: Duration = Duration::from_secs(1);
-/// The longest ETag that is sent back.
+/// The maximum length of an ETag that is sent back.
 const LONGEST_TAG: usize = 1024;
 
-/// What is known of the downloads of a bundle. Times are in seconds since 1970.
+/// The state of a bundle's downloads. Times are in seconds since 1970.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct State {
-    /// The last request, and the last one with a good answer.
+    /// The time of the last request. `answered_at` is the time of the last good answer,
+    /// even if its bundle was then refused.
     pub requested_at: Option<u64>,
     pub answered_at: Option<u64>,
-    /// The last answer with a bundle, and the last time that one was put in use.
+    /// The time of the last answer with a bundle. `activated_at` is the last time that a
+    /// bundle was accepted, even if it was in use already.
     pub downloaded_at: Option<u64>,
     pub activated_at: Option<u64>,
-    /// Of the bundle in use.
+    /// The revision of the bundle in use.
     pub revision: Option<String>,
-    /// Why the last try failed.
+    /// Why the last download failed.
     pub failure: Option<String>,
-    /// The last time that the service gave a good bundle, or said that the one in use is
-    /// the newest.
+    /// The last time that the service sent a good bundle, or answered that the bundle in
+    /// use is the newest.
     checked_at: Option<u64>,
-    /// The last try, if it failed.
+    /// The time of the last download, if it failed.
     failed_at: Option<u64>,
     failures: u64,
     is_active: bool,
-    /// When the copy was written that is in use, as the service hasn't given a bundle yet.
+    /// When the saved copy that is in use was written. `None` if the bundle in use came
+    /// from the service.
     pub copy_at: Option<u64>,
-    /// The last copy couldn't be written.
+    /// Whether the last copy couldn't be written.
     is_unsaved: bool,
 }
 
@@ -59,13 +63,13 @@ pub(crate) struct State {
 #[derive(Default)]
 pub(crate) struct Downloads {
     states: Mutex<BTreeMap<String, State>>,
-    /// Has all bundles looked for at once.
+    /// Wakes the task that checks for bundles, so that it checks all of them at once.
     pub wake: Notify,
-    /// Something is worth telling the service.
+    /// Signals a change that the service should be told about.
     pub change: Notify,
     pub to_save: ToSave,
     is_saving: bool,
-    /// The last status couldn't be sent. `None` if none is.
+    /// Whether the last status couldn't be sent. `None` if no status is sent.
     is_untold: Option<AtomicBool>,
 }
 
@@ -89,7 +93,7 @@ impl Downloads {
         self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The state of each bundle now.
+    /// Returns the current state of each bundle.
     pub fn now(&self) -> BTreeMap<String, State> {
         self.states().clone()
     }
@@ -121,7 +125,8 @@ impl Downloads {
         }
     }
 
-    /// The states as a JSON object, or `None` if nothing is downloaded.
+    /// Returns the states as a JSON object, or `None` if there are no bundles to
+    /// download.
     pub fn json(&self) -> Option<String> {
         let states = self.states();
         let members = states.iter().map(|(name, state)| {
@@ -130,7 +135,7 @@ impl Downloads {
                 (None, Some(_)) => "ok",
                 (None, None) => "none",
             };
-            // The name needs no escapes: the settings allow only plain ones.
+            // The name needs no escapes, because the settings only allow plain names.
             let mut text = format!(
                 "\"{name}\":{{\"active\":{},\"last_download\":\"{last}\"",
                 state.is_active
@@ -150,7 +155,7 @@ impl Downloads {
         (!members.is_empty()).then(|| format!("{{{}}}", members.join(",")))
     }
 
-    /// Adds what `/metrics` has of them.
+    /// Adds the metrics of the downloads for `/metrics`.
     pub fn metrics(&self, text: &mut String) {
         let states = self.states();
         type Number = fn(&State) -> u64;
@@ -201,9 +206,9 @@ impl Downloads {
     }
 }
 
-/// What the service gave.
+/// What the service sent.
 enum Given {
-    /// The bundle is still the one whose tag was sent.
+    /// The bundle is still the one whose tag was in the request.
     Same,
     New {
         bytes: Vec<u8>,
@@ -211,13 +216,13 @@ enum Given {
     },
 }
 
-/// The tag of the bundle in use, and the keys that it was checked with.
+/// The tag of the bundle in use, and the keys that the bundle was checked with.
 struct Tag {
     text: HeaderValue,
     keys: Option<Arc<Keys>>,
 }
 
-/// A bundle, and when to look for it.
+/// A bundle, and when to check for a new one.
 struct Watched {
     name: String,
     path: String,
@@ -225,22 +230,25 @@ struct Watched {
     /// The wait after the next failure.
     wait: Duration,
     tag: Option<Tag>,
-    /// The last failure, which the log has once.
+    /// The failure of the last check, if it failed. The log has the same failure only
+    /// once in a row.
     failure: Option<String>,
-    /// There can be a copy, which wasn't needed yet.
+    /// Whether there may be a saved copy that wasn't needed yet.
     has_copy: bool,
-    /// The hash of what was saved last.
+    /// The hash of the bundle that was last given to [`Downloads::to_save`].
     saved: Option<Vec<u8>>,
 }
 
-/// The time to the next look, so that the servers of a fleet don't come together.
+/// Returns the time until the next check. It has a random part, so that many servers
+/// don't ask at the same time.
 fn pause(interval: Duration) -> Duration {
     let half = interval.as_millis() / 2;
     let more = random().map_or(0, |random| random % (half + 1));
     interval + Duration::from_millis(u64::try_from(more).unwrap_or(0))
 }
 
-/// Looks for all bundles, one after the other, until the process ends.
+/// Checks for new versions of all bundles, one bundle after another, until the process
+/// ends.
 pub(crate) async fn watch(server: Arc<Server>) {
     let Some(service) = &server.config.service else {
         return;
@@ -273,7 +281,8 @@ pub(crate) async fn watch(server: Arc<Server>) {
         for bundle in watched.iter_mut().filter(|bundle| bundle.next <= now) {
             let before = server.downloads.now().remove(&bundle.name);
             let before = before.unwrap_or_default();
-            // It can quote a name in the bundle, and the status has it too.
+            // The reason can quote a name from the bundle, so it is shortened before the
+            // log and the status get it.
             let result = look(&server, service, bundle).await;
             let result = result.map_err(|reason| shown(&reason));
             let is_good = result.is_ok();
@@ -313,10 +322,12 @@ pub(crate) async fn watch(server: Arc<Server>) {
     }
 }
 
-/// Downloads a bundle if it's a new one, checks it, and puts it in use.
+/// Checks whether there is a new version of a bundle, downloads it, checks it, and puts
+/// it in use.
 async fn look(server: &Arc<Server>, service: &Service, bundle: &mut Watched) -> Result<(), String> {
     let own = Arc::clone(server);
-    // The keys too: a load can hold them for long.
+    // The keys are read on the blocking thread too, because a load can block access to
+    // them for a long time.
     let read = spawn_blocking(move || {
         let access = own.config.service.as_ref().map(Access::read);
         (own.files.keys(), access)
@@ -324,7 +335,8 @@ async fn look(server: &Arc<Server>, service: &Service, bundle: &mut Watched) -> 
     let (keys, access) = read.await.map_err(|_| "internal error")?;
     let access = access.ok_or("there's no service")?;
     let access = access.map_err(|failure| failure.to_string())?;
-    // After a change of the keys, a bundle has to be checked again.
+    // After a change of the keys, the bundle must be checked again, so its tag isn't
+    // sent.
     let tag = bundle.tag.as_ref().filter(|tag| match (&tag.keys, &keys) {
         (None, None) => true,
         (Some(old), Some(new)) => Arc::ptr_eq(old, new),
@@ -355,7 +367,8 @@ async fn look(server: &Arc<Server>, service: &Service, bundle: &mut Watched) -> 
             Some(hash.await.map_err(|_| "internal error")?)
         }
     };
-    // Kept until it's written. One without a change was written before.
+    // The bundle is kept in memory until it is saved. The same bundle isn't given to the
+    // queue twice in a row.
     let to_save = (hash.is_some() && hash != bundle.saved).then(|| Arc::clone(&bytes));
     let checked_with = keys.clone();
     put_in_use(server, &bundle.name, bytes, keys, None).await?;
@@ -370,8 +383,8 @@ async fn look(server: &Arc<Server>, service: &Service, bundle: &mut Watched) -> 
     Ok(())
 }
 
-/// Checks a bundle and puts it in use: one that was downloaded, or a copy, with the time that it
-/// was written.
+/// Checks a bundle and puts it in use. `copy_at` is the time at which a saved copy was
+/// written, or `None` for a downloaded bundle.
 async fn put_in_use(
     server: &Arc<Server>,
     name: &str,
@@ -422,15 +435,17 @@ async fn put_in_use(
     Ok(())
 }
 
-/// Puts the copy of a bundle in use, if there is one. The server has none yet. `false` if the
-/// disk doesn't respond: the thread that reads can wait for good, so no other one should.
+/// Puts the saved copy of a bundle in use, if there is one. This only happens if the
+/// first download failed. Returns `false` if the copy and the keys can't be read in time.
+/// The thread that reads may then wait forever, so no other thread should try.
 async fn use_copy(server: &Arc<Server>, service: &Service, bundle: &Watched) -> bool {
     let Some(folder) = service.persist.clone() else {
         return true;
     };
     let (own, name, most) = (Arc::clone(server), bundle.name.clone(), service.most);
     let read = spawn_blocking(move || Ok((saved::read(&folder, &name, most)?, own.files.keys())));
-    // What the disk gives later isn't used, as the service can have given a bundle by then.
+    // If the disk responds later, the copy isn't used, because the service may have sent
+    // a bundle by then.
     let read = timeout(service.time, read).await;
     let disk_responds = read.is_ok();
     let read: Result<_, String> = match read {
@@ -458,7 +473,7 @@ async fn use_copy(server: &Arc<Server>, service: &Service, bundle: &Watched) -> 
     disk_responds
 }
 
-/// Asks the service for a bundle. The caller sets the time for it.
+/// Requests a bundle from the service. The caller must set a time limit.
 async fn fetch(
     service: &Service,
     access: Access,

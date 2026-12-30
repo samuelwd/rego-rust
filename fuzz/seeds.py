@@ -1,10 +1,11 @@
-"""Writes what the targets for tokens, certificates and keys begin with, into
-fuzz/corpus/<target>/: a few hundred small files.
+"""Writes the first inputs of the fuzz targets for tokens, certificates, keys, and
+AWS requests into fuzz/corpus/<target>/: several hundred small files.
 
     python3 fuzz/seeds.py
 
-The keys in them are made here each time, so that the repository holds none. It
-needs the `cryptography` package, as the comparisons with OPA do.
+The program generates new RSA and elliptic curve keys in each run, so that the
+repository doesn't need to contain them. It needs the `cryptography` package, as
+the comparisons with OPA do.
 """
 
 import base64
@@ -29,7 +30,7 @@ def put(target, name, data):
 
 
 def elements(der):
-    """The elements that stand one after another, as (tag, body, whole)."""
+    """Splits DER into its consecutive elements, and returns (tag, content, whole element) for each."""
     out = []
     while der:
         start = 2 if der[1] < 128 else 2 + (der[1] & 127)
@@ -40,7 +41,8 @@ def elements(der):
 
 
 def record(own, by, extensions, kind=2):
-    """One certificate of `x509_chain`."""
+    """Returns the record of one certificate in the input format of the target `x509_chain`.
+    `own` is the number of the subject and its key, and `by` that of the issuer and its key."""
     return bytes([own << 4 | by, own << 4 | by, kind]) + struct.pack(">H", len(extensions)) + extensions
 
 
@@ -59,13 +61,14 @@ def chains():
                 extensions = elements(wrapped[0])[0][1] if wrapped else b""
                 records += record(own, max(own - 1, 0), extensions)
         except IndexError:
-            continue  # A length was changed, and no longer fits.
+            continue  # The random change broke an element that is needed here.
         put("x509_chain", f"chain{at}", records)
     long_names()
 
 
 def long_names():
-    """An authority with a long rule or many, and a leaf with many names or one."""
+    """Writes chains with one long name constraint and many names in the leaf, with many name
+    constraints and one name, and with many of both."""
     authority = bytes.fromhex("300f0603551d130101ff040530030101ff")
     many = lambda *how, text: bytes([*how, len(text)]) + text
     mail, dns, uri = range(3)

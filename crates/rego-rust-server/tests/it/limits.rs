@@ -1,10 +1,10 @@
-//! What one request can take of the server.
+//! Limits on what one request can use.
 
 use std::time::Instant;
 
 use crate::support::{ALLOWED, ALLOWS, EMPTY, JSON, PATIENCE, SLOW, Server, folder_with, with_n};
 
-/// The deadline holds whatever the budget is.
+/// The time limit applies regardless of the budget.
 #[test]
 fn a_decision_has_a_time() {
     let server = Server::start(
@@ -69,7 +69,8 @@ fn a_response_has_a_size() {
     assert_eq!(server.metric("rego_decisions_total{result=\"error\"}"), 1);
 }
 
-/// Deeply nested text doesn't end the process, in whatever form it comes.
+/// Deeply nested JSON, YAML, or queries are refused, and don't crash the
+/// process.
 #[test]
 fn deep_documents_are_refused() {
     let mut server = Server::start(&folder_with(ALLOWS), &["--data-writes", "--query-api=on"]);
@@ -109,7 +110,7 @@ fn deep_documents_are_refused() {
     assert_eq!(server.decide(EMPTY).body, ALLOWED);
 }
 
-/// What it takes to compile a query counts for no other limit.
+/// No other limit covers the memory that compiling a query takes.
 #[test]
 fn a_query_has_a_length() {
     let server = Server::start(&folder_with(ALLOWS), &["--query-api=on"]);
@@ -126,13 +127,13 @@ fn a_query_has_a_length() {
         answer.body
     );
     assert!(server.peak_memory() < 100, "{} MiB", server.peak_memory());
-    // 5 bytes, and 2 for each line.
+    // The query has 5 bytes, and 2 more for each line.
     assert_eq!(ask(&long(32_765)).status, 200);
     assert_eq!(ask(&long(32_766)).status, 400);
     assert!(server.peak_memory() < 200, "{} MiB", server.peak_memory());
 }
 
-/// Ten lines of YAML can stand for a billion values.
+/// With aliases, ten lines of YAML can expand to a billion values.
 #[test]
 fn yaml_that_grows_is_refused() {
     let server = Server::start(&folder_with(ALLOWS), &[]);

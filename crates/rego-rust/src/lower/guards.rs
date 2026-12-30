@@ -1,48 +1,55 @@
-//! Moves the comparisons that follow an iteration into it, so that a value
-//! which fails one is never copied: most of a search's values do. Those with
-//! `==` may be looked up, so that such a value is not even read.
+//! Speeds up iterations that are followed by comparisons.
 //!
-//! OPA has neither: its evaluator goes through every member, and answers what
-//! ours must (`evalTree.enumerate` in `v1/topdown/eval.go`). `find` reads the
-//! steps behind an iteration for equalities a member has to pass, and leaves
-//! every step where it is: the ones a lookup gives still go through them all.
-//! So a lookup is right when each member it leaves out would have come to
-//! nothing, and shown nothing on its way:
+//! [`fold`] moves eligible comparisons immediately after an iteration into the
+//! iteration as guards. Most members of a search fail a guard and need no copy.
+//! [`find`] collects equality tests for a lookup table (`lookup.rs`), which can
+//! skip many failing members. Candidates still have to pass the comparisons.
 //!
-//! - **What is read.** Only steps that read are looked at: no call, no rule,
-//!   no iteration, and so no error, no step counted and nothing made. At the
-//!   first other one `find` stops, but for the late comparison below. A
-//!   built-in that can fail in strict mode keeps its place in this way.
-//! - **What is compared.** One side is in the member, or is its key. The other
-//!   is a constant, a variable or a path (`Expr::is_plain`) that neither the
-//!   iteration nor a step behind it gives a value.
-//! - **Order.** The members come in their own order, with their own keys, as
-//!   often as they are there.
-//! - **Undefined.** A member without the path has no table entry, and an
-//!   other side without a value lets no member through: `==` on nothing never
-//!   holds. `null` and `false` are values like others.
-//! - **Equality** is `Value`'s, of any type: the table only narrows the
-//!   members down, and each it gives is compared again.
-//! - **A rule's value** (`Late`) may end the evaluation with an error, and
-//!   takes steps, when it is first asked for. It is looked up only as the
-//!   first thing behind the iteration, and asked for when the first member
-//!   comes to it, as in a loop: never, when none does. After that it is kept,
-//!   and costs nothing.
-//! - **Steps** are counted as for the whole loop, table or none, so whether
-//!   an evaluation ends at its budget does not hang on the ones before it.
-//!   The exception is a comparison of a long value in front of the equality:
-//!   the loop counts it for each member, a lookup for those it gives.
+//! OPA's evaluator goes through every member instead (`evalTree.enumerate` in
+//! `v1/topdown/eval.go`), and the results here must be the same. `find` only reads the
+//! steps after an iteration and leaves them in place, so each member that a lookup
+//! returns still goes through all of them. A lookup is therefore correct if each member
+//! that it leaves out would have failed without any visible effect:
+//!
+//! - **Steps that are read.** `find` only considers steps that read existing values. They
+//!   evaluate no call, rule, or iteration, so they can't cause an error other than an
+//!   exceeded budget: comparing long values counts steps (see **Steps** below). `find` stops
+//!   at the first other step, except for the late comparison described below. A built-in
+//!   function that can fail in strict mode is therefore still evaluated as in a loop.
+//! - **Comparisons.** One side is a part of the member, or its key. The other side is a
+//!   constant, a variable, or a path (`Expr::is_plain`), and doesn't use a variable that
+//!   gets its value in the iteration or in a step after it.
+//! - **Order.** A lookup returns the members in their original order, with their own keys
+//!   and with duplicates.
+//! - **Undefined.** A member that doesn't have the path has no table entry. If the other
+//!   side is undefined, no member passes, because `==` never holds for an undefined side.
+//!   `null` and `false` are values like any other.
+//! - **Equality.** Equality is that of `Value`, for all types. The table only narrows
+//!   down the members, and each member that it returns is compared again.
+//! - **The value of a rule** (`Late`). Evaluating a rule for the first time takes steps
+//!   and can end the evaluation with an error. A rule's value is therefore looked up only
+//!   if its comparison is the first step after the iteration. As in a loop, the rule is
+//!   evaluated when the first member reaches the comparison, and never if no member does.
+//!   Afterward, its value is kept and costs nothing.
+//! - **Steps.** The steps of the whole loop are counted, with or without a table. Whether
+//!   an evaluation exceeds its budget therefore doesn't depend on earlier evaluations.
+//!   There is one exception: if a comparison of a long value comes before the equality,
+//!   the loop counts its steps for each member, and a lookup only for the members that it
+//!   returns.
 
 use crate::lookup::{Find, Late, Path};
 use crate::plan::{Expr, Guard, Iter, Key, Op, Pattern, Root, Slot, Step};
 use crate::value::{Repr, Value, reads_as_text};
 
-/// How many steps behind an iteration are read, and how many equalities of
-/// them are looked up. More narrow the members no further, and a body may hold
-/// very many.
+/// `MOST_STEPS` is the maximum number of steps after an iteration that [`find`] reads.
+/// `MOST_PATHS` is the maximum number of paths that one lookup uses, not counting the
+/// member's key and a late comparison. A body can have a great many steps, and more tests
+/// would hardly narrow down the members further.
 const MOST_STEPS: usize = 64;
 const MOST_PATHS: usize = 8;
 
+/// Moves comparisons into the iterations before them, and sets [`Iter::find`] of each
+/// iteration. Returns the new steps.
 pub fn fold(steps: Vec<Step>) -> Vec<Step> {
     let mut out: Vec<Step> = Vec::with_capacity(steps.len());
     for step in steps {
@@ -53,7 +60,8 @@ pub fn fold(steps: Vec<Step>) -> Vec<Step> {
             continue;
         }
         out.push(match step {
-            // An iteration with a `with` of its own is one body there.
+            // The steps of a `with` are a body of their own, so an iteration in it is
+            // combined with comparisons of the same `with`.
             Step::With(changes, steps) => Step::With(changes, fold(steps)),
             step => step,
         });
@@ -72,7 +80,8 @@ pub fn fold(steps: Vec<Step>) -> Vec<Step> {
     out
 }
 
-/// What an iteration's members must equal to come through the steps behind it.
+/// Returns the equality tests that an iteration's members must pass, in the iteration or
+/// in the steps after it (`behind`). Returns `None` if there are none to look up.
 fn find(iter: &Iter, behind: &[Step]) -> Option<Find> {
     let level = iter
         .path
@@ -81,7 +90,7 @@ fn find(iter: &Iter, behind: &[Step]) -> Option<Find> {
     let Key::Each(pattern) = &iter.path[level] else {
         return None;
     };
-    // The keys from there to the value the iteration gives.
+    // The keys that lead from a member to the value that the iteration gives.
     let below = iter.path[level + 1..].iter().map(|key| match key {
         Key::At(Expr::Const(key)) => Some(key.clone()),
         _ => None,
@@ -120,7 +129,8 @@ fn find(iter: &Iter, behind: &[Step]) -> Option<Find> {
         search.must_be(path, &guard.other);
     }
     search.pattern(&iter.out, &below);
-    // A key's pattern that says no keeps a member from the late comparison.
+    // The late comparison is allowed only if every member passes the iteration's
+    // patterns. A pattern that can fail would keep some members from the comparison.
     let mut late = matches!(pattern, Pattern::Any | Pattern::Bind(_))
         && matches!(iter.out, Pattern::Any | Pattern::Bind(_));
     for step in behind.iter().take(MOST_STEPS) {
@@ -156,17 +166,19 @@ fn find(iter: &Iter, behind: &[Step]) -> Option<Find> {
 }
 
 struct Search {
-    /// The variable that holds the member's key.
+    /// The variable whose value is the member's key.
     key: Option<Slot>,
-    /// Variables that hold a part of the member, with the way there.
+    /// The variables whose value is a part of the member, with the path to that part.
     places: Vec<(Slot, Path)>,
-    /// Every variable with no value before the iteration.
+    /// The variables that get their value in the iteration or in a step after it.
     given: Vec<Slot>,
     find: Find,
 }
 
 impl Search {
-    /// The way from the member to what the expression reads, when it does.
+    /// Returns the path from the member to the part of it that the expression reads, or
+    /// `None` if the expression doesn't read the member or has a key that isn't a
+    /// constant.
     fn place(&self, expr: &Expr) -> Option<Path> {
         let (slot, keys) = match expr {
             Expr::Slot(slot) => (*slot, &[][..]),
@@ -187,7 +199,8 @@ impl Search {
         Some(path)
     }
 
-    /// Notes what a pattern that is matched against a part of the member says.
+    /// Records the variables and equality tests of a pattern that is matched against the
+    /// part of the member at `path`.
     fn pattern(&mut self, pattern: &Pattern, path: &Path) {
         let below = |key: Value| {
             let mut path = path.clone();
@@ -218,7 +231,7 @@ impl Search {
     }
 
     fn must_be(&mut self, path: Path, other: &Expr) {
-        // The late one is the last there is.
+        // The late comparison must stay the last path, so nothing is added after it.
         let room = self.find.paths.len() < MOST_PATHS;
         let known = self.known_before(other) && self.find.late.is_none();
         if room && known && is_one_place(&path) {
@@ -259,15 +272,17 @@ impl Search {
     }
 }
 
-/// Whether an equal path always leads to the same value: a list's tables are
-/// kept by these paths, for every policy that reads the list.
+/// Returns whether every path that is equal to this one leads to the same value. A
+/// value's tables are found by these paths and shared by all policies that read the
+/// value, so equal paths must be interchangeable.
 fn is_one_place(path: &Path) -> bool {
     path.iter().all(Value::names_one_place)
 }
 
 fn only_reads(pattern: &Pattern) -> bool {
     match pattern {
-        // The members that a lookup passes over would have cost steps.
+        // Matching this pattern counts steps for each member. A lookup would skip members
+        // and count fewer steps than the loop.
         _ if pattern.steps() > 0 => false,
         Pattern::Any | Pattern::Bind(_) => true,
         Pattern::Eq(expr) => expr.is_plain(),
@@ -281,7 +296,8 @@ fn only_reads(pattern: &Pattern) -> bool {
     }
 }
 
-/// The step as a test on each of the iteration's values, when it is one.
+/// Returns the step as a guard of the iteration, or `None` if the step isn't a comparison
+/// of the iteration's value with something known before the iteration.
 fn guard(iter: &Iter, step: &Step) -> Option<Guard> {
     let Pattern::Bind(value) = iter.out else {
         return None;
@@ -306,7 +322,7 @@ fn guard(iter: &Iter, step: &Step) -> Option<Guard> {
     fits(left, right, op).or_else(|| fits(right, left, op.mirrored()))
 }
 
-/// The slots the iteration itself writes.
+/// Returns the slots that the iteration itself writes.
 fn given_slots(iter: &Iter, value: Slot) -> Vec<Slot> {
     let mut out = vec![value];
     for key in &iter.path {
@@ -317,7 +333,8 @@ fn given_slots(iter: &Iter, value: Slot) -> Vec<Slot> {
     out
 }
 
-/// The constant keys the expression reads below the value, when it does.
+/// Returns the constant keys of the part of `value` that the expression reads, or `None`
+/// if the expression reads something else.
 fn below(expr: &Expr, value: Slot) -> Option<Vec<Value>> {
     match expr {
         Expr::Slot(slot) if *slot == value => Some(Vec::new()),

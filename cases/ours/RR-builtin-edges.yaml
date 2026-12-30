@@ -1,9 +1,10 @@
 # OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
 #
-# Edges of built-in functions, each found by crates/rego-rust-bench/differential.sh
-# where this engine's answer was not OPA's, and in none of OPA's own cases.
+# Edge cases of built-in functions, found by crates/rego-rust-bench/differential.sh
+# where this engine's answer differed from OPA's. None of OPA's own cases covers
+# them.
 # Source: https://www.openpolicyagent.org/docs/policy-reference/builtins
-# Why: each was wrong here while every one of OPA's own cases passed.
+# Why: this engine answered each case wrongly while it passed all of OPA's own cases.
 ---
 cases:
   - note: "RR-duration-days-and-weeks"
@@ -146,7 +147,8 @@ cases:
     data: {"names": ["ann", "bob"], "users": {"ann": {"ok": true}}}
     input: {"user": "ann"}
     want_result: [{"x": [1.5, 1000, 31]}]
-  # OPA reads the text of an index with a sign, and with a point that zeros follow.
+  # OPA accepts an array index with a sign, and with a decimal point that is
+  # followed by nothing or by zeros only.
   - note: "RR-json-patch-index-texts"
     query: data.test.p = x
     modules:
@@ -156,7 +158,8 @@ cases:
         p := {t: x | some t in input.texts; x := json.patch({"r": ["a", "b"]}, [{"op": "replace", "path": ["r", t], "value": "X"}]).r}
     input: {"texts": ["+.", "+.0", "+0", "+0.", "+00", "+0000000000000000001", "+000000000000000001", "+01", "+1", "+1.", "-.", "-.0", "-0", "-0.", "-00", ".", ".0", ".00", "0", "1", "1.", "1.0", "1.00000000000000000", "01", "0.0", "00", "0.", "1.5", "1e0", "+-1", "1.0.0", "-1", "", "-", "+", " 1", "1_0", "10000000000000000001", "1.000000000000000000"]}
     want_result: [{"x": {"+.": ["X", "b"], "+.0": ["X", "b"], "+0": ["X", "b"], "+0.": ["X", "b"], "+00": ["X", "b"], "+0000000000000000001": ["a", "X"], "+000000000000000001": ["a", "X"], "+01": ["a", "X"], "+1": ["a", "X"], "+1.": ["a", "X"], "-.": ["X", "b"], "-.0": ["X", "b"], "-0": ["X", "b"], "-0.": ["X", "b"], "-00": ["X", "b"], ".": ["X", "b"], ".0": ["X", "b"], ".00": ["X", "b"], "0": ["X", "b"], "1": ["a", "X"], "1.": ["a", "X"], "1.0": ["a", "X"], "1.00000000000000000": ["a", "X"]}}]
-  # Go's floats may be hexadecimal, and always with a power of two.
+  # Go's syntax for floats allows hexadecimal numbers, but only with a binary
+  # exponent (`p`).
   - note: "RR-to-number-hexadecimal"
     query: data.test.p = x
     modules:
@@ -167,7 +170,8 @@ cases:
 
         p[t] := [x > 1000, x < 0, x == 3] if {some t in texts; x := to_number(t)}
     want_result: [{"x": {"+0x1p4": [false, false, false], "-0x1p4": [false, true, false], "0X1P20": [true, false, false], "0x1.8p1": [false, false, true], "0x1p-1074": [false, false, false], "0x1p20": [true, false, false], "0x_1p2_0": [true, false, false]}}]
-  # A time is rounded to 64 bits before it must be whole.
+  # The number is rounded to 64 bits of precision before OPA checks that it is
+  # whole.
   - note: "RR-time-rounds-to-64-bits"
     query: data.test.p = x
     modules:
@@ -178,7 +182,8 @@ cases:
 
         p[i] := [time.weekday(t), time.date(t), time.add_date(t, 0, 0, 1)] if some i, t in times
     want_result: [{"x": {"0": ["Sunday", [2020, 9, 13], 1600086400000000000], "1": ["Thursday", [1970, 1, 1], 86400000000001], "2": ["Sunday", [2020, 9, 13], 1600086400000000001]}}]
-  # An index is read from the number's own text.
+  # The array index is read from the number as it is written, so `1.00` is an index
+  # and `1e0` is not.
   - note: "RR-json-patch-index-numbers"
     query: data.test.p = x
     modules:
@@ -189,7 +194,8 @@ cases:
 
         p[i] := json.patch({"r": ["a", "b"]}, [{"op": "replace", "path": ["r", k], "value": "X"}]).r if some i, k in keys
     want_result: [{"x": {"0": ["a", "X"], "1": ["a", "X"], "2": ["a", "X"]}}]
-  # In Go's `Expand`, a name is as long as it can be: `$a_b` is no `$a`.
+  # In Go's `Expand`, a name after `$` is as long as possible: `$a_b` refers to the
+  # group `a_b`, not to `a`.
   - note: "RR-regex-replace-name-after-a-dollar"
     query: data.test.p = x
     modules:
@@ -206,7 +212,7 @@ cases:
 
         p := urlquery.decode_object("a=1&b=2&a=3&a=1")
     want_result: [{"x": {"a": ["1", "3", "1"], "b": ["2"]}}]
-  # The session token is a header, and signed with the others.
+  # The session token is sent as a header, and the signature covers that header too.
   - note: "RR-aws-session-token"
     query: data.test.p = x
     modules:

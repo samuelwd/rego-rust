@@ -1,12 +1,13 @@
-//! What the check of a policy's types refuses and what it lets through. Each
-//! policy here was given to OPA 1.22.2, which says the same.
+//! Tests which policies the type check refuses and which it accepts. OPA 1.22.2
+//! gives the same result for each policy.
 
 use crate::refusal;
 use rego_rust::{Engine, Function, Host, LoadCode, LoadError, Type};
 use std::fmt::Write as _;
 use std::time::Instant;
 
-/// Checks that each policy is refused for its types, with this in the message.
+/// Checks that each policy is refused because of its types, with `why` in the
+/// message.
 #[track_caller]
 fn refused(why: &str, policies: &[&str]) {
     for policy in policies {
@@ -88,7 +89,8 @@ fn arguments() {
         &[
             "p := count(1)",
             "p := lower(1)",
-            // The last argument of a call without an answer is no answer.
+            // In the first of these, `v` is an argument of `f`. In the second,
+            // `v` receives the result of `f`.
             "f(a, b) := 1\np if { f(1, v); lower(v); v = 1 }",
             "f(a, b) := 1\np if { f(1, 2, v); lower(v) }",
             "p := sum([1, \"a\"])",
@@ -134,7 +136,8 @@ fn numbers_of_arguments() {
     loads(&["p if count([], 0)", "f(x) := x\np if f(1, y)"]);
 }
 
-/// What the check is for: `not` makes a misspelt key into a right.
+/// This is the main purpose of the check: with `not`, a misspelled key would
+/// grant access.
 #[test]
 fn references_to_nothing() {
     refused(
@@ -197,14 +200,16 @@ fn types_with_a_replacement() {
     ]);
 }
 
-/// What a key may find depends on the rules that were checked before: OPA goes
-/// through them as they stand, but for those that a rule reads.
+/// The type that a key finds depends on which rules were checked before. OPA
+/// checks rules in source order, but checks the rules that a rule reads before
+/// that rule.
 #[test]
 fn rules_are_checked_in_the_order_of_opa() {
     loads(&[
         "s[k] := {\"a\": 1} if some k in input.ks\ns.b.b := 2 if input.v\nq := s[1].b if input.a",
         "s[k].a := {\"c\": 1} if some k in input.ks\ns[k].b := {\"d\": 2} if some k in input.ks\nq := s[1].b.c if input.a",
-        // It can't read any of `g`, which so isn't known yet.
+        // The rule can't read any key of `g`, so the type of `g` isn't known
+        // yet when it is checked.
         "p if { y := 1; g[y] }\ng[\"a\"] := 1",
         "p if { some y in [1, 2]; g[y] }\ng[\"a\"] := 1",
         "p if { y := 1; [1 | g[y]] }\ng[\"a\"] := 1",
@@ -230,7 +235,8 @@ fn messages_say_what_and_where() {
     assert_eq!(error.location.row, 5, "{error}");
     assert!(error.message.contains("config.admn"), "{error}");
     assert!(error.message.contains("\"admin\""), "{error}");
-    // The fault, and not that `f` has no type for it.
+    // The error must name the actual mistake, and not that `f` has no type
+    // because of it.
     let policy = "package t\ng(v) := 1 if f(2)\nf(v) := 1 if { v4 := 0; v4.a }\nf(v) := 2 if v > 1";
     let error = Engine::load(&[("t.rego", policy)]).expect_err("refused");
     assert_eq!(error.location.row, 3, "{error}");
@@ -241,7 +247,8 @@ fn messages_say_what_and_where() {
     );
 }
 
-/// Names and keys can be as long as the source. An error shows where they begin.
+/// Names and keys can be as long as the source, so an error only shows how they
+/// start.
 #[test]
 fn messages_have_an_end() {
     let long = "k".repeat(100_000);
@@ -276,7 +283,7 @@ fn a_query_has_types_too() {
         "data.t.config.admin = 1",
         "x := []; data.t.config with input as x[0]",
         "x := [1 | data.t.config with input as [1 | 1 = \"a\"]]",
-        // The value of an inner `with` has its statements in order too.
+        // The statements in the value of an inner `with` are ordered too.
         "[1 | true with input as {1 | some _, _ in v.a; v = 1}]",
         "every _ in [] { true with input.c as {1 | v.a < input.c; v = 1} }",
     ] {
@@ -295,7 +302,8 @@ fn a_query_has_types_too() {
     }
 }
 
-/// Loads a policy whose check could take very long, and says whether it did.
+/// Loads a policy whose check could take very long. Checks that it ends in
+/// time, and returns the result.
 #[track_caller]
 fn ends(policy: &str) -> Result<(), LoadCode> {
     let before = Instant::now();
@@ -308,7 +316,8 @@ fn ends(policy: &str) -> Result<(), LoadCode> {
 
 #[test]
 fn hostile_types_end() {
-    // Each rule's type is twice as large as the one before.
+    // In each of the two chains, a rule's type contains the type of the
+    // previous rule twice.
     let mut twice = String::from("package t\na0 := [1]\nb0 := [1]\n");
     for at in 1..60 {
         let last = at - 1;
@@ -320,7 +329,7 @@ fn hostile_types_end() {
     twice.push_str("p if a59 == b59\n");
     assert_eq!(ends(&twice), Err(LoadCode::TooLarge));
 
-    // Each is one level deeper.
+    // Each type is one level deeper than the previous one.
     let deep = |rules: usize| {
         let mut policy = String::from("package t\na0 := 1\n");
         for at in 1..rules {
@@ -331,7 +340,7 @@ fn hostile_types_end() {
     assert_eq!(ends(&deep(900)), Ok(()));
     assert_eq!(ends(&deep(3000)), Err(LoadCode::TooLarge));
 
-    // A long chain of rules, and one of functions, is no trouble.
+    // Long chains of rules and functions are accepted.
     let mut chain = String::from("package t\na0 := 1\nf0(x) := x\n");
     for at in 1..3000 {
         let last = at - 1;
@@ -339,7 +348,8 @@ fn hostile_types_end() {
     }
     assert_eq!(ends(&chain), Ok(()));
 
-    // Members of a set that all have other types, and then a look at each.
+    // The members of the set all have different types, and the rule goes
+    // through all of them.
     let mut many = String::from("package t\n");
     for at in 0..20_000 {
         let _ = writeln!(many, "a contains {{\"k{at}\": 1}}");
@@ -347,7 +357,7 @@ fn hostile_types_end() {
     many.push_str("p if { some x in a; some y in a; x == y }\n");
     let _ = ends(&many);
 
-    // Comprehensions are gone through again at each level.
+    // The check goes through a comprehension again at each level.
     let mut nested = String::from("package t\np := ");
     nested.push_str(&"[x | x := ".repeat(60));
     nested.push('1');
@@ -355,9 +365,9 @@ fn hostile_types_end() {
     let _ = ends(&nested);
 }
 
-/// Little source whose check looks long at each thing: at a key as long as the
-/// source, for each of many types and at each level, or at arguments that each
-/// `else` has anew.
+/// Tests small sources that make the check read much: a key as long as the
+/// source, which is read for each of many types and at each level, and
+/// arguments that are read again for each `else`.
 #[test]
 fn long_keys_and_arguments_are_counted() {
     let several = |count: usize| {
@@ -387,8 +397,8 @@ fn long_keys_and_arguments_are_counted() {
     assert_eq!(ends(&given), Err(LoadCode::TooLarge));
 }
 
-/// Variables that get their values from one pattern, in a body that is gone
-/// through again for each statement after it.
+/// Many variables get their values from one pattern, in a body that the check
+/// goes through again for each statement after the pattern.
 #[test]
 fn a_pattern_of_many_variables_is_counted() {
     let vars: String = (0..40_000).map(|at| format!("v{at}, ")).collect();
@@ -398,8 +408,8 @@ fn a_pattern_of_many_variables_is_counted() {
     assert_eq!(ends(&policy), Err(LoadCode::TooLarge));
 }
 
-/// Loads a policy with functions of the host's, or with a hook for `print`.
-/// `opa check --capabilities` takes functions declared like these.
+/// Loads a policy with functions of the host, or with a hook for `print`. `opa
+/// check --capabilities` accepts functions that are declared like these.
 fn with(host: Host, policy: &str) -> Result<Engine, LoadError> {
     Engine::load_with_host(&[("t.rego", &format!("package t\n{policy}"))], host)
 }
@@ -432,7 +442,7 @@ fn functions_of_the_host() {
         ("invalid argument(s)", "p if not acme.risk(1)"),
         ("invalid argument(s)", "p := $\"{acme.risk(1)}\""),
         ("invalid argument(s)", "g(x) := acme.risk(x)\np := g(1)"),
-        // The result has its type too.
+        // The result of the call has a type too.
         ("invalid argument(s)", "p := lower(acme.risk(\"a\"))"),
         (
             "invalid argument(s)",
@@ -448,8 +458,8 @@ fn functions_of_the_host() {
         ("arity mismatch", "p := acme.risk()"),
         ("arity mismatch", "p := acme.risk(\"a\", 1, 2)"),
         ("undefined function", "p := acme.nope(\"a\")"),
-        // A `with` changes the function, and not what a call of it takes or
-        // gives.
+        // A `with` replaces the function, but doesn't change the types of its
+        // arguments and result.
         (
             "invalid argument(s)",
             "r := acme.risk(\"a\")\np if lower(r) with acme.risk as lower",
@@ -501,8 +511,8 @@ fn functions_of_the_host() {
     }
 }
 
-/// As in `opa check`. Without a hook the calls are gone before the check, as in
-/// OPA's Go API.
+/// As in `opa check`. Without a hook, the calls are removed before the check,
+/// as in OPA's Go API.
 #[test]
 fn arguments_of_print() {
     let hook = || Host::default().with_print(|_, _| ());
@@ -528,7 +538,7 @@ fn arguments_of_print() {
     }
 }
 
-/// As many functions as a host may add, each with as many parameters.
+/// The most functions that a host may add, each with the most parameters.
 #[test]
 fn many_functions_of_the_host() {
     let host = (0..1000).fold(Host::default(), |host, at| {

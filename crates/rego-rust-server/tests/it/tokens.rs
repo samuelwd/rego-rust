@@ -1,4 +1,4 @@
-//! Bearer tokens.
+//! Authentication with bearer tokens.
 
 use std::fs::write;
 
@@ -48,7 +48,7 @@ fn only_a_client_with_a_token_is_answered() {
         &["Bearer app"],
         &["Basic YXBwOmFwcA=="],
         &[&format!("Basic {FIRST}")],
-        // It isn't clear which of the two is meant.
+        // With two tokens, it's unclear which one is meant.
         &[&first, &second],
     ] {
         let answer = decide(&server, bad);
@@ -75,7 +75,7 @@ fn only_a_client_with_a_token_is_answered() {
         "{:?}",
         server.decisions(4)
     );
-    // After a reload the old one is gone, on open connections too.
+    // After a reload, the removed token is refused, also on open connections.
     let ask = |token: &str| message("GET", "/v1/data", &[("Authorization", token)], b"");
     let mut open = server.connect();
     assert_eq!(
@@ -89,7 +89,7 @@ fn only_a_client_with_a_token_is_answered() {
         401
     );
     assert_eq!(decide(&server, &[&second]).status, 200);
-    // A file without tokens isn't one that lets everybody in.
+    // A file without tokens is refused, and doesn't turn authentication off.
     for wrong in ["", "# none"] {
         write(&file, wrong).expect("a file");
         assert_eq!(server.reload().status, 500);
@@ -173,7 +173,8 @@ fn a_token_file_that_is_wrong_is_not_quoted() {
     }
 }
 
-/// Somebody can write the secret itself where the name of its file belongs.
+/// A user may write the secret itself in the setting that expects its file
+/// name.
 #[test]
 fn a_secret_in_place_of_its_file_is_not_quoted() {
     let policies = folder_with(ALLOWS);

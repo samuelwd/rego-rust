@@ -1,10 +1,10 @@
-//! The compiled form the evaluator runs: steps in the order they run in,
-//! every variable a slot, every reference to a rule its node in the tree.
+//! The compiled form of a policy, which the evaluator runs. The steps are in the order in
+//! which they run, every variable is a slot, and every reference to a rule is a node in
+//! the tree of rules.
 //!
-//! After ordering, whether a variable has a value at a given step is known
-//! before anything runs. So a step either reads a slot or writes it, and
-//! going back to try another value needs nothing undone: the step writes the
-//! slot again.
+//! Because the steps are ordered, the compiler knows at each step whether a variable has
+//! a value. A step therefore either reads a slot or writes it. Going back to try another
+//! value requires no undo: the step writes the slot again.
 
 use crate::error::{At, Location};
 use crate::index::{Index, Noise};
@@ -16,12 +16,12 @@ pub type Slot = u32;
 pub type NodeId = usize;
 pub type GroupId = usize;
 
-/// Something with one value, or none.
+/// An expression, which has one value or is undefined.
 #[derive(Clone, Debug)]
 pub enum Expr {
     Const(Value),
     Slot(Slot),
-    /// A reference with every key known.
+    /// A reference whose keys all have a known value when it is evaluated.
     Ref(Box<(Root, Vec<Expr>)>),
     Array(Vec<Expr>),
     Set(Vec<Expr>),
@@ -41,8 +41,8 @@ pub struct Call {
     pub at: At,
 }
 
-/// Whether two entries of an object may turn out to have the same key, which
-/// is an error when their values differ.
+/// Returns whether two entries of an object can have the same key at evaluation time,
+/// which is an error if their values differ.
 pub fn may_clash(entries: &[(Expr, Expr)]) -> bool {
     entries.len() > 1 && !entries.iter().all(|(key, _)| matches!(key, Expr::Const(_)))
 }
@@ -50,10 +50,11 @@ pub fn may_clash(entries: &[(Expr, Expr)]) -> bool {
 #[derive(Clone, Debug)]
 pub struct Compr {
     pub steps: Box<[Step]>,
-    /// An object comprehension's key.
+    /// The key of an object comprehension. `None` for other comprehensions.
     pub key: Option<Expr>,
     pub head: Expr,
-    /// Where an error of what it makes is.
+    /// The source location for errors in the comprehension's result, such as conflicting
+    /// values for the same object key.
     pub at: At,
 }
 
@@ -67,17 +68,18 @@ pub enum TextPart {
 #[derive(Clone, Debug)]
 pub enum Root {
     Input,
-    /// The data given, at a path no rule is at, above or below.
+    /// The data given to the evaluation, for a path that has no rule at it, above it, or
+    /// below it.
     Data,
-    /// A place in the tree of rules, with the data given there.
+    /// A node in the tree of rules, combined with the data given at the same path.
     Node(NodeId),
     Slot(Slot),
     Expr(Expr),
 }
 
 impl Root {
-    /// How the first step down from it is taken. A node of the tree of rules
-    /// has an answer of its own, for each place in it.
+    /// Returns how the first key after the root is looked up. This doesn't apply to
+    /// `Root::Node`, where the answer depends on the place in the tree of rules.
     pub fn source(&self) -> Source {
         match self {
             Root::Data => Source::Data,
@@ -109,7 +111,7 @@ impl Op {
         })
     }
 
-    /// Whether it holds for two values in this order.
+    /// Returns whether the comparison holds for two values whose order is `order`.
     pub fn fits(self, order: Ordering) -> bool {
         match self {
             Op::Eq => order == Ordering::Equal,
@@ -132,7 +134,7 @@ impl Op {
         }
     }
 
-    /// The steps to count before it is asked of these.
+    /// Returns the steps to count before the two values are compared.
     #[inline]
     pub fn steps(self, a: &Value, b: &Value) -> u64 {
         match self {
@@ -141,7 +143,7 @@ impl Op {
         }
     }
 
-    /// The same question with its sides exchanged.
+    /// Returns the operator that gives the same result with the sides exchanged.
     pub fn mirrored(self) -> Op {
         match self {
             Op::Lt => Op::Gt,
@@ -153,7 +155,7 @@ impl Op {
     }
 }
 
-/// What a value is matched against. Matching may write slots.
+/// A pattern to match a value against. Matching can write slots.
 #[derive(Clone, Debug)]
 pub enum Pattern {
     Any,
@@ -163,55 +165,57 @@ pub enum Pattern {
     Object(Vec<(Expr, Pattern)>),
 }
 
-/// One key of a reference that has several values.
+/// One key of a reference that can have several values.
 #[derive(Clone, Debug)]
 pub enum Key {
-    /// Known: a lookup.
+    /// A key with a known value, which is looked up.
     At(Expr),
-    /// Not known: every key that matches.
+    /// An unknown key: the iteration goes through every key that matches the pattern.
     Each(Pattern),
 }
 
-/// A test an iteration makes on each value in place, before it copies it.
+/// A test that an iteration makes on each value in place, before the value is copied.
 #[derive(Clone, Debug)]
 pub struct Guard {
-    /// Constant keys below the value.
+    /// The constant keys that lead from the value to its tested part.
     pub path: Vec<Value>,
     pub op: Op,
-    /// Known before the iteration starts.
+    /// The other side of the comparison, whose value is known before the iteration
+    /// starts.
     pub other: Expr,
 }
 
 #[derive(Clone, Debug)]
 pub enum Step {
-    /// The expression has a value, and it is not `false`.
+    /// The expression has a value other than `false`.
     Test(Expr),
     /// The expression has a value.
     Defined(Expr),
     /// The expression's value matches the pattern.
     Match(Pattern, Expr),
-    /// Every value the reference has.
+    /// Goes through every value of the reference.
     Iter(Box<Iter>),
-    /// Every path and value below the expression's (`walk`).
+    /// Goes through every path and value in the expression's value (`walk`).
     Walk(Expr, Pattern),
     Every(Box<Every>),
-    /// No way through these steps.
+    /// Holds if these steps have no solution.
     Not(Vec<Step>),
-    /// A way through these steps, taken once.
+    /// Holds once if these steps have at least one solution.
     Once(Vec<Step>),
-    /// A way through the first steps, or else through the second.
+    /// Holds once if the first steps have a solution or, failing that, the second steps
+    /// have one.
     Or(Vec<Step>, Vec<Step>),
     With(Vec<Change>, Vec<Step>),
-    /// It always holds.
+    /// Calls `print`. This step always holds.
     Print(Box<Print>),
     Fail,
 }
 
-/// A call of `print`, for a host that takes what it writes.
+/// A call of `print`, for a host that receives the messages.
 #[derive(Clone, Debug)]
 pub struct Print {
     pub location: Location,
-    /// Each argument's values.
+    /// The arguments. An argument can have several values or none.
     pub args: Vec<Compr>,
 }
 
@@ -221,12 +225,13 @@ pub struct Iter {
     pub path: Vec<Key>,
     pub guards: Vec<Guard>,
     pub out: Pattern,
-    /// The guards that can be looked up.
+    /// The equality tests that a table can look up, if there are any.
     pub find: Option<crate::lookup::Find>,
 }
 
 impl Iter {
-    /// Whether going through the reference only reads.
+    /// Returns whether iterating over the reference only reads values, without evaluating
+    /// a call or a rule.
     pub fn only_reads(&self) -> bool {
         let known = |key: &Key| match key {
             Key::At(expr) => expr.is_plain(),
@@ -244,21 +249,23 @@ pub struct Every {
     pub steps: Vec<Step>,
 }
 
-/// One `with`.
+/// One `with` modifier.
 #[derive(Clone, Debug)]
 pub enum Change {
     Input(Vec<Value>, Expr),
     Data(Vec<Value>, Expr),
-    /// The built-in or function is another one, or a value.
+    /// Replaces a built-in function or a policy's function with another function or a
+    /// value.
     Call(Callee, CallBy),
 }
 
 #[derive(Clone, Debug)]
 pub enum CallBy {
     Call(Callee),
-    /// Evaluated once, in the world outside the statement.
+    /// A value that is evaluated once, before the statement's `with` takes effect.
     Value(Expr),
-    /// A document of the policy, evaluated at each call in the world there.
+    /// A rule or package of the policy, which is evaluated at each call, with the
+    /// replacements that are in effect there.
     Late(Expr),
 }
 
@@ -269,59 +276,66 @@ pub struct Rule {
     pub branches: Vec<Branch>,
 }
 
-/// A rule's body with its value, or one of its `else`s.
+/// A rule's body, or one of its `else`s, with its value.
 #[derive(Debug)]
 pub struct Branch {
     pub steps: Vec<Step>,
-    /// The keys of the head from its first that is no constant on.
+    /// The keys of the head, starting with the first key that isn't a constant.
     pub tail: Vec<Expr>,
-    /// Where the rule or its `else` is.
+    /// The location of the rule or `else`.
     pub at: At,
     /// Whether the value is a member of a set rather than the value itself.
     pub member: bool,
     pub value: Expr,
 }
 
-/// Every rule with one name (or one path of constants), or a function's.
+/// All rules with the same name (or the same path of constant keys), or all definitions
+/// of a function.
 #[derive(Debug, Default)]
 pub struct Group {
     pub name: String,
-    /// Its place in the tree.
+    /// The group's node in the tree of rules.
     pub node: NodeId,
     pub rules: Vec<Rule>,
     pub default: Option<Rule>,
-    /// Whether the rules make one value together, member by member.
+    /// Whether the rules are partial: each adds members to one set or object.
     pub partial: bool,
-    /// Whether that value is a set.
+    /// Whether the partial rules define a set.
     pub set: bool,
     pub arity: usize,
-    /// The one constant value every rule has: the first that holds decides.
+    /// The constant value, if every rule has the same one. The evaluation of the group can
+    /// then stop at the first rule that holds.
     pub same: Option<Value>,
-    /// How evaluating the rules may end the evaluation.
+    /// Whether evaluating the rules can end the evaluation with an error or write a
+    /// message: never, only in strict mode, or in both modes.
     pub noise: Noise,
-    /// Whether evaluating them twice may give two values.
+    /// Whether evaluating the rules twice can give different values.
     pub varies: bool,
-    /// Which rules can hold for an input. None: every one is tried.
+    /// Finds the rules that might hold for an input. If `None`, no rule is ruled out
+    /// beforehand.
     pub index: Option<Index>,
 }
 
-/// A place in `data`: what rules and packages make of it.
+/// A place in `data` at which there is a rule or a package, or that leads to one.
 #[derive(Debug, Default)]
 pub struct Node {
     pub path: Vec<Value>,
     pub children: std::collections::BTreeMap<Value, NodeId>,
     pub rules: Option<GroupId>,
-    /// A function's name is no document: it has no value, and nothing is below it.
+    /// Whether this is the name of a function. Such a node isn't a document: it has no
+    /// value and no children.
     pub function: bool,
     pub package: bool,
-    /// The children that are a rule or function, or have one below them, in order.
+    /// The children that are a rule or function, or have one below them, in the order of
+    /// their keys.
     pub leading: Vec<(Value, NodeId)>,
-    /// Whether it is a rule or function, or leads to one by texts alone.
+    /// Whether the node is a rule or function, or has one below it that is reached
+    /// through string keys only.
     pub named: bool,
 }
 
 impl Pattern {
-    /// The slots that the pattern gives a value.
+    /// Adds the slots that the pattern writes to `out`.
     pub fn binds(&self, out: &mut Vec<Slot>) {
         match self {
             Pattern::Bind(slot) => out.push(*slot),
@@ -331,9 +345,10 @@ impl Pattern {
         }
     }
 
-    /// The steps of matching a value, beside those of its parts. A short
-    /// pattern is part of the step that comes to it: a lookup passes over the
-    /// members that such a one refuses, and counts what the loop would.
+    /// Returns the steps to count for matching a value, without the steps of nested
+    /// patterns. A short pattern counts none. It is part of the step that tests it, so a
+    /// lookup, which skips members that such a pattern refuses, still counts the same
+    /// steps as the loop.
     pub fn steps(&self) -> u64 {
         const SHORT: usize = 8;
         let nested = |part: &Pattern| matches!(part, Pattern::Array(_) | Pattern::Object(_));
@@ -351,8 +366,9 @@ impl Pattern {
         if short { 0 } else { length as u64 }
     }
 
-    /// Whether two of an object's keys may come out equal, which ends the
-    /// evaluation. Equal constants are one key already when they are read.
+    /// Returns whether two keys of an object pattern can turn out to be equal, which ends
+    /// the evaluation with an error. Constant keys can't, because equal constants were
+    /// already merged when the policy was read.
     pub fn may_repeat_a_key(&self) -> bool {
         let known = |(key, _): &(Expr, _)| matches!(key, Expr::Const(_));
         matches!(self, Pattern::Object(entries) if entries.len() > 1 && !entries.iter().all(known))
@@ -360,7 +376,8 @@ impl Pattern {
 }
 
 impl Expr {
-    /// Whether evaluating the expression only reads: no call, no rule.
+    /// Returns whether evaluating the expression only reads values, without evaluating a
+    /// call or a rule.
     pub fn is_plain(&self) -> bool {
         match self {
             Expr::Const(_) | Expr::Slot(_) => true,
@@ -374,7 +391,7 @@ impl Expr {
         }
     }
 
-    /// The slots a plain expression reads.
+    /// Adds the slots that a plain expression reads to `out`.
     pub fn slots(&self, out: &mut Vec<Slot>) {
         match self {
             Expr::Slot(slot) => out.push(*slot),
@@ -393,8 +410,8 @@ impl Expr {
 mod tests {
     use super::*;
 
-    /// A step is as small as it was before it said where it is: what goes through
-    /// the plan pays nothing for the errors that are never made.
+    /// The locations for error messages fit into space that the plan's structs already
+    /// had, so they don't make the plan larger or slower to go through.
     #[test]
     fn a_place_takes_no_room_in_the_plan() {
         assert!(size_of::<Call>() <= size_of::<(Callee, Vec<Expr>)>());

@@ -1,16 +1,18 @@
 #!/bin/sh
-# Gathers the license texts of the crates that a program holds, from the files in
-# the crates themselves.
+# Collects the license texts of the crates that a program contains, from the
+# files in the crates themselves.
 #
 #   sh scripts/licenses.sh <output file> [package] [features]
 #
-# The package is rego-rust with all its features, or rego-rust-server as it is
-# built. Needs `cargo` on the path, and nothing else that a build doesn't need. It
-# ends with an error, and names the crate, when a crate brings no text of its own.
-# A crate that is used only to build, such as `cc`, is left out, since no program
-# holds it, and so is one for another system than the one this runs on.
+# The package is rego-rust with crypto, graphql, json-schema, and network by
+# default. Another package, such as rego-rust-server, is built without features
+# unless they are named. Needs `cargo` on the path, and nothing else that a
+# build doesn't need. If a crate has no license text of its own, the script
+# names the crate and ends with an error. Crates that are only used to build,
+# such as `cc`, are left out, because no program contains them. Crates for other
+# systems than the current one are left out too.
 #
-# This doesn't cover the projects in THIRD-PARTY.md, which aren't crates, nor
+# This doesn't cover the projects in THIRD-PARTY.md, which aren't crates, or
 # Rust's standard library.
 set -eu
 [ $# -ge 1 ] || { echo "usage: sh scripts/licenses.sh <output file> [package] [features]" >&2; exit 2; }

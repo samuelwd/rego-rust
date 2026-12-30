@@ -1,5 +1,5 @@
-//! OPA as a server on a socket of this machine, asked for thousands of
-//! made-up policies without a process for each.
+//! OPA as a server on a Unix socket of this machine. The server can answer for
+//! thousands of made-up policies without a new process for each.
 //! <https://www.openpolicyagent.org/docs/rest-api>
 
 use crate::cases::comparable;
@@ -21,23 +21,23 @@ pub struct Server {
 }
 
 impl Server {
-    /// The one whose socket is `opa.sock` in the folder.
+    /// Connects to the server whose socket is `opa.sock` in the folder.
     ///
     /// # Errors
-    /// When none answers there.
+    /// If no server answers on the socket.
     pub fn new(dir: &Path) -> Result<Server, Failure> {
         let server = Server { dir: dir.into() };
         server.send("GET", "/health", "")?;
         Ok(server)
     }
 
-    /// One request, and the body of its answer.
+    /// Sends one request, and returns the body of the response.
     ///
     /// # Errors
-    /// When OPA cannot be asked.
+    /// If the connection to OPA fails or OPA sends no valid response.
     pub fn send(&self, method: &str, path: &str, body: &str) -> Result<String, Failure> {
         let mut stream = UnixStream::connect(self.dir.join("opa.sock"))?;
-        // HTTP/1.0: the answer ends where the connection does.
+        // With HTTP/1.0, the response ends when the connection closes.
         write!(
             stream,
             "{method} {path} HTTP/1.0\r\nContent-Length: {}\r\n\r\n{body}",
@@ -49,10 +49,11 @@ impl Server {
         Ok(body.into())
     }
 
-    /// Asks OPA and our engine the same, and counts how they compare.
+    /// Asks OPA and our engine the same questions, and counts the results of
+    /// the comparisons.
     ///
     /// # Errors
-    /// When OPA cannot be asked.
+    /// If OPA can't be asked.
     pub fn check(&self, made: &Made, counts: &mut BTreeMap<String, usize>) -> Result<(), Failure> {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let refused = json::parse(&self.send("PUT", "/v1/policies/made", &made.policy)?)?;
@@ -123,7 +124,8 @@ impl Server {
         Ok(())
     }
 
-    /// OPA's answer with its own index off, which only its command can do.
+    /// Returns OPA's answer without OPA's rule index. Only the `opa eval`
+    /// command can turn that index off.
     fn unindexed(
         &self,
         made: &Made,
@@ -154,7 +156,7 @@ impl Server {
     }
 }
 
-/// OPA's answer as `plain` puts ours.
+/// Returns OPA's answer in the format that `plain` gives to ours.
 fn told(answer: &Value) -> String {
     if let Some(value) = answer.get_str("result") {
         return written(value);

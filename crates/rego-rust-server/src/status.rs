@@ -1,4 +1,4 @@
-//! Tells the service of the bundles which ones are in use, as OPA does
+//! Reports the bundles in use to the bundle service, in the format of OPA's status API
 //! (<https://www.openpolicyagent.org/docs/management-status>).
 
 use std::sync::Arc;
@@ -18,11 +18,14 @@ use crate::events::{Event, new_id, shown};
 use crate::server::Server;
 use crate::service::Service;
 
-/// A status is sent after this time, too, so that the service knows that the server runs.
+/// The longest wait for a change after the previous status event. When the wait ends, an
+/// event is sent even without a change, so that the service can tell that the server is
+/// running.
 const LONGEST_SILENCE: Duration = Duration::from_secs(600);
-/// So that the bundles that are loaded together are in one status.
+/// The delay after a change, so that bundles that are loaded together are reported in one
+/// event.
 const REST: Duration = Duration::from_millis(500);
-/// The most bytes of an answer.
+/// The largest response that is read, in bytes.
 const LARGEST_ANSWER: usize = 64 << 10;
 
 /// Sends the status after each change, until the process ends.
@@ -32,7 +35,8 @@ pub(crate) async fn watch(server: Arc<Server>) {
     else {
         return;
     };
-    // The audit log has the same, so the service can tell what belongs together.
+    // The audit log uses the same labels, so that its records can be matched with the
+    // status events.
     let labels = match &server.events.audit {
         Some(audit) => audit.labels.clone(),
         None => labels(),
@@ -91,7 +95,8 @@ fn labels() -> Value {
     Value::object(id.into_iter().chain([version]).collect())
 }
 
-/// The status of a bundle, by OPA's names. What hasn't happened yet isn't there.
+/// Returns the status of a bundle, with OPA's member names. Members for events that
+/// haven't happened yet are left out.
 fn of(name: &str, state: &State) -> Value {
     let time = |seconds: Option<u64>| {
         seconds.map(|seconds| timestamp(UNIX_EPOCH + Duration::from_secs(seconds)).into())
@@ -110,7 +115,7 @@ fn of(name: &str, state: &State) -> Value {
         ("last_successful_request", time(state.answered_at)),
         ("last_successful_download", time(state.downloaded_at)),
         ("last_successful_activation", time(state.activated_at)),
-        // OPA has nothing that tells it.
+        // This member is an addition to OPA's format.
         ("saved_copy_at", time(state.copy_at)),
         ("code", failure.map(|_| "bundle_error".into())),
         ("message", failure.map(Value::from)),

@@ -1,13 +1,15 @@
 //! The built-in functions, from the table in OPA's `capabilities.json`.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins>
 //!
-//! A built-in that fails has no value, or ends the evaluation in strict mode.
-//! One this engine lacks is refused when the policy is loaded, by name.
+//! A call that fails is undefined, or ends the evaluation in strict mode. A call that
+//! exceeds a limit, or whose result this engine can't compute, always ends the
+//! evaluation. If a policy calls a function that this engine doesn't support, the load
+//! fails with an error that names the function.
 
 mod collections;
 mod glob;
 mod globs;
-// Each part is used by some feature.
+// Some features use only a part of this module.
 #[cfg_attr(
     not(all(feature = "json-schema", feature = "network")),
     allow(dead_code)
@@ -44,16 +46,16 @@ use std::collections::HashMap;
 use std::num::NonZero;
 use std::sync::{Arc, LazyLock};
 
-/// Why a built-in gives no value.
+/// Why a call returns no value.
 #[derive(Debug)]
 pub enum Failure {
     /// An argument of the wrong type.
     Type(String),
-    /// Anything else wrong with what it was given.
+    /// Any other error, such as an invalid argument or a result that is out of range.
     Failed(String),
-    /// Undefined, and no error even in strict mode.
+    /// The call is undefined, and this isn't an error even in strict mode.
     Nothing,
-    /// The evaluation ends, strict or not.
+    /// The evaluation ends, whether or not it's strict.
     Limit(Fault),
 }
 
@@ -70,13 +72,13 @@ pub struct Builtin {
     pub name: &'static str,
     pub arity: usize,
     pub run: Run,
-    /// What runs in its place when a string that is not UTF-8 is anywhere in
-    /// the arguments. Nothing does by default, and the evaluation ends.
+    /// The function that runs instead of `run` if the arguments contain a string that
+    /// isn't UTF-8. Without one, the evaluation ends.
     pub raw: Option<Run>,
 }
 
 impl Builtin {
-    /// What runs for a string that is not UTF-8.
+    /// Returns the function for arguments with a string that isn't UTF-8.
     #[cold]
     pub fn for_raw(&self) -> Result<Run, Fault> {
         self.raw.ok_or_else(|| raw::unread(self.name))
@@ -85,14 +87,14 @@ impl Builtin {
 
 pub type Run = fn(&mut Context, &[Value]) -> Out;
 
-/// Compiled patterns and schemas, kept from one evaluation to the next.
+/// What an engine shares between evaluations, such as compiled patterns and schemas.
 #[derive(Default)]
 pub struct Cache {
     pub host: Host,
     regexes: Kept<regexes::Key, regexes::Pattern>,
     #[cfg(feature = "json-schema")]
     schemas: Kept<Exact, Arc<jsonschema::Schema>>,
-    /// What the searches of all schemas leave for the next ones.
+    /// Buffers of finished schema searches, for reuse by later ones.
     #[cfg(feature = "json-schema")]
     searchers: jsonschema::Taken,
     #[cfg(feature = "graphql")]
@@ -103,7 +105,7 @@ pub struct Cache {
     look_ups: Arc<Places>,
     #[cfg(feature = "network")]
     requests: Arc<Places>,
-    /// Long calls of evaluations that may be stopped.
+    /// The long calls of evaluations that can be stopped.
     apart: Arc<Places>,
 }
 
@@ -116,17 +118,17 @@ impl Cache {
     }
 }
 
-/// How many steps pass before an evaluation that may be stopped asks whether it
-/// is: at most 10 ms of them, and mostly far less.
+/// The number of steps between two checks of whether to stop an evaluation. They take
+/// at most 10 ms, and usually far less.
 const TURN: u64 = 10_000;
 
-/// From how many steps on a call that nothing interrupts runs on a thread of its
-/// own, when the evaluation may be stopped: up to 50 ms of them.
+/// If an evaluation can be stopped, a call that can't be interrupted runs on its own
+/// thread when it needs more steps than this. This many steps take up to 50 ms.
 const LONG: u64 = 50_000;
 
-/// How many such calls may go on for an engine at a time, those among them whose
-/// evaluation ended before they did: for each processor so many, and no fewer than
-/// the other.
+/// The limit on such calls that run at the same time for one engine, including those
+/// whose evaluation has already ended. The first number is the limit per processor, and
+/// the second is the minimum for the engine.
 const APART: (usize, usize) = (4, 16);
 
 fn most_apart() -> usize {
@@ -137,38 +139,38 @@ fn most_apart() -> usize {
     *MOST
 }
 
-/// What an answer that is kept for one evaluation takes beside its question.
+/// The memory that a result kept for one evaluation takes in addition to its key.
 const KEPT: u64 = 160;
 
-/// What built-ins share during one evaluation: its budget, the time, and what
-/// must stay the same until it ends.
+/// The state that built-in functions share during one evaluation: its budget, the time,
+/// and results that must stay the same until it ends.
 pub struct Context {
-    /// The steps left. With something that may stop the evaluation, only those
-    /// until it is asked again: `Watched::kept` holds the rest.
+    /// The steps that are left. If the evaluation can be stopped, this contains only
+    /// the steps until the next check, and `Watched::kept` contains the rest.
     steps: u64,
-    /// `None` for most evaluations, which it costs nothing.
+    /// `None` for most evaluations, so that they have no extra cost.
     watched: Option<Box<Watched>>,
     size: u64,
     now_ns: Option<i64>,
-    /// `rand.intn`'s and `uuid.rfc4122`'s answers by what they were asked.
+    /// The results of `rand.intn` and `uuid.rfc4122`, by their arguments.
     drawn: HashMap<Value, Value>,
     cache: Arc<Cache>,
-    /// Filled by the first request: most evaluations make none.
+    /// Created by the first request, because most evaluations make none.
     #[cfg(feature = "network")]
     used: Option<Box<network::Used>>,
 }
 
-/// What may stop an evaluation, and when it is asked next.
+/// What can stop an evaluation, and when to check it next.
 struct Watched {
     stop: Stop,
-    /// The steps left after those until then.
+    /// The steps left after the next check.
     kept: u64,
-    /// The work since the last time, that no step was counted for.
+    /// The work since the last check for which no steps were counted at the time.
     worked: u64,
 }
 
 impl Watched {
-    /// Leaves of the steps those until it is asked the first time.
+    /// Leaves in `steps` only the steps until the first check.
     #[cold]
     fn new(options: &Options, steps: &mut u64) -> Box<Watched> {
         let first = TURN.min(*steps);
@@ -220,7 +222,7 @@ impl Context {
         self.used.get_or_insert_with(new)
     }
 
-    /// Counts steps, and ends the evaluation when none are left.
+    /// Counts steps, and ends the evaluation if not enough are left.
     #[inline]
     pub fn tick(&mut self, steps: u64) -> Result<(), Fault> {
         match self.steps.checked_sub(steps) {
@@ -232,7 +234,7 @@ impl Context {
         }
     }
 
-    /// Asks whether to stop, and takes the steps from those kept.
+    /// Checks whether to stop, and takes further steps from `Watched::kept`.
     #[cold]
     fn next_turn(&mut self, steps: u64) -> Result<(), Fault> {
         if let Some(watched) = &mut self.watched {
@@ -250,7 +252,7 @@ impl Context {
         }
     }
 
-    /// Has so many steps left from now on.
+    /// Sets the number of steps that are left.
     fn leave(&mut self, steps: u64) {
         self.steps = steps;
         if let Some(watched) = &mut self.watched {
@@ -259,13 +261,14 @@ impl Context {
         }
     }
 
-    /// All the steps left.
+    /// Returns all steps that are left.
     fn left(&self) -> u64 {
         self.steps + self.watched.as_ref().map_or(0, |watched| watched.kept)
     }
 
-    /// Asks whether to stop after so much work, about what as many steps stand
-    /// for, that was counted before it began. It is for what takes long.
+    /// Checks whether to stop once enough work was done since the last check. `work` is
+    /// measured in steps, which must have been counted before the work began. Long
+    /// operations call this function.
     #[inline]
     pub fn pulse(&mut self, work: u64) -> Result<(), Fault> {
         match &mut self.watched {
@@ -274,13 +277,15 @@ impl Context {
         }
     }
 
-    /// Whether a call of so many steps, which nothing interrupts, is one for `apart`.
+    /// Returns whether a call with this many steps, which can't be interrupted, must
+    /// run through `apart`.
     pub fn is_apart(&self, steps: u64) -> bool {
         self.is_watched() && steps > LONG
     }
 
-    /// Runs such a call. The evaluation ends without it when it is stopped. `bytes` is
-    /// about what the call may take in memory at most, with the copies that `run` owns.
+    /// Runs a call on its own thread. If the evaluation is stopped, it ends without
+    /// waiting for the call. `bytes` estimates the most memory that the call can take,
+    /// including the copies that `run` owns.
     #[cold]
     pub fn apart<T: Send + 'static>(
         &self,
@@ -292,15 +297,16 @@ impl Context {
             .apart(most_apart(), bytes, self.stop(), run)
     }
 
-    /// About what the values take that a call makes from a text or a list of so many
-    /// bytes: `each` times that, and no more than what is left lets it make.
+    /// Estimates the memory of the values that a call creates from a text or list of
+    /// `bytes` bytes. This is `each` times `bytes`, but at most twice the remaining
+    /// size limit.
     pub fn made_from(&self, bytes: usize, each: u64) -> u64 {
         (bytes as u64)
             .saturating_mul(each)
             .min(self.size.saturating_mul(2))
     }
 
-    /// The same for a call that counts steps and size as it goes on.
+    /// Like `apart`, for a call that counts steps and size while it runs.
     pub fn apart_with<T: Send + 'static>(
         &mut self,
         bytes: u64,
@@ -327,13 +333,14 @@ impl Context {
         Ok(made)
     }
 
-    /// Whether anything may stop the evaluation.
+    /// Returns whether the evaluation can be stopped.
     #[inline]
     pub fn is_watched(&self) -> bool {
         self.watched.is_some()
     }
 
-    /// What may stop the evaluation, for what has no hold of this meanwhile.
+    /// Returns what can stop the evaluation, for code that can't access this context
+    /// while it runs.
     pub fn stop(&self) -> &Stop {
         const NOTHING: &Stop = &Stop {
             cancel: None,
@@ -345,7 +352,7 @@ impl Context {
             .map_or(NOTHING, |watched| &watched.stop)
     }
 
-    /// Asks whether to stop now.
+    /// Checks now whether to stop.
     #[inline]
     pub fn check(&self) -> Result<(), Fault> {
         match &self.watched {
@@ -354,14 +361,14 @@ impl Context {
         }
     }
 
-    /// Counts the texts and the lists within these arguments. The call has
-    /// counted no more than the places that each of them has for its members.
+    /// Counts steps for the texts and lists inside the arguments. The steps already
+    /// counted for the call cover only the number of members of each argument.
     pub fn within(&mut self, args: &[Value]) -> Result<(), Fault> {
         let size = args.iter().map(Value::size);
         self.tick(size.fold(0, u64::saturating_add) / 16)
     }
 
-    /// Counts what a value about to be made holds.
+    /// Counts the size of a value before it's created.
     #[inline]
     pub fn grow(&mut self, size: u64) -> Result<(), Fault> {
         match self.size.checked_sub(size) {
@@ -373,8 +380,8 @@ impl Context {
         }
     }
 
-    /// Checks that something of this size may be made, before it is. The
-    /// evaluator counts it once it has been.
+    /// Fails if a value of this size would exceed the limit. The size isn't counted
+    /// here, because the evaluator counts it once the value exists.
     pub fn room(&self, size: usize) -> Result<(), Fault> {
         if size as u64 > self.size {
             return Err(Fault::new(EvalCode::Size, "the values made are too large"));
@@ -382,12 +389,12 @@ impl Context {
         Ok(())
     }
 
-    /// For a text about to be written, which may take what is left.
+    /// Returns a buffer for a text, which may use all of the remaining size.
     pub fn buffer(&self) -> Buffer {
         self.buffer_within(self.size)
     }
 
-    /// The same, of no more than so many bytes.
+    /// Like `buffer`, with a limit of `most` bytes.
     pub fn buffer_within(&self, most: u64) -> Buffer {
         Buffer::watched(most, self.stop())
     }
@@ -415,11 +422,11 @@ fn number(args: &[Value], at: usize) -> Result<&Number, Failure> {
     }
 }
 
-/// A whole number that fits 64 bits.
+/// Returns an argument that must be a whole number of at most 64 bits.
 fn whole(args: &[Value], at: usize) -> Result<i64, Failure> {
     let n = number(args, at)?;
-    // OPA goes by the text here (`util.Atoi64`): `2.0` is a whole number, and
-    // `1e3` is none, nor is a text of more than 19 characters without its sign.
+    // As in OPA (`util.Atoi64`), the notation matters: `2.0` is a whole number, but
+    // `1e3` and texts of more than 19 characters without the sign aren't.
     let written = n.to_i64().filter(|_| match n {
         Number(Digits::Int(_)) => true,
         Number(Digits::Big(_)) => {
@@ -450,7 +457,7 @@ fn set(args: &[Value], at: usize) -> Result<&[Value], Failure> {
     }
 }
 
-/// The members of an array or a set.
+/// Returns the members of an array or a set.
 fn list(args: &[Value], at: usize) -> Result<&[Value], Failure> {
     args[at]
         .items()
@@ -463,7 +470,7 @@ fn object(args: &[Value], at: usize) -> Result<&[(Value, Value)], Failure> {
         .ok_or_else(|| wrong(at, "object", &args[at]))
 }
 
-/// The strings of an array or a set of them.
+/// Returns the strings in an array or a set.
 fn texts(args: &[Value], at: usize) -> Result<Vec<&str>, Failure> {
     list(args, at)?
         .iter()
@@ -497,7 +504,7 @@ macro_rules! table {
     };
 }
 
-// Here, and not above, because they use the macro.
+// These modules use the macro, so they must come after it.
 #[cfg(any(feature = "crypto", feature = "fips"))]
 mod crypto;
 mod encoding;
@@ -508,7 +515,7 @@ mod jsonschema;
 #[cfg(feature = "network")]
 mod network;
 
-/// Tables of functions that a feature of the crate brings.
+/// The tables of functions that depend on a feature of the crate.
 static MORE: &[&[Builtin]] = &[
     #[cfg(any(feature = "digests", feature = "fips"))]
     encoding::DIGESTS,
@@ -525,7 +532,7 @@ static MORE: &[&[Builtin]] = &[
 ];
 
 static TABLE: &[Builtin] = table! {
-    // Comparison: the evaluator does these itself, but a `with` may name them.
+    // The evaluator handles comparisons itself, but a `with` can name these functions.
     "equal" 2 collections::equal, raw collections::equal;
     "neq" 2 collections::neq, raw collections::neq;
     "lt" 2 collections::lt, raw collections::lt;
@@ -681,8 +688,9 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
     TABLE.iter().chain(MORE.iter().copied().flatten())
 }
 
-/// Whether what the built-ins need of the process is there, which a policy is
-/// refused without even when it calls none of them.
+/// Checks what the built-in functions need from the process: in a build with
+/// `fips`, a working FIPS module. Without it, loading fails even for a policy
+/// that calls no such function.
 pub fn ready() -> Result<(), LoadError> {
     #[cfg(feature = "fips")]
     if let Err(why) = primitives::ready() {
@@ -699,7 +707,7 @@ pub fn find(name: &str) -> Option<&'static Builtin> {
 
 const NETWORK: &str = "this was built without the `network` feature";
 const KEYS: &str = "OPA has no such function, or this was built without the `crypto` feature";
-/// The digests by name, but for MD5.
+/// Why a digest or HMAC function that doesn't use MD5 is missing.
 const DIGESTS: &str = "this was built without the `digests` feature";
 const MD5: &str = if cfg!(feature = "fips") {
     "FIPS mode has no MD5"
@@ -711,8 +719,8 @@ const DEPRECATED: &str = "it is deprecated, and Rego v1 refuses it";
 const GRAPHQL: &str = "OPA has no such function, or this was built without the `graphql` feature";
 const SCHEMA: &str = "this was built without the `json-schema` feature";
 
-/// OPA's built-ins this engine lacks, each with the reason. A name that ends
-/// with a dot stands for all below it.
+/// OPA's built-in functions that this engine doesn't support, each with the reason. A
+/// name that ends with a dot applies to all functions below it.
 static UNSUPPORTED: &[(&str, &str)] = &[
     ("http.send", NETWORK),
     ("net.lookup_ip_addr", NETWORK),
@@ -742,7 +750,7 @@ static UNSUPPORTED: &[(&str, &str)] = &[
     ("set_diff", DEPRECATED),
 ];
 
-/// Why a built-in is off, when the host has not turned it on.
+/// Returns why a built-in function is off, if the host hasn't enabled it.
 pub fn off(name: &str, host: &Host) -> Option<&'static str> {
     match name {
         "opa.runtime" if host.runtime.is_none() => Some("the host gives no runtime"),
@@ -753,17 +761,18 @@ pub fn off(name: &str, host: &Host) -> Option<&'static str> {
     }
 }
 
-/// `opa.runtime`: what the host gives, never the machine's own settings.
+/// `opa.runtime`: returns the value that the host set, never the settings of the
+/// machine.
 fn runtime(context: &mut Context, _: &[Value]) -> Out {
     let given = context.cache.host.runtime.clone();
     given.ok_or_else(|| Failure::Failed("the host gives no runtime".into()))
 }
 
-/// Whether two calls with the same arguments may give two values in one
-/// evaluation. Signing draws a number of its own for each signature, and an answer
-/// of the network's is kept only when OPA keeps it. The rest of what OPA calls
-/// nondeterministic is the same until an evaluation ends: `time.now_ns`,
-/// `rand.intn`, `uuid.rfc4122` and `opa.runtime`.
+/// Returns whether two calls with the same arguments can return different values in one
+/// evaluation. Some signing algorithms use fresh randomness, and a network response is
+/// kept only when OPA keeps it. The other functions that OPA calls nondeterministic
+/// return the same value until the evaluation ends: `time.now_ns`, `rand.intn`,
+/// `uuid.rfc4122`, and `opa.runtime`.
 pub fn varies(name: &str) -> bool {
     matches!(
         name,
@@ -771,30 +780,33 @@ pub fn varies(name: &str) -> bool {
     )
 }
 
-/// Whether the name is one of OPA's that the policy's own compiler reads.
+/// Returns whether OPA's compiler handles this name itself.
 pub fn is_reserved(name: &str) -> bool {
     matches!(name, "print" | "assign" | "eq" | "test.sleep") || name.starts_with("rego.metadata.")
 }
 
-/// The functions' names in order, and `data`, where a policy's own functions are.
+/// The names of all functions in order, and `data`, which contains the functions that
+/// policies define.
 static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     let mut names: Vec<_> = all().map(|b| b.name).chain(["data"]).collect();
     names.sort_unstable();
     names
 });
 
-/// How many of these names come before another one.
+/// Returns how many names in `NAMES` come before this one.
 pub fn before(name: &str) -> usize {
     NAMES.partition_point(|known| *known < name)
 }
 
-/// The last of these names that comes before a place that [`before`] gave.
+/// Returns the last name in `NAMES` before a position that [`before`] returned.
 pub fn last_before(place: usize) -> &'static str {
     let last = place.checked_sub(1).and_then(|at| NAMES.get(at));
     last.copied().unwrap_or_default()
 }
 
-/// Whether OPA has a built-in of this name, whether or not this engine does.
+/// Returns whether OPA has a built-in function with this name, including those that
+/// this engine doesn't support. Every name below a prefix in `UNSUPPORTED` counts as
+/// one.
 pub fn is_known(name: &str) -> bool {
     find(name).is_some() || unsupported(name).is_some()
 }

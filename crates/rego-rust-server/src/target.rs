@@ -1,4 +1,4 @@
-//! What a request's target names: a route, the names of its path, and its
+//! Parses the target of a request: its route, the names in its path, and its query
 //! parameters.
 
 use hyper::StatusCode;
@@ -6,7 +6,7 @@ use hyper::StatusCode;
 use crate::answer::{Answer, INVALID, Refused};
 use rego_rust::Value;
 
-/// The paths that the server has. A path of data is without `v1/data`.
+/// The routes of the server. The paths of data don't include `v1/data`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Route {
     /// `/`
@@ -15,21 +15,22 @@ pub(crate) enum Route {
     /// `/v0/data`
     OldData(Vec<String>),
     Query,
-    /// What the crate `authzen-rust` answers.
+    /// The paths that the crate `authzen-rust` answers.
     Authzen,
     /// `/v1/policies`
     Policies,
-    /// `/v1/policies/<id>`. An ID can have slashes.
+    /// `/v1/policies/<id>`. An ID can contain slashes.
     Policy(String),
     Health,
     HealthRule(String),
     Metrics,
     Reload,
-    /// A path of OPA's that this server leaves out, and its methods.
+    /// A path of OPA's API that this server doesn't support, and the methods that OPA
+    /// allows there.
     LeftOut(String, &'static str),
 }
 
-/// The names of a path, with their percent-encoding undone.
+/// Splits a path into its names, and decodes their percent-encoding.
 pub(crate) fn names(path: &str) -> Result<Vec<String>, Answer> {
     let invalid = |message: &str| Refused::invalid(message).answer();
     let raw: Vec<&str> = path.strip_prefix('/').unwrap_or(path).split('/').collect();
@@ -45,8 +46,9 @@ pub(crate) fn names(path: &str) -> Result<Vec<String>, Answer> {
         }
     });
     let names = names.collect::<Result<Vec<_>, _>>()?;
-    // OPA redirects to the path without these. An answer for another path than the
-    // one that was asked for could be taken for a decision about this one.
+    // OPA redirects a path that has an empty name, `.`, or `..` to its normalized form.
+    // This server refuses the path instead: a response for the normalized path could be
+    // mistaken for a decision about the path that was requested.
     let is_bad = |(at, name): (usize, &&str)| {
         matches!(*name, "." | "..") || name.is_empty() && !(at == 0 && raw.len() == 1)
     };
@@ -70,7 +72,7 @@ pub(crate) fn names(path: &str) -> Result<Vec<String>, Answer> {
     Ok(names)
 }
 
-/// Names with none that has a slash in it.
+/// Splits names at the slashes that they contain.
 pub(crate) fn split(names: &[String]) -> Vec<String> {
     let parts = names.iter().flat_map(|name| name.split('/'));
     parts.map(str::to_owned).collect()
@@ -108,7 +110,7 @@ pub(crate) fn not_found() -> Answer {
     .answer()
 }
 
-/// Undoes percent-encoding, and gives `None` if it's broken.
+/// Decodes percent-encoding. Returns `None` if it's invalid.
 fn decoded(text: &str, plus_is_space: bool) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
@@ -125,7 +127,7 @@ fn decoded(text: &str, plus_is_space: bool) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// A text of bytes, with U+FFFD for each that isn't UTF-8, as OPA has it.
+/// Converts bytes to text. As in OPA, each byte that isn't valid UTF-8 becomes U+FFFD.
 pub(crate) fn text_of(bytes: Vec<u8>) -> String {
     match String::from_utf8(bytes) {
         Ok(text) => text,
@@ -140,8 +142,8 @@ pub(crate) fn text_of(bytes: Vec<u8>) -> String {
     }
 }
 
-/// The parameters of a query string, in their order. One that can't be read is
-/// left out.
+/// The parameters of a query string, in their original order. Parameters that can't be
+/// decoded are left out.
 #[derive(Debug, Default)]
 pub(crate) struct Parameters(Vec<(String, String)>);
 
@@ -161,7 +163,7 @@ impl Parameters {
         Parameters(parts.filter_map(read).collect())
     }
 
-    /// The last value of a parameter.
+    /// Returns the last value of a parameter.
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0
             .iter()
@@ -170,8 +172,8 @@ impl Parameters {
             .map(|(_, value)| value.as_str())
     }
 
-    /// The value of a parameter that can be there only once. A policy for access may look
-    /// at another one of two than the server.
+    /// Returns the value of a parameter that may occur only once. Otherwise the policy
+    /// that authorizes requests could check one value while the server uses another.
     pub fn one(&self, name: &str) -> Result<Option<&str>, Refused> {
         let mut values = self.0.iter().filter(|(own, _)| own == name);
         let value = values.next().map(|(_, value)| value.as_str());
@@ -183,13 +185,15 @@ impl Parameters {
         }
     }
 
-    /// Whether a parameter is there without a value, or with `true`.
+    /// Returns whether a parameter is present without a value, or with the value `true`,
+    /// ignoring case. If the parameter is repeated, its last value counts.
     pub fn is_on(&self, name: &str) -> bool {
         self.get(name)
             .is_some_and(|value| value.is_empty() || value.eq_ignore_ascii_case("true"))
     }
 
-    /// All values of each, for `system.authz`.
+    /// Returns all parameters, each with the list of its values, for the input of
+    /// `system.authz`.
     pub fn value(&self) -> Value {
         lists(
             self.0
@@ -199,7 +203,7 @@ impl Parameters {
     }
 }
 
-/// An object with a list of the values of each name.
+/// Groups values by name, into an object with a list for each name.
 pub(crate) fn lists(all: impl Iterator<Item = (String, String)>) -> Value {
     let mut lists = std::collections::BTreeMap::<String, Vec<Value>>::new();
     for (name, value) in all {
@@ -213,9 +217,9 @@ pub(crate) fn lists(all: impl Iterator<Item = (String, String)>) -> Value {
     )
 }
 
-/// The integer that a name in a path is, if it's written as one: `0`, or without a zero
-/// before it, and without a plus. `system.authz` sees the text, so `7` and `007` can't
-/// be the same.
+/// Parses a name in a path as an integer. Leading zeros and a plus sign aren't accepted,
+/// so each integer has only one spelling. `system.authz` sees the text of the path, so
+/// `7` and `007` must not lead to the same value.
 pub(crate) fn integer(name: &str) -> Option<i64> {
     let digits = name.strip_prefix('-').unwrap_or(name);
     let is_plain =
@@ -223,7 +227,7 @@ pub(crate) fn integer(name: &str) -> Option<i64> {
     is_plain.then(|| name.parse().ok()).flatten()
 }
 
-/// The place in an array that a name is.
+/// Parses a name in a path as an array index.
 pub(crate) fn place(name: &str) -> Option<usize> {
     usize::try_from(integer(name)?).ok()
 }

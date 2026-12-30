@@ -63,7 +63,7 @@ activate = 1
 default_properties = fips=yes
 ```
 
-- **`default_properties = fips=yes`:** Required. rego-rust refuses to start without it, also if the module is the only provider.
+- **`default_properties = fips=yes`:** Required, even if the module is the only provider. Without it, rego-rust doesn't load any policy.
 - **`base`:** Reads and writes keys. It has no cryptography.
 - **`default`:** Not needed. If your program loads it too, it can't answer while `default_properties` is `fips=yes`.
 - **Other providers:** One whose algorithms claim `fips=yes` is refused if it has a digest or a kind of key that rego-rust uses, wherever it is in the list.

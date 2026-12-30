@@ -1,5 +1,5 @@
-//! What the policies and the data are put together from: the files of the settings,
-//! and the bundles that were downloaded, and the policies that clients have uploaded.
+//! Combines the sources of the policies and the data: the files in the settings, the
+//! downloaded bundles, and the policies that clients have uploaded.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -20,15 +20,17 @@ use crate::texts::{Module, Texts, too_long};
 use crate::weight;
 use crate::world::{Counts, Policies, World};
 
-/// The largest file of those that the settings name one by one.
+/// The largest size in bytes of the runtime file and of the file with the network's CA
+/// certificates.
 const LARGEST_FILE: usize = 4 << 20;
 
-/// All that is read from files.
+/// Everything that is read from the policy, data, key, runtime, and network CA files.
 pub(crate) struct Disk {
     sources: Sources,
     host: Host,
     pub keys: Option<Arc<Keys>>,
-    /// Tells whether two loads have read the same.
+    /// A digest of everything that was read. Two loads with the same digest have read the
+    /// same content.
     pub digest: Digest,
 }
 
@@ -51,7 +53,8 @@ impl Disk {
         if let Some(settings) = &config.network {
             let mut network = Network::to(settings.hosts.iter().cloned())
                 .with_private(settings.private.iter().copied());
-            // An evaluation has no more time than that for all it does.
+            // The requests of an evaluation get at most the time that the whole
+            // evaluation has.
             network = network.with_time(config.decision_timeout);
             if let Some(path) = &settings.authorities {
                 let text = files::read(path, LARGEST_FILE)?;
@@ -69,23 +72,23 @@ impl Disk {
     }
 }
 
-/// Everything that a world is made of. A copy shares the contents.
+/// Everything that a [`World`] is made of. A clone shares the contents.
 #[derive(Clone)]
 pub(crate) struct Layers {
     pub disk: Arc<Disk>,
-    /// By the names of the settings.
+    /// The downloaded bundles, by their names in the settings.
     pub downloads: BTreeMap<String, Arc<Contents>>,
     /// The policies that clients have uploaded, by their IDs.
     pub uploads: BTreeMap<String, Arc<Module>>,
 }
 
-/// Why there's no world of some layers.
+/// The reason why some layers can't be made into a [`World`].
 pub(crate) enum Wrong {
-    /// A client can't do that.
+    /// The server refuses the change that a client asked for.
     Refused(Refused),
-    /// An error of a policy, and where it is.
+    /// An error in a policy, and its location.
     Policy(LoadError, Location),
-    /// The data and the rules don't go together.
+    /// The data conflicts with the rules.
     Data(String),
     Failure(Failure),
 }
@@ -97,7 +100,8 @@ impl From<Failure> for Wrong {
 }
 
 impl Wrong {
-    /// The failure of a load. The message of a policy error can quote the policy.
+    /// Converts the error to the failure of a load. The message of a policy error can
+    /// quote the policy, so it's included only if the settings allow that.
     pub fn failure(self, config: &Config) -> Failure {
         match self {
             Wrong::Refused(refused) => Failure(refused.message),
@@ -134,8 +138,8 @@ impl Layers {
         })
     }
 
-    /// Drops the uploaded policies that have the name of a file, or a package that is now
-    /// a bundle's. Gives how many these are.
+    /// Drops the uploaded policies whose ID is now the name of a file's policy, or whose
+    /// package now belongs to a bundle. Returns the number of dropped policies.
     pub fn drop_replaced(&mut self) -> usize {
         let before = self.uploads.len();
         if before == 0 {
@@ -160,7 +164,7 @@ impl Layers {
         before - self.uploads.len()
     }
 
-    /// Compiles the policies, and checks the data against them.
+    /// Compiles the policies, and checks that the data doesn't conflict with them.
     pub fn world(&self, config: &Config) -> Result<World, Wrong> {
         let mut sources = self.disk.sources.clone();
         for (name, contents) in &self.downloads {
@@ -185,7 +189,8 @@ impl Layers {
             let texts = Arc::clone(&texts);
             host = host.with_print(move |location, message| {
                 let location = shown(&texts.place(location, "").to_string());
-                // A field with the name `message` is written as it is.
+                // The log escapes the value of a `text` field, but writes a field named
+                // `message` unescaped.
                 tracing::info!(location, text = message, "print");
             });
         }
@@ -199,7 +204,8 @@ impl Layers {
             .map(|module| (&*module.name, &*module.text))
             .collect();
         let engine = Engine::load_with_host(&modules, host).map_err(describe)?;
-        // Nobody has checked such a policy against the roots of the bundles.
+        // Without a known package, a policy can't be checked against the roots of the
+        // bundles.
         let mut all = texts.modules.iter();
         if let Some(module) = all.find(|module| module.package.is_none()) {
             let text = format!("{}: the package can't be told", module.name);
@@ -222,14 +228,15 @@ impl Layers {
     }
 }
 
-/// Checks the data against the rules.
+/// Checks that the data doesn't conflict with the rules.
 pub(crate) fn checked(policies: &Policies, data: &Value) -> Result<(), Wrong> {
     let result = policies.check(data);
     result.map_err(|error| Wrong::Data(error.message))
 }
 
-/// The data in use with that of a new bundle in the place of the old one, and its size
-/// at most.
+/// Removes data at the old and new bundle roots, then adds the new bundle's data.
+/// Returns the resulting data and an upper bound on its size in bytes. Fails if the
+/// remaining data conflicts with the new data or the size exceeds `most`.
 pub(crate) fn replaced(
     now: &World,
     old: Option<&Contents>,
@@ -242,7 +249,8 @@ pub(crate) fn replaced(
         if root.is_empty() {
             data = Value::object(Vec::new());
         } else {
-            // An error is that there's nothing.
+            // An error means that there is no data at the root, so there is nothing to
+            // remove.
             let _ = data.remove_path(root.iter().map(String::as_str));
         }
     }
@@ -262,8 +270,9 @@ pub(crate) fn replaced(
     Ok((data, bytes))
 }
 
-/// Checks the memory of data. An upper bound counts what was removed too, so it's only
-/// above the limit that the data is weighed.
+/// Checks that the data takes at most `most` bytes of memory, and returns its size or an
+/// upper bound. `bound` is an upper bound that can still count removed values. The data
+/// is measured only if `bound` exceeds the limit, because measuring visits all of it.
 pub(crate) fn within(data: &Value, bound: usize, most: usize) -> Option<usize> {
     if bound <= most {
         return Some(bound);

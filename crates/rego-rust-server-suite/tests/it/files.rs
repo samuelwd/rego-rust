@@ -1,4 +1,4 @@
-//! The case files keep the rules of their format.
+//! The case files follow the rules of their format.
 
 use rego_rust_server_suite::case::{Body, Case, HEADERS, Kind, read, write};
 use rego_rust_server_suite::run::{Options, order};
@@ -32,7 +32,8 @@ fn every_step_has_an_answer() {
     }
 }
 
-/// Recording OPA again leaves files without a needless change.
+/// The files have the format in which the program writes them, so recording OPA
+/// again changes only what differs.
 #[test]
 fn files_are_as_the_program_writes_them() {
     let folder = env::temp_dir().join(format!("rego-rust-server-suite-{}", std::process::id()));
@@ -50,7 +51,9 @@ fn files_are_as_the_program_writes_them() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
-/// A case that writes puts back what other cases read, or runs alone.
+/// A case that writes puts back what other cases read, or runs alone. Cases
+/// that don't run alone write to different places under `/v1/data/store`,
+/// except for `kept`. This isn't checked for `ByDesign` cases.
 #[test]
 fn writes_stay_in_their_own_place() {
     let mut places = BTreeSet::new();
@@ -109,8 +112,8 @@ fn a_seed_shuffles_all_but_the_dependent_cases() {
     assert_eq!(set(plain), set(one));
 }
 
-/// The folders have what the cases read: a file that got lost would show as
-/// differences that look like a server's.
+/// The folders have the files that the cases need. A missing file would
+/// otherwise look like a fault of the server.
 #[test]
 fn folders_are_there() {
     for path in [

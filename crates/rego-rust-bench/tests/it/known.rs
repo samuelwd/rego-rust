@@ -1,9 +1,12 @@
-//! What the comparisons with OPA count as known has to be that, and no more.
+//! Checks that the comparisons with OPA accept exactly the differences that are
+//! known, and no others.
 
 use rego_rust::{Engine, Value};
 use rego_rust_bench::known;
 
-/// Our refusal of a query, held against its text.
+/// Returns whether the engine's error for a query is a known difference. The
+/// result must be the same with only the query's text, and with a policy before
+/// it.
 fn declared_after(query: &str) -> bool {
     let engine = Engine::load(&[("a.rego", "package a\n\np := 1")]).unwrap();
     let error = engine.query(query).unwrap_err();
@@ -20,7 +23,8 @@ fn a_variable_is_known_only_if_a_later_some_declares_it_around_its_use() {
     assert!(declared_after(
         "every x in {} { [1] with input as y.a; x }; some y in [input.c]"
     ));
-    // No `some` declares it, or one within the same body does, or before it.
+    // The variable is declared by no `some`, only used in the `some`, or
+    // declared by a `some` in an inner body.
     assert!(!declared_after("[1 | input.a with input as x.b]; input.c"));
     assert!(!declared_after(
         "[1 | input.a with input as x.b]; some y in [x]"

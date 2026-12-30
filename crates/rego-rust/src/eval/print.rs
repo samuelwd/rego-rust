@@ -1,7 +1,7 @@
-//! `print`, for a host that takes what it writes.
+//! `print`, for a host that receives the messages.
 //!
-//! An argument is evaluated as a set of its values, and each choice of one value
-//! from each argument is a message, as in OPA (`rewritePrintCalls` in
+//! Each argument is evaluated to the set of its values. As in OPA, there is a message
+//! for each combination of one value from every argument (`rewritePrintCalls` in
 //! `v1/ast/compile.go`, `builtinPrint` in `v1/topdown/print.go`).
 
 use super::{Machine, Res};
@@ -9,16 +9,20 @@ use crate::error::EvalCode;
 use crate::plan::Print;
 use crate::value::{Repr, Value};
 
-/// The steps of a message, and the size of each byte of it. What a hook does with
-/// one, such as to write it to a log, takes longer than to make it, and stays: the
-/// default limits allow 100,000 messages and 16 MiB.
+/// The steps for a message, and the size to count for each byte of it. What a hook does
+/// with a message, such as writing it to a log, takes longer than making it, and the
+/// result can outlive the evaluation. The default limits allow 100,000 messages and 16
+/// MiB.
 const MESSAGE: u64 = 1000;
 const TEXT: u64 = 16;
 
 impl<'p> Machine<'p> {
-    /// Gives the host each message. The call itself always holds.
+    /// Passes each message to the host. A successful `print` always holds.
+    /// Argument type and built-in errors are returned after printing the
+    /// messages. Other evaluation errors stop printing immediately.
     pub(super) fn print(&mut self, print: &'p Print) -> Res<()> {
-        // Of the program, and not of the machine, which is changed below.
+        // Borrows from the program and not from the machine, which is changed
+        // below.
         let program = self.program;
         let Some(hook) = &program.cache.host.print else {
             return Ok(());
@@ -27,8 +31,8 @@ impl<'p> Machine<'p> {
         let mut failed = None;
         for arg in &print.args {
             let values = match self.collect(arg) {
-                // The message comes before the error that ends the evaluation, with
-                // no value in its place.
+                // The message is still printed, without a value for this argument, before
+                // the error ends the evaluation.
                 Err(error) if matches!(error.code, EvalCode::Type | EvalCode::Builtin) => {
                     failed.get_or_insert(error);
                     // Another argument may read the same rule.

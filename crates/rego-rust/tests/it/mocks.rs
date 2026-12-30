@@ -1,10 +1,10 @@
-//! `with` that puts a value in a function's place: when that value is
-//! evaluated, and in which world.
+//! Tests of a `with` that replaces a function with a value: when that value is
+//! evaluated, and with which input and data.
 //!
 //! OPA keeps the name of a rule or a package, and evaluates it at each call
 //! (`validateWithFunctionValue` in `v1/ast/compile.go`, `evalCallValue` in
-//! `v1/topdown/eval.go`). Anything else it evaluates once, before the
-//! statement. The answers are OPA 1.22.2's.
+//! `v1/topdown/eval.go`). It evaluates any other value once, before the
+//! statement. The expected results are those of OPA 1.22.2.
 
 use super::{agree, empty, refusal};
 use rego_rust::{Engine, EvalCode, Options};
@@ -34,7 +34,7 @@ fn answers(cases: &[(&str, &str)]) {
     agree(SHARED, r#"{"d": 1}"#, r#"{"id": 7}"#, cases);
 }
 
-/// A decision that a replaced function would turn round.
+/// Evaluating the replacement with the wrong input would reverse this decision.
 #[test]
 fn a_replaced_call_reads_the_input_in_force_there() {
     answers(&[(
@@ -44,7 +44,7 @@ p if { not blocked with input.user as "root" with is_bad as mock }"#,
     )]);
 }
 
-/// A rule, a package, and a rule with a key.
+/// The replacement is a rule, a package, or a rule with a key.
 #[test]
 fn a_document_is_evaluated_at_each_call() {
     answers(&[
@@ -107,7 +107,8 @@ fn a_document_is_evaluated_at_each_call() {
     ]);
 }
 
-/// What is no whole document is read once, before.
+/// A replacement that isn't a whole document is evaluated once, before the
+/// statement.
 #[test]
 fn anything_else_is_evaluated_before() {
     answers(&[
@@ -142,7 +143,8 @@ fn anything_else_is_evaluated_before() {
     ]);
 }
 
-/// Without a value the call has none, and the statement goes on.
+/// If the replacement has no value, the call has none, but the rest of the
+/// evaluation continues.
 #[test]
 fn a_document_without_a_value_stops_the_call_alone() {
     answers(&[
@@ -174,7 +176,7 @@ p := x if x := all with numbers.range as none"#,
     ]);
 }
 
-/// One `with` within another, and a function in a function's place.
+/// Tests a `with` inside another one, and a function that replaces a function.
 #[test]
 fn one_with_stands_within_another() {
     answers(&[
@@ -209,7 +211,8 @@ p := x if x := outer with f as m"#,
     ]);
 }
 
-/// The other functions stay replaced for the rule: not for a function.
+/// While a replacement document is evaluated, the other functions stay
+/// replaced. While a replacement function is evaluated, they don't.
 #[test]
 fn functions_stay_replaced_for_a_document() {
     answers(&[
@@ -239,9 +242,9 @@ p := x if x := q with g as pair with f as m"#,
     ]);
 }
 
-/// A built-in that never fails may have no value when a rule stands in its
-/// place, and then nothing after it is evaluated. OPA calls it before it reads
-/// `two`, which ends in an error.
+/// A built-in function that never fails can have no value if a rule replaces
+/// it. The statement then ends there. OPA calls the function before it reads
+/// `two`, which has an error.
 #[test]
 fn a_replaced_call_comes_before_the_rules_beside_it() {
     let rules = r#"q if [two, is_number(1)]
@@ -254,12 +257,14 @@ fn a_replaced_call_comes_before_the_rules_beside_it() {
 fn a_rule_in_a_functions_place_counts_as_read() {
     let error = refusal("f(x) := x\np := x if x := f(1) with f as p");
     assert!(error.contains("rego_recursion_error"), "{error}");
-    // And so does the function.
+    // A `with` that replaces `f` also counts as reading `f`, so `g` and `f`
+    // read each other.
     let error = refusal("f(x) := g(x)\ng(x) := 1 if { input.x with f as lower }");
     assert!(error.contains("rego_recursion_error"), "{error}");
 }
 
-/// No reference in the policy goes in a circle; only the `with` closes it.
+/// The references in the policy don't form a cycle. Only the `with` creates
+/// one.
 #[test]
 fn a_circle_through_a_replaced_call_is_an_error() {
     for rules in [
@@ -286,7 +291,8 @@ fn a_document_may_stand_for_itself() {
     assert_eq!(results.expect("an answer").len(), 1);
 }
 
-/// What takes no argument can't be replaced by what does, which would find none.
+/// A function without parameters can't be replaced by one with parameters,
+/// which would get no arguments.
 #[test]
 fn a_replacement_takes_as_many_arguments() {
     for policy in [
@@ -300,7 +306,8 @@ fn a_replacement_takes_as_many_arguments() {
     }
 }
 
-/// A replacement can be a function that only a build with its feature has.
+/// The replacement can be a function that only exists if its Cargo feature is
+/// on.
 #[test]
 fn a_function_of_a_feature_replaces_another() {
     let sign = r#"p := y.headers["x-amz-date"] if y := object.get(

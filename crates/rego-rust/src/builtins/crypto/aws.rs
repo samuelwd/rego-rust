@@ -1,6 +1,6 @@
 //! `providers.aws.sign_req`: AWS Signature Version 4.
 //! <https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html>
-//! After OPA 1.22.2's `internal/providers/aws/signing_v4.go` and
+//! Follows OPA 1.22.2's `internal/providers/aws/signing_v4.go` and
 //! `v1/topdown/providers.go`.
 
 use super::{Context, Failure, MAX_TEXT, Out, failed, hex, object, too_large};
@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
-/// What a request may hold, as for `http.send`.
+/// The members that a request can have, as for `http.send`.
 const REQUEST: [&str; 28] = [
     "method",
     "url",
@@ -49,7 +49,8 @@ fn kind<T>(message: impl Into<String>) -> Result<T, Failure> {
     Err(Failure::Type(message.into()))
 }
 
-/// A setting that must be there and be text. Its value is never in an error.
+/// Returns a setting that must exist and be a string. Errors never contain its
+/// value.
 fn setting<'a>(config: &'a Value, name: &str) -> Result<&'a str, Failure> {
     match config.get_str(name) {
         Some(Value(Repr::String(text, _))) => Ok(text),
@@ -58,7 +59,7 @@ fn setting<'a>(config: &'a Value, name: &str) -> Result<&'a str, Failure> {
     }
 }
 
-/// The date and the time of signing, in UTC.
+/// Returns the date and the time of signing, in UTC.
 fn stamps(now: i64) -> Result<(String, String), Failure> {
     let Ok(time) = jiff::Timestamp::from_nanosecond(i128::from(now)) else {
         return failed("the time to sign at is out of range");
@@ -117,7 +118,7 @@ pub fn sign_req(context: &mut Context, args: &[Value]) -> Out {
         Some(_) => return kind("operand 2 has an invalid value for \"disable_payload_signing\""),
     };
 
-    // The host may be no UTF-8. OPA signs its bytes, and answers with them.
+    // The host may not be UTF-8. OPA signs its bytes and returns them.
     let host = Cow::Borrowed(&*target.host);
     let stamp = Cow::Borrowed(time.as_bytes());
     let mut own = BTreeMap::from([("host", host), ("x-amz-date", stamp)]);
@@ -129,12 +130,14 @@ pub fn sign_req(context: &mut Context, args: &[Value]) -> Out {
         own.insert("x-amz-security-token", session.as_bytes().into());
     }
 
-    // The request's own headers count over ours, but not those that a proxy
-    // may change on the way.
+    // In the signature, the headers of the request take precedence over the
+    // ones added here. In the result, the added headers do. Headers that a
+    // proxy may change aren't signed.
     let mut signed: BTreeMap<String, &[u8]> =
         own.iter().map(|(k, v)| (k.to_string(), &v[..])).collect();
     for (name, value) in given {
-        // Go lowers each character by itself, and to one character.
+        // As in Go, each character is converted to lowercase separately, and to
+        // a single character.
         let name = name.as_str().unwrap_or_default().chars();
         let name: String = name.map(|c| c.to_lowercase().next().unwrap_or(c)).collect();
         if !matches!(&*name, "authorization" | "user-agent" | "x-amzn-trace-id") {

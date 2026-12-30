@@ -1,5 +1,5 @@
-//! URLs and their queries, as Go's `net/url` reads and writes them. `gourl`
-//! reads a whole URL.
+//! URLs and their queries, parsed and written as in Go's `net/url`. `gourl`
+//! parses whole URLs.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/encoding>
 
 use super::gourl::Url;
@@ -8,7 +8,7 @@ use super::{Context, Failure, Out, failed, object, text};
 use crate::runes;
 use crate::value::Value;
 
-/// Whether a byte stays as it is in a query.
+/// Returns whether a byte isn't escaped in a query.
 fn plain(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~')
 }
@@ -36,7 +36,7 @@ fn encode_to(bytes: &[u8], out: &mut String) {
     }
 }
 
-/// Takes the `%xx` out of a query, where a `+` is a space.
+/// Decodes each `%xx` in a part of a query, and each `+` as a space.
 fn decoded(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -86,8 +86,8 @@ pub fn encode_object(context: &mut Context, args: &[Value]) -> Out {
     };
     let all = object(args, 0)?;
     context.within(args)?;
-    // A key is written once for each of its items, so the length is worked out
-    // before anything is.
+    // A key is written once for each of its items, so the length is computed
+    // before anything is written.
     let mut length = 0_usize;
     for (key, value) in all {
         let key = encoded_length(key.as_bytes().ok_or_else(bad)?);
@@ -115,7 +115,8 @@ pub fn encode_object(context: &mut Context, args: &[Value]) -> Out {
     Ok(out.into())
 }
 
-/// What a pair of a query takes with its own list, beside its two texts.
+/// The size of a query's pair in bytes, with a list of its own and without its
+/// two texts.
 const PAIR: usize = 256;
 
 pub fn decode_object(context: &mut Context, args: &[Value]) -> Out {
@@ -142,7 +143,7 @@ pub fn decode_object(context: &mut Context, args: &[Value]) -> Out {
         out.push((read(key)?, read(value)?));
     }
     context.tick(Value::sorting(out.iter().map(|(key, _)| key)))?;
-    // Those of one key keep their order.
+    // The values of a key keep their order.
     out.sort_by(|a, b| a.0.cmp(&b.0));
     let groups = out.chunk_by(|a, b| a.0 == b.0);
     let entries = groups.map(|group| {

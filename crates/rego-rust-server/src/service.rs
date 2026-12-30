@@ -1,4 +1,4 @@
-//! The service that bundles are downloaded from, as the settings have it.
+//! The settings of the service that bundles are downloaded from.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -8,37 +8,38 @@ use hyper::Uri;
 use crate::hosts::is_local;
 use crate::settings::Given;
 
-/// How many bundles there can be.
+/// The largest number of bundles to download.
 const MOST_BUNDLES: usize = 32;
 
 #[derive(Debug)]
 pub(crate) struct Service {
     pub is_https: bool,
-    /// A name or an address, without the brackets of an IPv6 address.
+    /// A host name or IP address. An IPv6 address has no brackets here.
     pub host: String,
     pub port: u16,
-    /// Host and port as the settings have them.
+    /// The host and port as written in the settings.
     pub authority: String,
-    /// Whether it must be on this machine, as there's no TLS.
+    /// Whether the host must resolve to this machine, because the connection
+    /// has no TLS.
     pub is_local: bool,
     /// The name of each bundle, and the path and query of its URL.
     pub bundles: Vec<(String, String)>,
-    /// The path that takes the status, if it's to be sent.
+    /// The path that status events are sent to, or `None` if they aren't sent.
     pub status: Option<String>,
     pub token: Option<PathBuf>,
     pub authorities: Option<PathBuf>,
     /// The files with the client certificate and its key.
     pub certificate: Option<(PathBuf, PathBuf)>,
     pub interval: Duration,
-    /// For one download.
+    /// The time limit for one download.
     pub time: Duration,
-    /// The size of a compressed bundle.
+    /// The largest size of a compressed bundle in bytes.
     pub most: usize,
-    /// The folder for a copy of each.
+    /// The folder for copies of the bundles, if they are saved.
     pub persist: Option<PathBuf>,
 }
 
-/// Settings that mean nothing without a service.
+/// Settings that are refused if there's no `bundle-service`.
 const OF_SERVICE: [&str; 11] = [
     "insecure-bundle-service",
     "bundle-download",
@@ -61,7 +62,7 @@ impl Service {
                 None => Ok(None),
             };
         };
-        // The URL isn't quoted: somebody may have put a password there.
+        // The error doesn't quote the URL, because it may contain a password.
         let wrong = "bundle-service must be a URL such as https://bundles.example.com/opa, \
                      without a user, a query, or a fragment";
         let url = url.to_str().ok_or(wrong)?;
@@ -74,14 +75,15 @@ impl Service {
             "http" => false,
             _ => return Err(wrong.into()),
         };
-        // `Uri` drops a fragment without a word.
+        // `Uri` silently drops a fragment.
         if authority.as_str().contains('@') || url.contains(['?', '#']) {
             return Err(wrong.into());
         }
         let host = authority.host().trim_matches(['[', ']']).to_owned();
         let port = match authority.port_u16() {
             Some(port) => port,
-            // Something that isn't a port.
+            // The authority has something after the host that isn't a valid
+            // port.
             None if authority.as_str() != authority.host() => return Err(wrong.into()),
             None if is_https => 443,
             None => 80,
@@ -137,7 +139,8 @@ impl Service {
     }
 }
 
-/// The names of the bundles, and their paths below that of the service.
+/// Returns the names of the bundles, and their paths appended to the path of
+/// the service.
 fn bundles(given: &Given, base: &str) -> Result<Vec<(String, String)>, String> {
     let mut bundles = given.pairs("bundle-download")?;
     if bundles.is_empty() {

@@ -1,14 +1,15 @@
 #!/bin/sh
-# Holds the rules of a certificate chain against Go's own, and against those of
+# Compares this engine's checks of certificate chains with those of Go and of
 # `rustls-webpki`, on chains made at random.
 #
 #   sh crates/rego-rust-bench/chains.sh [seed] [chains]
 #
-# It needs Go 1.27, whose `crypto/x509` is the one in OPA 1.22.2 (`GO` names the
-# program when it is not on the path), and Python 3 with the `cryptography`
-# package. The keys are new each time, so the seed fixes the shape of the chains
-# and not their bytes. It fails on any chain that Go and this engine do not
-# answer alike.
+# It needs Go 1.27, whose `crypto/x509` is the version in OPA 1.22.2 (`GO` names
+# the program when it is not on the path), and Python 3 with the `cryptography`
+# package. Each run makes new keys, so the same seed gives chains of the same
+# shape, but not the same bytes. The script fails if Go and this engine disagree
+# about any chain. Chains with a key that only Go can use are counted
+# separately.
 set -eu
 cd "$(dirname "$0")/../.."
 PATH="$HOME/.cargo/bin:$PATH"

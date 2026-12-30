@@ -1,5 +1,5 @@
-//! What an engine keeps from one evaluation to the next: compiled patterns and
-//! schemas, no more than so many and no more than so much.
+//! The compiled patterns and schemas that an engine caches between evaluations,
+//! limited in number and in size.
 
 use super::Context;
 use crate::error::Fault;
@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
 
-/// How many of a kind an engine keeps.
+/// The largest number of entries in one cache.
 const MOST: usize = 1000;
-/// How many bytes of a kind an engine keeps, as they are estimated.
+/// The largest total size of one cache in bytes, as estimated.
 const LARGEST: u64 = 32 << 20;
 
 pub struct Kept<K, V>(RwLock<Inner<K, V>>);
@@ -37,7 +37,8 @@ impl<K: Hash + Eq, V: Clone> Kept<K, V> {
     where
         K: Borrow<Q>,
     {
-        // A lock that another thread broke still holds whole ones.
+        // If another thread panicked while it held the lock, the entries are
+        // still complete.
         let inner = self.0.read().unwrap_or_else(|e| e.into_inner());
         inner.map.get(key).cloned()
     }
@@ -52,8 +53,8 @@ impl<K: Hash + Eq, V: Clone> Kept<K, V> {
             .clear();
     }
 
-    /// Keeps it, in place of all the others when they are too many or too large
-    /// together. One that is large by itself is not kept.
+    /// Adds an entry. If the cache would exceed a limit, all other entries are
+    /// removed first. An entry of more than half the size limit isn't cached.
     pub fn keep(&self, key: K, value: V, weight: u64) {
         if weight > LARGEST / 2 {
             return;
@@ -63,15 +64,16 @@ impl<K: Hash + Eq, V: Clone> Kept<K, V> {
             inner.map.clear();
             inner.weight = 0;
         }
-        // Another thread may have kept the same one meanwhile.
+        // Another thread may have added the same entry in the meantime.
         if inner.map.insert(key, value).is_none() {
             inner.weight += weight;
         }
     }
 }
 
-/// A value as a key, which only the same value in the same writing equals. `1`
-/// and `1.0` are one value, and a schema may mean something else with each.
+/// A value as a cache key. Two keys are equal only if their numbers are also
+/// written the same way: `1` and `1.0` are equal values, but can mean different
+/// things in a schema.
 #[derive(Clone)]
 pub struct Exact(pub Value);
 
@@ -90,7 +92,8 @@ impl PartialEq for Exact {
 impl Eq for Exact {}
 
 impl Exact {
-    /// Whether the two are one key, with a look at the time meanwhile.
+    /// Returns whether two values are the same key. A long comparison can be
+    /// stopped.
     pub fn same(context: &mut Context, a: &Value, b: &Value) -> Result<bool, Fault> {
         let work = a.comparing(b);
         context.pulse(1 + work)?;
@@ -98,7 +101,8 @@ impl Exact {
             return Ok(same(a, b));
         }
         with_room(|| {
-            // Of two types they are told apart at once, and take no steps.
+            // If the types differ, there is nothing to iterate over, and `same`
+            // returns `false` at once.
             let lists = a.items().zip(b.items());
             let (all, others) = lists.unwrap_or_default();
             let entries = a.pairs().zip(b.pairs());
@@ -166,7 +170,7 @@ mod tests {
             kept.keep(key, key, 1);
         }
         assert!((0..5000).filter(|key| kept.get(key).is_some()).count() <= MOST);
-        // The same one again counts once.
+        // Adding the same entry again doesn't count its size twice.
         for _ in 0..100 {
             kept.keep(1, 1, each);
         }

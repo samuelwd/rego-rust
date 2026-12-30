@@ -1,5 +1,5 @@
-//! Compares our engine with OPA on made-up loops over long lists, which it
-//! looks up in tables. `joins.sh` does all of it.
+//! Compares our engine with OPA on made-up loops over long lists, for which our
+//! engine uses lookup tables. `joins.sh` runs the whole comparison.
 //!
 //! ```sh
 //! joins write <folder> <rules> <seed>
@@ -7,8 +7,9 @@
 //! joins raw <rules> <seed>
 //! ```
 //!
-//! `raw` leaves OPA out, whose input is JSON and holds no such string: it makes some
-//! strings of the documents no UTF-8, and holds lookups against plain loops.
+//! `raw` tests strings that aren't UTF-8. OPA can't take part, because its
+//! input is JSON, which can't hold such strings. Instead, `raw` compares our
+//! engine's lookups with its plain loops.
 
 use rego_rust::{Engine, Options, Value, json};
 use rego_rust_bench::calls::Draw;
@@ -43,8 +44,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// Writes each rule as a file of its own, so that one that is refused or ends
-/// with an error hides no other.
+/// Writes each rule to a file of its own, so that a rule that is refused or
+/// ends with an error doesn't hide the others.
 fn write(dir: &Path, count: &str, seed: &str) -> Result<bool, Failure> {
     let mut draw = Draw::new(seed.parse()?);
     let rules = dir.join("rules");
@@ -63,7 +64,7 @@ fn write(dir: &Path, count: &str, seed: &str) -> Result<bool, Failure> {
     Ok(true)
 }
 
-/// Holds our engine with its lookups against the same without them.
+/// Compares our engine's answers with lookups to its answers without them.
 fn raw(count: &str, seed: &str) -> Result<bool, Failure> {
     let mut draw = Draw::new(seed.parse()?);
     let (data, input) = documents(&mut draw);
@@ -93,7 +94,8 @@ fn raw(count: &str, seed: &str) -> Result<bool, Failure> {
         let filled = |x: &Value| x.items().is_some_and(|i| !i.is_empty());
         some += usize::from(matches!(&want, Ok(Some(x)) if filled(x)));
         errors += usize::from(want.is_err());
-        // Until the lists have their tables.
+        // Evaluates up to 12 times, so that the engine builds and then uses the
+        // lookup tables. Stops at the first difference.
         if let Some(wrong) = (0..12).map(|_| ask(false)).find(|ours| *ours != want) {
             differ += 1;
             println!("{policy}  plain:  {want:?}\n  lookup: {wrong:?}\n");
@@ -106,8 +108,9 @@ fn raw(count: &str, seed: &str) -> Result<bool, Failure> {
     Ok(differ == 0 && some > 0)
 }
 
-/// Holds each answer against OPA's: one JSON text a line, after the rule's
-/// name. The order of an array counts, and so does a number's text.
+/// Compares each of our answers with OPA's. Each line of `opa.txt` has the
+/// rule's name and one JSON text. The order of an array matters, and so does
+/// the text of a number.
 fn compare(dir: &Path) -> Result<bool, Failure> {
     let data = json::parse(&fs::read_to_string(dir.join("data.json"))?)?;
     let input = json::parse(&fs::read_to_string(dir.join("input.json"))?)?;
@@ -132,7 +135,8 @@ fn compare(dir: &Path) -> Result<bool, Failure> {
             Err(error) => vec![Value::from(error.code.as_str())],
             Ok(engine) => {
                 let query = engine.query(&format!("x = data.calls.{name}"))?;
-                // Until the lists have their tables, which all rules share.
+                // Evaluates 12 times, so that the engine builds and then uses
+                // the lookup tables, which all rules share.
                 let once = |_| {
                     let ends = engine.eval(&query, &data, Some(&input), &Options::default());
                     match ends {
@@ -145,9 +149,10 @@ fn compare(dir: &Path) -> Result<bool, Failure> {
                 (0..12).map(once).collect()
             }
         };
-        // `opa eval` prints `1e21` as `1e+21`, whatever it holds.
+        // `opa eval` prints `1e21` as `1e+21`, whichever form the number has.
         let text = |value: &Value| json::to_json(value).replace("e+", "e");
-        // Two refusals agree, whichever fault each names first.
+        // Two refusals count as equal, even if the engines name different
+        // faults.
         let refused = |v: &Value| v.as_str().is_some_and(|code| code.starts_with("rego_"));
         let same = |ours: &Value| text(ours) == text(&want) || refused(ours) && refused(&want);
         if let Some(wrong) = ours.iter().find(|ours| !same(ours)) {

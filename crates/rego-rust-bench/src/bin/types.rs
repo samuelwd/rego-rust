@@ -1,5 +1,5 @@
 //! Compares which made-up policies and queries OPA's type checker and ours
-//! refuse. `types.sh` starts OPA and runs it.
+//! refuse. `types.sh` starts OPA and runs this program.
 //!
 //! ```sh
 //! types <folder with OPA's socket> <policies> <seed>
@@ -8,14 +8,17 @@
 //!
 //! A file holds policies of one module each, with a line `---` between them.
 //!
-//! What one refuses and the other loads is a difference, whatever for. So is an
-//! error at a line where OPA has none, or of a kind that OPA has not there. Known
-//! ones are counted apart. Of those, a few in 100,000 policies differ because of
-//! the order in which OPA checks the rules (`docs/differences.md`), which only a
-//! look at the policy tells: `src/known.txt` lists them.
+//! If one engine refuses what the other loads, that is a difference, whatever
+//! the reason. If both refuse, they agree if OPA has an error with our engine's
+//! code, and for a type error also with its line and kind. Otherwise the case
+//! is only counted and doesn't fail the run. Known differences are counted
+//! separately. A few in 100,000 policies differ because of the order in which
+//! OPA checks the rules (`docs/differences.md`). Only a look at the policy can
+//! show that, so `src/known.txt` lists these policies.
 //!
-//! Each is loaded once more with functions of the host's in the place of some
-//! built-in ones, declared as those are. That must end the same.
+//! Each policy is loaded a second time, with functions of the host in place of
+//! some built-in functions. They are declared with the same types, so the
+//! result must be the same.
 
 use rego_rust::{Engine, Function, Host, LoadError, Type, Value, json};
 use rego_rust_bench::calls::Draw;
@@ -28,7 +31,7 @@ use std::process::ExitCode;
 
 type Failure = Box<dyn std::error::Error>;
 
-/// The kinds of errors, as OPA's messages name them.
+/// The kinds of type errors, as OPA's messages name them.
 const KINDS: [&str; 6] = [
     "match error",
     "invalid argument(s)",
@@ -58,7 +61,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// Built-in functions, and the types they are declared with.
+/// Returns some built-in functions with the types of their arguments and
+/// result.
 fn twins() -> [(&'static str, Vec<Type>, Type); 5] {
     let text = || vec![Type::String, Type::String];
     [
@@ -70,13 +74,15 @@ fn twins() -> [(&'static str, Vec<Type>, Type); 5] {
     ]
 }
 
-/// The text with functions of the host's in the place of these.
+/// Returns the text with these built-in functions replaced by functions of the
+/// host.
 fn twin(text: &str) -> String {
     let put = |text: String, (name, ..): (&str, _, _)| text.replace(name, &format!("twin.{name}"));
     twins().into_iter().fold(text.to_owned(), put)
 }
 
-/// Whether both load, or both fail with the same kind of error at the same line.
+/// Returns whether both load, or both fail with the same kind of error at the
+/// same line.
 fn alike<A, B>(one: &Result<A, LoadError>, other: &Result<B, LoadError>) -> bool {
     let what = |error: &LoadError| {
         let kind = kind(&error.message).to_owned();
@@ -85,7 +91,7 @@ fn alike<A, B>(one: &Result<A, LoadError>, other: &Result<B, LoadError>) -> bool
     one.as_ref().err().map(what) == other.as_ref().err().map(what)
 }
 
-/// OPA's errors: for each its code, its message and its line.
+/// OPA's errors. Each has its code, its message, and its line.
 type Errors = Vec<(String, String, u32)>;
 
 fn errors(answer: &Value) -> Option<Errors> {
@@ -172,7 +178,8 @@ fn run(dir: &Path, all: impl Iterator<Item = (String, Vec<String>)>) -> Result<b
                     let shown = std::env::var("SHOW").is_ok_and(|kind| name.contains(&kind));
                     (name, shown.then_some("both refuse it"))
                 }
-                // For the order of statements, as `docs/differences.md` says.
+                // OPA depends on the order of statements here, as
+                // `docs/differences.md` describes.
                 (Some(errors), None) if errors.iter().all(|e| e.0 == "rego_unsafe_var_error") => (
                     "that only OPA refuses, for a variable without a value",
                     None,
@@ -181,7 +188,8 @@ fn run(dir: &Path, all: impl Iterator<Item = (String, Vec<String>)>) -> Result<b
                     "that only OPA refuses, for a variable in a template string",
                     None,
                 ),
-                // Of `with`, as `docs/differences.md` says.
+                // A difference in `with`, which `docs/differences.md`
+                // describes.
                 (None, Some(ours)) if ours.message.contains("and what replaces it takes") => (
                     "that only we refuse, for a function with other arguments",
                     None,
@@ -224,18 +232,20 @@ fn run(dir: &Path, all: impl Iterator<Item = (String, Vec<String>)>) -> Result<b
             continue;
         };
         for query in queries {
-            // It is only checked, and need not be evaluated.
+            // Only the type check matters, so `false` ends the evaluation of
+            // the query at once.
             let query = format!("false; {query}");
             let body = format!("{{\"query\": {}}}", json::to_json(&Value::from(&*query)));
             let Ok(answer) = server.send("POST", "/v1/query", &body) else {
-                // OPA itself failed at it, and goes on, or this fails too.
+                // OPA gave no answer to this query. If OPA still runs, the
+                // query is skipped. Otherwise the run fails.
                 let health = server.send("GET", "/health", "");
                 health.map_err(|error| format!("{policy}query: {query}\n{error}"))?;
                 failed += 1;
                 continue;
             };
             let answer = json::parse(&answer)?;
-            // An error of its evaluation is none here.
+            // An error during OPA's evaluation doesn't count as a refusal.
             let theirs = errors(&answer).filter(|e| e.iter().all(|e| e.0.starts_with("rego_")));
             let ours = engine.query(&query);
             if let Ok(other) = &other

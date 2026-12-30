@@ -1,7 +1,7 @@
-//! What a rule may read, as OPA finds it before it orders the rules
-//! (`walkRuleDependencies` in `v1/ast/compile.go`). A key that is a variable
-//! stands for what the variable may be, where the statements before say so:
-//! with `k := "a"`, `data.t.p[k]` reads `p.a` and no other.
+//! Finds which rules a rule can read, as OPA does before it orders the rules
+//! (`walkRuleDependencies` in `v1/ast/compile.go`). Earlier equations in the rule's outer body
+//! can narrow the possible values of a variable key, subject to [`MAX_VALUES`]. For example,
+//! after `k := "a"`, `data.t.p[k]` reads only `p.a`.
 
 use super::Meter;
 use super::check::constant;
@@ -11,10 +11,11 @@ use crate::value::Value;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// How many values a variable may have, and paths a reference, to be told apart.
+/// The maximum number of possible values of a variable, and of possible paths of a reference, that
+/// are tracked. Above the limit, a value or key counts as unknown.
 const MAX_VALUES: usize = 64;
 
-/// A path in `data`, with `None` for a key that isn't known.
+/// A path in `data`, with `None` for an unknown key.
 pub type Path = Vec<Option<Value>>;
 
 #[derive(Default)]
@@ -23,12 +24,12 @@ pub struct Reads {
     pub calls: Vec<FuncId>,
 }
 
-/// The variables with few values, by those.
+/// The possible values of each variable that has at most [`MAX_VALUES`] of them.
 type Few = HashMap<Var, Vec<Value>>;
 
 impl Reads {
-    /// Adds what a rule's body reads, which still is in the order it was
-    /// written in.
+    /// Adds everything that a rule's body reads. The statements must still be in the order in which
+    /// they are written.
     pub fn add(&mut self, meter: &Meter, body: &[Stmt]) {
         let mut few = Few::new();
         for stmt in body {
@@ -77,7 +78,8 @@ impl Reads {
                 self.body(meter, few, b);
             }
         }
-        // What was taken out of a statement has the same.
+        // In a nested body, consecutive statements extracted from the same statement share
+        // their `with` clauses. Count the reads from those clauses only for the first statement.
         let same = |a: &Stmt| {
             let both = a.with.as_ref().zip(stmt.with.as_ref());
             both.is_some_and(|(a, b)| Rc::ptr_eq(a, b))
@@ -127,7 +129,7 @@ impl Reads {
         }
     }
 
-    /// The paths that a reference may stand for (`expandRefVars`).
+    /// Adds the paths that a reference can have (`expandRefVars`).
     fn reference(&mut self, meter: &Meter, few: &Few, keys: &[Term]) {
         let mut paths: Vec<Path> = vec![Vec::with_capacity(keys.len())];
         for key in keys {
@@ -146,7 +148,7 @@ impl Reads {
                     .for_each(|path| path.push(Some(key.clone())));
                 continue;
             }
-            // Each of them is copied for each key.
+            // Each path is copied for each possible key.
             let held = paths.iter().map(Vec::len).sum::<usize>();
             meter.make(held * known.len(), 0);
             let longer = |path: Path| {
@@ -163,7 +165,8 @@ impl Reads {
     }
 }
 
-/// The variable that an equation gives one of few values (`varBinding`).
+/// Returns the variable to which an equation assigns a value, and the possible values
+/// (`varBinding`). Returns `None` if there is no such variable, or if the values are unknown.
 fn binding(meter: &Meter, few: &Few, a: &Term, b: &Term) -> Option<(Var, Vec<Value>)> {
     [(a, b), (b, a)]
         .into_iter()
@@ -173,7 +176,8 @@ fn binding(meter: &Meter, few: &Few, a: &Term, b: &Term) -> Option<(Var, Vec<Val
         })
 }
 
-/// The values that a term may have, if they are few (`termValues`).
+/// Returns the possible values of a term (`termValues`), or `None` if they are unknown or more than
+/// [`MAX_VALUES`].
 fn values(meter: &Meter, few: &Few, term: &Term) -> Option<Vec<Value>> {
     let (head, keys) = match term {
         Term::Var(var) => return few.get(var).cloned(),

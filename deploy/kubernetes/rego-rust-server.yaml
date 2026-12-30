@@ -8,7 +8,7 @@ metadata:
   labels:
     app.kubernetes.io/name: rego-rust-server
     app.kubernetes.io/instance: rego-rust-server
-    app.kubernetes.io/version: "0.2.0"
+    app.kubernetes.io/version: "0.2.1"
 spec:
   podSelector:
     matchLabels:
@@ -20,7 +20,7 @@ spec:
         - podSelector: {}
       ports:
         - port: decisions
-  # The server needs none for these values.
+  # With these values, the server doesn't need to connect to anything.
   egress: []
 
 ---
@@ -32,7 +32,7 @@ metadata:
   labels:
     app.kubernetes.io/name: rego-rust-server
     app.kubernetes.io/instance: rego-rust-server
-    app.kubernetes.io/version: "0.2.0"
+    app.kubernetes.io/version: "0.2.1"
 spec:
   maxUnavailable: 1
   selector:
@@ -49,7 +49,7 @@ metadata:
   labels:
     app.kubernetes.io/name: rego-rust-server
     app.kubernetes.io/instance: rego-rust-server
-    app.kubernetes.io/version: "0.2.0"
+    app.kubernetes.io/version: "0.2.1"
 spec:
   type: ClusterIP
   selector:
@@ -70,7 +70,7 @@ metadata:
   labels:
     app.kubernetes.io/name: rego-rust-server
     app.kubernetes.io/instance: rego-rust-server
-    app.kubernetes.io/version: "0.2.0"
+    app.kubernetes.io/version: "0.2.1"
 spec:
   replicas: 2
   selector:
@@ -87,7 +87,7 @@ spec:
       labels:
         app.kubernetes.io/name: rego-rust-server
         app.kubernetes.io/instance: rego-rust-server
-        app.kubernetes.io/version: "0.2.0"
+        app.kubernetes.io/version: "0.2.1"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -95,14 +95,14 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
-        # Can read the mounted Secrets.
+        # This group can read the mounted Secrets.
         fsGroup: 65532
-        # Otherwise a volume that is mounted again gets files that the group can write, and the
-        # server refuses its spools and saved bundles.
+        # Otherwise, the group can write the files of a volume that is mounted again, and the server
+        # refuses its spools and saved bundles.
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      # Longer than the server needs to stop.
+      # This is longer than the server needs to stop.
       terminationGracePeriodSeconds: 20
       topologySpreadConstraints:
         - maxSkew: 1
@@ -115,7 +115,7 @@ spec:
           matchLabelKeys: [pod-template-hash]
       containers:
         - name: server
-          image: "registry.example.com/rego-rust-server:0.2.0"
+          image: "registry.example.com/rego-rust-server:0.2.1"
           imagePullPolicy: IfNotPresent
           env:
             - name: REGO_SERVER_TLS_CERT
@@ -133,9 +133,10 @@ spec:
           ports:
             - name: decisions
               containerPort: 8181
-          # These ask the listener for monitoring, also if it's only on the loopback address of the pod.
-          # While a bundle service, or a receiver of the audit log with on_full "stop", is down,
-          # the pod isn't ready. A restart wouldn't help, so the others ask only if it's live.
+          # The probes ask the listener for monitoring, even if it only listens on the pod's
+          # loopback address. The pod is ready while all bundles are loaded and the audit log
+          # accepts records. If a bundle service or a receiver of the audit log is down, a restart
+          # wouldn't help, so the other probes only ask if the server is live.
           startupProbe:
             exec:
               command: [/rego-rust-server, --health-check, live]
@@ -166,7 +167,8 @@ spec:
               cpu: 250m
               memory: 256Mi
           volumeMounts:
-            # Whole folders: a file that is mounted with subPath never changes.
+            # These are whole folders, because a file that is mounted with subPath never
+            # changes.
             - name: policies
               mountPath: /policies
               readOnly: true

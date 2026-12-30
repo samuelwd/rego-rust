@@ -1,9 +1,10 @@
-//! Public and private keys: how they are read, and how JSON writes them.
-//! After Go 1.27's `crypto/x509`: `parsePublicKey`, `ParsePKCS8PrivateKey`,
-//! `ParsePKCS1PrivateKey` and `ParseECPrivateKey`.
+//! Public and private keys: reading them, and converting them to JSON. Follows
+//! `parsePublicKey`, `ParsePKCS8PrivateKey`, `ParsePKCS1PrivateKey`, and
+//! `ParseECPrivateKey` of Go 1.27's `crypto/x509`.
 //!
-//! No private key has a `Debug`, no error holds a part of one, and the buffers
-//! they are read into are cleared when they go.
+//! Private keys don't implement `Debug`, errors never contain a part of one, and
+//! each `Secret` is cleared when dropped. The `num-bigint` numbers of an RSA
+//! key, and the values that a policy gets, aren't cleared.
 
 use super::der::{
     Bits, Der, Element, INTEGER, NULL, OCTETS, OID, Oid, SEQUENCE, inside, malformed,
@@ -18,7 +19,7 @@ use num_traits::{One, Zero};
 use zeroize::Zeroizing;
 
 impl Curve {
-    /// A coordinate's length in bytes.
+    /// Returns the length of a coordinate in bytes.
     pub fn size(self) -> usize {
         match self {
             Curve::P224 => 28,
@@ -37,7 +38,7 @@ impl Curve {
         }
     }
 
-    /// The curve a JWK names, which is never P-224.
+    /// Returns the curve that a JWK names. P-224 isn't one of them.
     pub fn named(name: &str) -> Option<Curve> {
         [Curve::P256, Curve::P384, Curve::P521]
             .into_iter()
@@ -54,7 +55,7 @@ impl Curve {
         }
     }
 
-    /// Whether the point is on this curve.
+    /// Returns whether the point is on this curve.
     pub fn holds(self, point: &[u8]) -> Result<bool, Failure> {
         if self == Curve::P224 {
             return Ok(on_p224(point));
@@ -62,7 +63,9 @@ impl Curve {
         Ok(point.len() == 1 + 2 * self.size() && point[0] == 4 && signatures::is_on(self, point)?)
     }
 
-    /// The public key of a private one, or nothing when it is out of range.
+    /// Returns the public key for a private key, or `None` if the private key is
+    /// out of range. A private key on P-224 ends the evaluation, because this
+    /// engine can't read it.
     fn point(self, d: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
         if self == Curve::P224 {
             return unable("read a private key on the curve P-224");
@@ -71,9 +74,9 @@ impl Curve {
     }
 }
 
-/// Whether this is `04 || x || y` with `y^2 = x^3 - 3x + b` (SP 800-186,
-/// 3.2.1.2). A certificate whose key is no point makes its whole list one that
-/// cannot be read, so it is not enough that nothing uses the key.
+/// Returns whether this is `04 || x || y` with `y^2 = x^3 - 3x + b` (SP 800-186,
+/// 3.2.1.2). The point must be checked even if the key is never used, because a
+/// certificate with an invalid point makes its whole list an error.
 fn on_p224(point: &[u8]) -> bool {
     const B: [u8; 28] = [
         0xb4, 0x05, 0x0a, 0x85, 0x0c, 0x04, 0xb3, 0xab, 0xf5, 0x41, 0x32, 0x56, 0x50, 0x44, 0xb0,
@@ -90,7 +93,8 @@ fn on_p224(point: &[u8]) -> bool {
     if x >= prime || y >= prime {
         return false;
     }
-    // Three times the prime keeps what is taken away from passing zero.
+    // Adding three times the prime keeps the result of the subtraction from
+    // being negative.
     let right = &x * &x * &x + &prime * 3u32 - &x * 3u32 + number(&B);
     &y * &y % &prime == right % &prime
 }
@@ -110,8 +114,8 @@ const EC: &[u32] = &[1, 2, 840, 10045, 2, 1];
 const X25519: &[u32] = &[1, 3, 101, 110];
 const ED25519: &[u32] = &[1, 3, 101, 112];
 
-/// Go's number for a kind of key in a certificate, 0 for one it does not know:
-/// it has no number for X25519.
+/// Returns Go's number for a kind of key in a certificate, or 0 if there's none,
+/// as for X25519.
 pub fn kind(oid: &[u32]) -> i64 {
     match oid {
         RSA => 1,
@@ -125,7 +129,7 @@ pub fn kind(oid: &[u32]) -> i64 {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct RsaPublic {
-    /// The modulus, with no zeros before it.
+    /// The modulus, without leading zeros.
     pub n: Vec<u8>,
     pub e: i64,
 }
@@ -148,7 +152,7 @@ pub enum Public {
     Ed25519(Vec<u8>),
     X25519,
     MlDsa(Level, Vec<u8>),
-    /// `P`, `Q`, `G` and `Y`: read, and used for nothing.
+    /// `P`, `Q`, `G`, and `Y`. DSA keys are only read, never used.
     Dsa([BigInt; 4]),
 }
 
@@ -156,11 +160,11 @@ pub struct RsaPrivate {
     pub public: RsaPublic,
     pub d: Secret,
     pub primes: Vec<Secret>,
-    /// `dP`, `dQ` and `qInv` where the key names them.
+    /// `dP`, `dQ`, and `qInv`, if the key contains them.
     pub given: [Option<Secret>; 3],
 }
 
-/// What makes the use of an RSA key fast.
+/// The values that speed up operations with an RSA key.
 pub struct Crt {
     pub dp: Secret,
     pub dq: Secret,
@@ -200,18 +204,19 @@ impl Private {
     }
 }
 
-/// `AlgorithmIdentifier`: its name, and the element after it as it stands.
+/// `AlgorithmIdentifier`: its identifier, and the unparsed element after it.
 pub struct Algorithm<'a> {
     pub oid: Oid,
     pub parameters: &'a [u8],
 }
 
-/// The same where Go reads it with `cryptobyte`, as in a certificate.
+/// Reads an `AlgorithmIdentifier` where Go uses `cryptobyte`, as in a
+/// certificate.
 pub fn algorithm(der: Der<'_>) -> Result<Algorithm<'_>, Failure> {
     algorithm_by(der, Der::any)
 }
 
-/// And where it does with `encoding/asn1`.
+/// Reads an `AlgorithmIdentifier` where Go uses `encoding/asn1`.
 pub fn algorithm_field(der: Der<'_>) -> Result<Algorithm<'_>, Failure> {
     algorithm_by(der, Der::any_field)
 }
@@ -240,7 +245,8 @@ fn bytes_of(number: &BigInt) -> Vec<u8> {
     number.magnitude().to_bytes_be()
 }
 
-/// Go's `parsePublicKey`. `None` is a kind of key Go does not know.
+/// Go's `parsePublicKey`. Returns `None` for a kind of key that Go doesn't
+/// support.
 pub fn public(
     context: &mut Context,
     algorithm: &Algorithm<'_>,
@@ -353,7 +359,7 @@ pub fn pkcs8(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
             let Some(level) = ml_dsa_level(oid) else {
                 return failed("PKCS#8 wrapping contained private key with unknown algorithm");
             };
-            // Go reads the form that holds the seed alone, as we do.
+            // As in Go, only the form with nothing but the seed is supported.
             let ([0x80, 32, seed @ ..], true) = (key, plain && key.len() == 34) else {
                 return failed("ML-DSA private keys are read as a seed only");
             };
@@ -367,13 +373,15 @@ pub fn pkcs8(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
 }
 
 impl Der<'_> {
-    /// The identifier here, if there is one: Go passes over any other element.
+    /// Returns the identifier if the next element is one. As in Go, any other
+    /// element is ignored.
     fn clone_oid(mut self) -> Option<Oid> {
         self.peek(OID).then(|| self.oid("curve").ok()).flatten()
     }
 }
 
-/// An Ed25519 key from its seed. `None` when the seed is not 32 bytes.
+/// Returns the Ed25519 key for a seed, or `None` if the seed isn't 32 bytes
+/// long.
 pub fn ed25519(context: &mut Context, seed: &[u8]) -> Result<Option<Private>, Failure> {
     context.tick(500)?;
     let public = signatures::ed25519_public(seed)?;
@@ -395,13 +403,14 @@ pub fn sec1(context: &mut Context, bytes: &[u8], named: Option<Oid>) -> Result<P
         Some(oid) => Some(Der(oid.full).oid(WHAT)?),
         None => None,
     };
-    // The public key is read, and derived again all the same.
+    // The public key is parsed, but not used. It's derived again from the
+    // private key.
     if let Some(public) = inner.wrapped(inside(1), super::der::BITS, WHAT)? {
         Der(public.full).bits(WHAT)?;
     }
     let curve = Curve::of(&named.or(own).unwrap_or_default())?;
     let size = curve.size();
-    // Some programs write zeros before the number, and some take them away.
+    // Some programs add leading zeros to the number, and some remove them.
     while key.len() > size {
         let [0, rest @ ..] = key else {
             return malformed(WHAT);
@@ -425,7 +434,7 @@ pub fn pkcs1(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
     if !all.is_empty() || inner.small(WHAT)? > 1 {
         return malformed(WHAT);
     }
-    // A number of none or one above nothing is no part of a key.
+    // Each number must be positive and have the shortest form.
     let part = |inner: &mut Der<'_>| -> Result<Secret, Failure> {
         let body = inner.element(INTEGER, WHAT)?.body;
         match body {
@@ -450,7 +459,8 @@ pub fn pkcs1(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
         while !more.is_empty() {
             let mut one = more.read(SEQUENCE, WHAT)?;
             primes.push(part(&mut one)?);
-            // Go works the other two out again.
+            // As in Go, the other two numbers are ignored and computed again
+            // when they are needed.
             one.integer(WHAT)?;
             one.integer(WHAT)?;
             if primes.len() > 16 {
@@ -470,8 +480,8 @@ pub fn pkcs1(context: &mut Context, bytes: &[u8]) -> Result<Private, Failure> {
     Ok(Private::Rsa(key))
 }
 
-/// What it costs to invert a number by another of this many bytes, which takes
-/// time by the square of its length.
+/// Returns the steps for a modular inverse with a modulus of this many bytes.
+/// The time grows with the square of the length.
 fn inverting(length: usize) -> u64 {
     let words = length as u64 / 8;
     100 + 40 * words * words
@@ -485,7 +495,8 @@ fn secret(number: &BigUint) -> Secret {
     Zeroizing::new(number.to_bytes_be())
 }
 
-/// `a - b`, and whether `b` was the larger. It reads every byte of both.
+/// Returns `a - b`, and whether `b` is larger, in which case the difference
+/// wraps around. Reads every byte of both numbers.
 fn less(a: &[u8], b: &[u8]) -> (Secret, bool) {
     let mut out = Zeroizing::new(vec![0; a.len().max(b.len())]);
     let mut borrow = 0;
@@ -506,11 +517,12 @@ fn bits(number: &[u8]) -> usize {
 }
 
 impl RsaPrivate {
-    /// `dP`, `dQ` and `qInv`. Ordinary whole-number arithmetic: these say
-    /// nothing the key does not, and `primitives` checks them before use.
+    /// Computes `dP`, `dQ`, and `qInv` with `num-bigint`, not in constant time.
+    /// They reveal nothing that the key doesn't already contain, and
+    /// `primitives` checks them before it signs with them.
     ///
-    /// The two primes may be far longer than a modulus that nobody has held them
-    /// against, so they are what this is charged for.
+    /// The steps depend on the length of the primes, because they can be far
+    /// longer than the modulus if the key wasn't checked yet.
     pub fn crt(&self, context: &mut Context) -> Result<Crt, Failure> {
         context.tick(inverting(self.primes[0].len().max(self.primes[1].len())))?;
         let (p, q, d) = (
@@ -532,10 +544,12 @@ impl RsaPrivate {
         })
     }
 
-    /// What Go's `checkPrivateKey` asks and `primitives` does not. That
-    /// checks the rest when it takes a key of two primes with all its numbers:
-    /// that `n` is `pq`, that `d`, `dP` and `dQ` undo `e`, and that `qInv` undoes
-    /// `q`. It does so in constant time, and clears what it used; so does this.
+    /// Does the checks of Go's `checkPrivateKey` that `primitives` doesn't do.
+    /// For a key of two primes with all its numbers, `primitives` checks the
+    /// rest: that `n` is `p * q`; that `d`, `dP`, and `dQ` are inverses of `e`;
+    /// and that `qInv` is the inverse of `q`. This function clears the values
+    /// that it computes. Its running time can depend on which prime is larger,
+    /// and on the leading zeros of the numbers.
     pub fn near(&self) -> bool {
         let half = self.public.bits() / 2;
         let [p, q] = &self.primes[..] else {
@@ -548,7 +562,9 @@ impl RsaPrivate {
             && bits(&far) > half.saturating_sub(100)
     }
 
-    /// Go's `checkPrivateKey`: that the parts belong together.
+    /// Go's `checkPrivateKey`: checks that the parts of the key match. If the
+    /// key has more than two primes, only the modulus and the exponents are
+    /// checked, and that `crt` succeeds.
     pub fn check(&self, context: &mut Context) -> Result<(), Failure> {
         const WHAT: &str = "RSA private key";
         let (n, d) = (number(&self.public.n), number(&self.d));
@@ -573,7 +589,8 @@ impl RsaPrivate {
             && far.bits() > half.saturating_sub(100)
             && d.bits() > half
             && !far.is_zero();
-        // The key's own numbers count only when it has all three.
+        // The CRT values in the key are compared with the computed ones only if
+        // the key contains all three.
         let same = match &self.given {
             [Some(dp), Some(dq), Some(qinv)] => {
                 number(dp) == number(&crt.dp)
@@ -602,7 +619,7 @@ fn record<const N: usize>(parts: [(&str, Value); N]) -> Value {
     Value::object(parts.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
-/// Go's JSON of a public key.
+/// Returns a public key as in Go's JSON.
 pub fn public_json(key: &Public) -> Value {
     match key {
         Public::Rsa(key) => record([("N", big_bytes(&key.n)), ("E", Value::int(key.e))]),
@@ -619,7 +636,9 @@ pub fn public_json(key: &Public) -> Value {
     }
 }
 
-/// Go's JSON of a private key: the policy asked for what is in it.
+/// Returns a private key as in Go's JSON. The result contains the secret parts,
+/// because the policy asked for the key. An X25519 or ML-DSA key is an empty
+/// object.
 pub fn private_json(context: &mut Context, key: &Private) -> Result<Value, Failure> {
     Ok(match key {
         Private::Rsa(key) => {

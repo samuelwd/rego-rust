@@ -1,4 +1,5 @@
-//! Checks the types of all of a policy's rules, each after those it reads.
+//! Checks the types of all rules of a policy, each rule after the rules that it
+//! reads.
 
 use super::check::{Checker, Env};
 use super::declared::Added;
@@ -17,29 +18,32 @@ use std::rc::Rc;
 
 type Result<T> = std::result::Result<T, LoadError>;
 
-/// The types that rules have while a `with` replaces what they read.
+/// The dependents of each document or function that a `with` replaced, each
+/// with the type `any`. The key is the path, and whether a function was
+/// replaced there.
 type Relaxed = HashMap<(Vec<Value>, bool), Option<Rc<Tree>>>;
 
-/// What a policy's rules are, and which read which.
+/// The rules of a policy, and which of them read which others.
 pub struct Policy<'a> {
     pub meter: &'a Meter,
     pub nodes: &'a [Node],
     pub groups: &'a [Group],
     pub functions: &'a [Group],
-    /// For each place of the graph of rules, those that read it.
+    /// For each vertex of the rule graph, the vertices that read it.
     pub read_by: &'a [Vec<usize>],
     /// The functions that the host adds.
     pub added: &'a Added,
     /// How many arguments each function of the policy takes.
     pub arities: &'a [usize],
-    /// The documents that `with`s replace, by path, and what they leave
-    /// unknown.
+    /// The results of `readers` so far.
     relaxed: RefCell<Relaxed>,
-    /// The functions by their nodes, once a `with` asks.
+    /// The index of each function by its node. Built on the first call to
+    /// `function_at`.
     function_at: OnceCell<HashMap<NodeId, usize>>,
 }
 
-/// A rule to check, and its place among the groups and then the functions.
+/// A rule to check. `group` is an index into the policy's groups, followed by
+/// its functions.
 pub struct One {
     pub group: usize,
 
@@ -47,12 +51,12 @@ pub struct One {
 }
 
 impl One {
-    /// Where it stands in the sources.
+    /// Returns the location of the rule in the sources.
     pub fn at(&self) -> &Location {
         &self.rule.at
     }
 
-    /// Prepares a rule to be checked, with the names of its variables.
+    /// Prepares a rule for the check. `names` are the names of its variables.
     pub fn new(
         meter: &Meter,
         nodes: &[Node],
@@ -93,7 +97,7 @@ impl<'a> Policy<'a> {
         }
     }
 
-    /// The path of a function.
+    /// Returns the path of a function.
     pub fn function(&self, id: ir::FuncId) -> &'a [Value] {
         &self.nodes[self.functions[id].node].path
     }
@@ -105,8 +109,10 @@ impl<'a> Policy<'a> {
         }
     }
 
-    /// All that depends on what a `with` replaces, which then may be anything
-    /// (`relaxedDependents`).
+    /// Returns a tree that gives the type `any` to every rule at or below a
+    /// path that a `with` replaces, and to every rule that depends on them
+    /// (`relaxedDependents` in OPA). A replaced function itself isn't included.
+    /// Returns `None` if the tree would be empty or the meter runs out.
     pub fn readers(&self, path: &[Value], function: bool) -> Option<Rc<Tree>> {
         path.iter().for_each(|key| {
             self.meter.read(key);
@@ -121,7 +127,8 @@ impl<'a> Policy<'a> {
         tree
     }
 
-    /// The place of a node's function, which comes after those of the groups.
+    /// Returns the index of a node's function. Functions are numbered after the
+    /// groups.
     pub fn function_at(&self, node: NodeId) -> Option<usize> {
         let functions = self.function_at.get_or_init(|| {
             self.meter.work(self.functions.len() as u64);
@@ -180,8 +187,10 @@ impl<'a> Policy<'a> {
         LoadError::new(LoadCode::TooLarge, at, message)
     }
 
-    /// Checks the rules, which come as they stand in the sources, and gives the
-    /// types of all that they make. Of several errors it is the first there.
+    /// Checks the rules, which are in source order, and returns the types of
+    /// the documents and functions that they define. If several rules have
+    /// errors, returns the one that comes first by file, row, and column. If
+    /// the meter runs out, returns that error instead.
     pub fn check(&self, rules: &[One]) -> Result<Tree> {
         let mut tree = Tree::default();
         let mut first: Option<LoadError> = None;
@@ -209,7 +218,8 @@ impl<'a> Policy<'a> {
                 }
                 failed.insert(path);
             }
-            // What reads it has no error for that.
+            // A failed rule's path gets the type `any`, so that rules that read
+            // it don't report additional errors caused by the failure.
             if failed.contains(path) {
                 tree.put(self.meter, Head::Data, path, Type::Any);
             }
@@ -220,7 +230,7 @@ impl<'a> Policy<'a> {
         }
     }
 
-    /// Checks one rule, and adds its type to the tree (`checkRule`).
+    /// Checks one rule, and adds its type to the tree (`checkRule` in OPA).
     fn rule(&self, one: &One, tree: &mut Tree) -> Result<()> {
         let (path, _) = cut(&self.nodes[self.node(one.group)].path);
         let rule = &one.rule;
@@ -261,7 +271,7 @@ impl<'a> Policy<'a> {
 
     fn function_type(&self, checker: &mut Checker, branch: &Branch) -> Type {
         let env = Env::default();
-        // An argument that the body doesn't use may be anything.
+        // An argument that the body doesn't use can have any type.
         let mut args = Vec::new();
         branch.args.iter().for_each(|arg| vars(arg, &mut args));
         for var in args {
@@ -275,7 +285,7 @@ impl<'a> Policy<'a> {
         Type::function(self.meter, args, result, None)
     }
 
-    /// Checks a query, over the types of the rules.
+    /// Checks a query against the types of the rules.
     pub fn query(&self, tree: &Tree, stmts: Vec<ir::Stmt>, names: &[ast::Name]) -> Result<()> {
         let former = Former::new(self.meter, self.nodes, self.arities, names.len(), false);
         let (body, vars) = former.query(stmts);
@@ -289,8 +299,9 @@ impl<'a> Policy<'a> {
     }
 }
 
-/// A rule's path up to its first key that is no text, number, boolean or null.
-/// To OPA that one is a variable, whose value is in the body.
+/// Splits a rule's path before its first key that isn't a string, number,
+/// boolean, or `null`. OPA replaces such a key with a variable that gets its
+/// value in the rule's body.
 fn cut(path: &[Value]) -> (&[Value], &[Value]) {
     let end = path.iter().position(|key| !is_scalar(key));
     path.split_at(end.unwrap_or(path.len()))

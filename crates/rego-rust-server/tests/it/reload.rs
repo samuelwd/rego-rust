@@ -1,4 +1,4 @@
-//! Policies that change while the server runs.
+//! Reloading policies, tokens, and data while the server runs.
 
 use std::fs::{Permissions, create_dir, remove_file, rename, set_permissions, write};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -38,7 +38,8 @@ fn the_endpoint_and_the_signal_reload() {
     until("the new policy", || is_allowed(&server).then_some(()));
 }
 
-/// A page in a browser on the same machine can post to the loopback address.
+/// A web page in a browser on the same machine could otherwise send this
+/// request to the loopback address.
 #[test]
 fn a_web_page_cannot_reload() {
     let server = Server::start(&folder_with(ALLOWS), &[]);
@@ -94,7 +95,7 @@ fn a_failed_reload_keeps_the_policies_and_is_reported() {
             "ERROR reload failed, and what was in use stays part=\"policies\" reason={reason:?}"
         ));
         assert!(!server.log().contains(secret));
-        // It still decides, so it's ready.
+        // The server still makes decisions, so it reports that it's ready.
         let answer = ready(server.admin);
         assert_eq!(answer.status, 200);
         assert!(
@@ -104,7 +105,8 @@ fn a_failed_reload_keeps_the_policies_and_is_reported() {
             "{}",
             answer.body
         );
-        // Who may only ask doesn't learn that something new may not hold yet.
+        // A client that can only ask for decisions isn't told that a new policy
+        // may not be in effect yet.
         let answer = ready(server.address);
         assert_eq!((answer.status, answer.body.as_str()), (200, "{}\n"));
         assert!(is_allowed(&server));
@@ -122,8 +124,8 @@ fn a_failed_reload_keeps_the_policies_and_is_reported() {
     assert!(!is_allowed(&server));
 }
 
-/// A volume of Kubernetes: the files are links through `..data`, which is moved
-/// to another folder.
+/// Simulates a mounted Kubernetes volume, whose files are links through
+/// `..data`. An update replaces that link with one to another folder.
 #[test]
 fn a_change_is_noticed_if_the_settings_ask_for_it() {
     let folder = folder();
@@ -148,15 +150,16 @@ fn a_change_is_noticed_if_the_settings_ask_for_it() {
     assert!(!is_allowed(&server));
     publish("..4", ALLOWS);
     until("the next policy", || is_allowed(&server).then_some(()));
-    // Nothing is loaded without a change, but after a failure.
+    // Without a change, the files are loaded again only after a failure.
     assert_eq!(server.metric("rego_last_load_failed{part=\"policies\"}"), 0);
-    // The line for a load comes after it.
+    // The log line is written after the load.
     let loads = |server: &Server| server.log().matches("policies: loaded").count();
     until("the third load", || (loads(&server) >= 3).then_some(()));
     assert_eq!((loads(&server), loads(&still)), (3, 1));
 }
 
-/// The folder of the policies and the token file can have different writers.
+/// The policies and the token file may be maintained by different people, so an
+/// error in a policy must not delay the removal of a token.
 #[test]
 fn a_wrong_policy_does_not_keep_a_revoked_token() {
     let (stolen, good) = (
@@ -202,7 +205,8 @@ fn a_wrong_policy_does_not_keep_a_revoked_token() {
     );
     let failed = |part: &str| server.metric(&format!("rego_last_load_failed{{part=\"{part}\"}}"));
     assert_eq!((failed("tokens"), failed("policies")), (0, 1));
-    // The other way round.
+    // An error in the token file doesn't prevent new policies from being loaded
+    // either.
     remove_file(policies.join("b.rego")).expect("the file");
     write(policies.join("a.rego"), DENIES).expect("a file");
     write(&tokens, "app").expect("a file");
@@ -216,7 +220,8 @@ fn a_wrong_policy_does_not_keep_a_revoked_token() {
     assert_eq!((failed("tokens"), failed("policies")), (1, 0));
 }
 
-/// Whoever may write a data file can't hold off a new policy.
+/// Someone who can write a data file can't use constant changes to put off a
+/// new policy forever.
 #[test]
 fn files_that_never_rest_are_loaded_too() {
     let policies = folder_with(ALLOWS);
@@ -237,7 +242,8 @@ fn files_that_never_rest_are_loaded_too() {
                 if is_over.load(Ordering::Relaxed) {
                     break;
                 }
-                // Names with a dot, and a folder's time, are no change.
+                // Names that start with a dot, and the modification time of a
+                // folder, don't count as changes.
                 write(policies.join(".note"), "").expect("a file");
                 remove_file(policies.join(".note")).expect("the file");
                 write(&note, format!("{{}}{}", " ".repeat(round % 97))).expect("a file");
@@ -267,18 +273,21 @@ fn a_dot_file_is_no_change() {
         write(policies.join("a.rego"), DENIES).expect("a file");
         until("the new policy", || (!is_allowed(&server)).then_some(()));
     });
-    // As soon as two looks saw the same.
+    // The new policy was loaded as soon as two checks in a row saw the same
+    // files.
     assert!(!server.log().contains("keep changing"), "{}", server.log());
 }
 
-/// Such as a network folder that isn't there for a moment.
+/// Files can be unreadable for a while, such as on a disconnected network
+/// folder.
 #[test]
 fn a_failed_load_is_tried_again_without_a_change() {
     let policies = folder_with(ALLOWS);
     let server = Server::start(&policies, &["--watch-interval", "1"]);
     let root = policies.join("a.rego");
     write(&root, DENIES).expect("a file");
-    // Its mode is no part of what is compared.
+    // The mode of a file isn't part of the comparison, so changing it doesn't
+    // count as a change.
     set_permissions(&root, Permissions::from_mode(0o000)).expect("a mode");
     until("the failure", || {
         server.log().contains("reload failed").then_some(())
@@ -287,7 +296,7 @@ fn a_failed_load_is_tried_again_without_a_change() {
     until("the new policy", || (!is_allowed(&server)).then_some(()));
 }
 
-/// Each request has a decision of the old policies or the new ones.
+/// Each request is answered with either the old or the new policies.
 #[test]
 fn no_request_fails_during_reloads() {
     let folder = folder_with(ALLOWS);

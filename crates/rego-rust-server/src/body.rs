@@ -11,7 +11,7 @@ use crate::answer::end_of_text;
 use crate::buffers::Held;
 use crate::target::text_of;
 
-/// How a body is written.
+/// The format of a body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Written {
     pub gzip: bool,
@@ -19,7 +19,9 @@ pub(crate) struct Written {
 }
 
 impl Written {
-    /// OPA looks for these words in the headers, whatever is around them.
+    /// As in OPA, `gzip` counts wherever it occurs in the first
+    /// `Content-Encoding`, and `yaml` wherever it occurs in the first
+    /// `Content-Type`.
     pub fn of(headers: &HeaderMap) -> Self {
         let has = |name: HeaderName, word: &[u8]| {
             let value = headers
@@ -35,8 +37,8 @@ impl Written {
     }
 }
 
-/// Whether the charset of a content type, if it names one, is the one that
-/// bodies are read in.
+/// Returns whether the content type names no charset, or one that the server
+/// can read: UTF-8 or US-ASCII.
 pub(crate) fn has_known_charset(headers: &HeaderMap) -> bool {
     let types = headers.get_all(CONTENT_TYPE).iter();
     types.into_iter().all(|value| {
@@ -55,15 +57,16 @@ pub(crate) fn has_known_charset(headers: &HeaderMap) -> bool {
     })
 }
 
-/// What came of a gzip body.
+/// The result of decompressing a gzip body.
 pub(crate) enum Unpacked {
     Whole(Vec<u8>),
     Invalid(String),
-    /// The buffers are in use.
+    /// There isn't enough memory left in the buffers.
     NoMemory,
 }
 
-/// Unpacks a gzip body into at most so many bytes, whose memory is `held`.
+/// Decompresses a gzip body of at most `most` decompressed bytes. `held` counts
+/// its memory.
 pub(crate) fn unpacked(body: &[u8], most: usize, held: &mut Held) -> Unpacked {
     let mut out = Vec::new();
     let mut from = MultiGzDecoder::new(body);
@@ -89,23 +92,25 @@ pub(crate) fn unpacked(body: &[u8], most: usize, held: &mut Held) -> Unpacked {
     }
 }
 
-/// About what a value takes in memory while it's read, for each of the bytes that begin
-/// one in JSON.
+/// About how many bytes of memory a value takes while it's read. In JSON, each
+/// comma stands for a value, each opening quotation mark for a text, and each
+/// opening bracket or brace for a container.
 const BYTES_OF_VALUE: usize = 24;
 const BYTES_OF_TEXT: usize = 32;
 const BYTES_OF_CONTAINER: usize = 120;
-/// The same for the bytes of YAML that begin or end one.
+/// The same for the bytes that begin or end a value in YAML.
 const BYTES_OF_LINE: usize = 24;
 const BYTES_OF_MEMBER: usize = 80;
 
-/// A JSON text, and how far its first value goes.
+/// The first value in a JSON text.
 struct First<'t> {
     text: &'t str,
-    /// About how many bytes the value takes in memory, at the most.
+    /// About how many bytes the value takes in memory at most.
     weight: usize,
 }
 
-/// Finds where the first value ends. Whether it's valid is for the parser.
+/// Finds the end of the first value. This doesn't check whether the value is
+/// valid, because the parser does.
 fn first(text: &str) -> First<'_> {
     let bytes = text.as_bytes();
     let (mut depth, mut weight, mut at) = (0_usize, BYTES_OF_VALUE, 0);
@@ -128,7 +133,8 @@ fn first(text: &str) -> First<'_> {
             b'}' | b']' => depth = depth.saturating_sub(1),
             b',' => weight += BYTES_OF_VALUE,
             _ if depth > 0 => {}
-            // A number or a word goes on to what can't be in it.
+            // A number or a word ends before the next space or JSON delimiter.
+            // The parser refuses one that isn't valid, such as `1x`.
             _ => {
                 let ends = |byte: &u8| byte.is_ascii_whitespace() || b",:[]{}\"".contains(byte);
                 at += bytes[at..]
@@ -147,13 +153,15 @@ fn first(text: &str) -> First<'_> {
     }
 }
 
-/// About how much memory the values of a text take while they're read.
+/// Returns about how many bytes of memory the values of a text take while
+/// they're read.
 pub(crate) fn weight(text: &str, is_yaml: bool) -> usize {
     if !is_yaml {
         return first(text).weight;
     }
-    // Each value has a character of its own, and an alias stands for a value that the
-    // parser counts.
+    // Nearly every value begins or ends with one of these characters. An alias
+    // counts as a small value here, because the parser counts the value that it
+    // stands for.
     let of = |byte| match byte {
         b'-' | b'[' | b'{' => BYTES_OF_CONTAINER,
         b':' | b',' | b'*' => BYTES_OF_MEMBER,
@@ -163,8 +171,8 @@ pub(crate) fn weight(text: &str, is_yaml: bool) -> usize {
     text.bytes().map(of).fold(0, usize::saturating_add)
 }
 
-/// Reads the first JSON value of a body, as OPA does, and ignores what follows.
-/// Gives `None` for a body with nothing but space.
+/// Reads the first JSON value of a body and ignores the rest, as OPA does.
+/// Returns `None` for a body that has only whitespace.
 pub(crate) fn json_of(body: Vec<u8>, most: usize) -> Result<Option<Value>, String> {
     let text = text_of(body);
     let first = first(&text);
@@ -179,7 +187,7 @@ pub(crate) fn json_of(body: Vec<u8>, most: usize) -> Result<Option<Value>, Strin
         .map_err(|error| error.message)
 }
 
-/// Reads a JSON text that must be one value and nothing else.
+/// Reads a JSON text that must be exactly one value.
 pub(crate) fn whole_json(text: &str, most: usize) -> Result<Value, String> {
     if first(text).weight > most {
         return Err("the values in the request are over the size limit".into());
@@ -187,7 +195,8 @@ pub(crate) fn whole_json(text: &str, most: usize) -> Result<Value, String> {
     json::parse(text).map_err(|error| error.message)
 }
 
-/// Reads the first document of a YAML body.
+/// Reads the first document of a YAML body. An empty body is null. Later
+/// documents must be valid too.
 pub(crate) fn yaml_of(body: Vec<u8>, most: usize) -> Result<Option<Value>, String> {
     let text = text_of(body);
     if weight(&text, true) > most {

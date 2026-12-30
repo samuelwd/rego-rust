@@ -1,13 +1,15 @@
 #![no_main]
-//! Two numbers from the fuzzer, through every function that computes with
-//! them: an answer or an error, and no sum that overflows. A zero byte parts
-//! the two texts.
+//! Tests functions that compute with numbers, with two values from the fuzzer.
+//! A zero byte separates their texts, which are read as JSON, as numbers, or as
+//! YAML. Each call must return a result or an error, and no calculation may
+//! overflow.
 
 use libfuzzer_sys::fuzz_target;
 use rego_rust::{Engine, Limits, Options, Query, Value};
 use std::sync::LazyLock;
 
-/// Each on its own, since one that ends the evaluation would hide the others.
+/// Each of these has a query of its own, because an error that ends the
+/// evaluation would hide the others.
 const CALLS: [&str; 28] = [
     "x + y",
     "x - y",

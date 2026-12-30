@@ -1,9 +1,9 @@
-//! Whether a schema holds together, and whether a query fits one.
+//! Validates schemas, and queries against a schema.
 //!
-//! apollo-compiler applies GraphQL's rules. Where gqlparser's answer is
-//! another one, gqlparser's counts, since OPA gives that: `LOOSE` lists what
-//! only apollo-compiler refuses, and `query` below checks what only
-//! gqlparser does.
+//! apollo-compiler applies GraphQL's rules. Where gqlparser's answer differs, the
+//! result is gqlparser's, because OPA uses gqlparser: `LOOSE` lists the errors
+//! that only apollo-compiler reports, and `query` below has the checks that only
+//! gqlparser makes.
 
 use super::super::{Context, Failure};
 use super::build::{self, list, text};
@@ -18,40 +18,43 @@ use apollo_compiler::{Name, Node};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// How deep a tree from a policy may nest.
+/// How deep a tree that a policy built may nest.
 pub const MAX_DEPTH: usize = 1000;
 
-/// The stack apollo-compiler gets: its own limits stop it well before.
+/// The stack for apollo-compiler. Its own limits stop it well before the stack
+/// is full.
 const STACK: usize = 16 * 1024 * 1024;
 
-/// How deep lists may nest in what a query asks of a schema about itself.
+/// The number of nested lists at which an introspection query is refused.
 const MAX_LISTS: usize = 3;
 
-/// What is an error to apollo-compiler alone.
+/// The errors that apollo-compiler reports and gqlparser doesn't.
 const LOOSE: [&str; 8] = [
-    // A schema for gqlparser may have no queries.
+    // gqlparser accepts a schema without a query type.
     "QueryRootOperationType",
     // `query` below counts the fields of a subscription.
     "SubscriptionUsesMultipleFields",
     "SubscriptionUsesConditionalSelection",
-    // gqlparser reads a whole number into 64 bits, not 32.
+    // gqlparser parses an integer into 64 bits, not 32.
     "IntCoercionError",
-    // gqlparser knows `@defer`, but none of its rules.
+    // gqlparser defines `@defer`, but applies none of its rules.
     "DuplicateDeferLabel",
     "DeferLabelMustNotBeVariable",
     "DeferOnRootMutationOrSubscriptionField",
     "DeferInSubscriptionMustBeConditional",
 ];
 
-/// The same for a schema alone.
+/// Further errors that only apollo-compiler reports, in a schema.
 const LOOSE_IN_SCHEMA: [&str; 14] = [
-    // One type may answer both queries and mutations.
+    // The same type may be the root of queries and of mutations.
     "DuplicateRootOperationType",
-    // `build.rs` checks each place, and a type may repeat what extends it.
+    // `build.rs` checks each place where directives stand. An extension may
+    // repeat a directive of its type.
     "UniqueDirective",
-    // Only a directive on its own argument counts, and `build.rs` finds it.
+    // gqlparser refuses only a directive that is used on its own argument, and
+    // `build.rs` checks that.
     "RecursiveDirectiveDefinition",
-    // No value in a schema is held to its type.
+    // gqlparser doesn't check the values in a schema against their types.
     "UnsupportedValueType",
     "UndefinedEnumValue",
     "UndefinedInputValue",
@@ -59,22 +62,25 @@ const LOOSE_IN_SCHEMA: [&str; 14] = [
     "UniqueInputObjectField",
     "UniqueArgument",
     "UndefinedVariable",
-    // `build.rs` checks the names, and those of enum values are free.
+    // `build.rs` checks reserved names. Enum values may start with `__`,
+    // but `true`, `false`, and `null` are still forbidden.
     "ReservedName",
-    // An argument may be defined twice, and must then fit the first.
+    // An argument may be defined twice. `build.rs` compares the first
+    // definition with the interface.
     "UniqueInputValue",
-    // An interface may name itself.
+    // An interface may implement itself.
     "RecursiveInterfaceDefinition",
-    // Any kind of type may be a root.
+    // A type of any kind may be a root.
     "RootOperationObjectType",
 ];
 
-/// Where apollo-compiler gave up. That is no answer.
+/// The errors that mean that apollo-compiler reached a limit, so the document
+/// was neither accepted nor refused.
 const TOO_DEEP: [&str; 3] = ["RecursionError", "RecursionLimitError", "DeeplyNestedType"];
 
 pub struct Schema {
     pub tree: Value,
-    /// How many values the tree holds.
+    /// The number of values in the tree.
     pub parts: u64,
     judged: Valid<apollo_compiler::Schema>,
 }
@@ -83,14 +89,16 @@ pub fn too_deep() -> Failure {
     Fault::new(EvalCode::Depth, "the GraphQL document nests too deep").into()
 }
 
-/// For what gqlparser takes and apollo-compiler does not: `false` would be
-/// a wrong answer.
+/// The error for a document that gqlparser accepts and apollo-compiler can't
+/// validate. The answer `false` would be wrong.
 fn unable(what: &str) -> Failure {
     let message = format!("{what}, which this engine cannot judge");
     Fault::new(EvalCode::Internal, message).into()
 }
 
-/// The result, if only gqlparser's errors count.
+/// Returns the validated document, or the first error that isn't one that only
+/// apollo-compiler reports. An error in [`TOO_DEEP`] ends the evaluation, even
+/// if another error came first.
 fn passed<T>(made: Result<Valid<T>, WithErrors<T>>, loose: &[&str]) -> Result<Valid<T>, Failure> {
     let (partial, errors): (T, DiagnosticList) = match made {
         Ok(valid) => return Ok(valid),
@@ -112,11 +120,14 @@ fn passed<T>(made: Result<Valid<T>, WithErrors<T>>, loose: &[&str]) -> Result<Va
     }
 }
 
-/// The most that a part of a tree takes in the tree and in what is judged: 320 bytes, by
-/// a measurement of selections with the same field many times.
+/// The bytes to allow for each part of a tree, in the tree itself and in
+/// apollo-compiler's document. The largest measured size is 320 bytes, for selections
+/// that repeat one field many times.
 const JUDGED: u64 = 512;
 
-/// Runs what follows a document down, for which so many steps were counted.
+/// Runs `run` with enough stack to recurse into the document. The caller
+/// has already counted `steps`. Long operations get a separate thread if
+/// the evaluation has a deadline or can be canceled.
 fn with_stack<T: Send + 'static>(
     context: &Context,
     steps: u64,
@@ -130,7 +141,8 @@ fn with_stack<T: Send + 'static>(
     run()
 }
 
-/// Charges for the rules: they look at each part of a tree a few times.
+/// Counts steps for the validation, which visits each part of a tree a few
+/// times. Returns the number of parts.
 fn charge(context: &mut Context, tree: &Value, times: u64) -> Result<u64, Failure> {
     let mut parts = 0;
     let mut left = vec![tree];
@@ -169,8 +181,8 @@ pub fn schema(context: &mut Context, tree: Value) -> Result<Schema, Failure> {
     })
 }
 
-/// Adds what gqlparser's schemas all have, and apollo-compiler's have not:
-/// GraphQL's own scalars where the schema uses none, and `isOneOf`.
+/// Adds what every schema of gqlparser has and apollo-compiler's may lack:
+/// GraphQL's own scalars that the schema doesn't use, and `isOneOf`.
 fn complete(schema: &mut apollo_compiler::Schema) {
     for name in ["Int", "Float", "String", "Boolean", "ID"] {
         let name = Name::new_static_unchecked(name);
@@ -196,7 +208,7 @@ fn complete(schema: &mut apollo_compiler::Schema) {
 }
 
 pub fn query(context: &mut Context, schema: &Arc<Schema>, tree: &Value) -> Result<(), Failure> {
-    // Each operation is followed into its fragments apart.
+    // The fragments are visited again for each operation.
     let times = 1 + list(tree, "Operations").len() as u64;
     let parts = charge(context, tree, times)?;
     let steps = parts.saturating_mul(4 * times);
@@ -236,7 +248,8 @@ pub fn query(context: &mut Context, schema: &Arc<Schema>, tree: &Value) -> Resul
 
 type Fragments<'v> = HashMap<&'v str, &'v Value>;
 
-/// A subscription asks for one field, by name.
+/// Checks that a subscription selects at most one top-level field, counted by
+/// name.
 fn one_field(operation: &Value, fragments: &Fragments) -> Result<(), String> {
     let (mut names, mut seen) = (HashSet::new(), HashSet::new());
     let mut left: Vec<&Value> = list(operation, "SelectionSet").iter().collect();
@@ -258,8 +271,8 @@ fn one_field(operation: &Value, fragments: &Fragments) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the query asks a schema about itself through too many lists. Each
-/// fragment is looked at once, however often it is used.
+/// Returns whether an introspection query nests too many lists. Each fragment
+/// is visited once, however often it is used.
 fn asks_too_deep(tree: &Value, fragments: &Fragments) -> bool {
     let mut known = HashMap::new();
     let documents = list(tree, "Operations").iter();
@@ -277,7 +290,8 @@ fn asks_too_deep(tree: &Value, fragments: &Fragments) -> bool {
     false
 }
 
-/// How many lists nest in what a node selects.
+/// Returns the maximum nesting depth of `fields`, `interfaces`,
+/// `possibleTypes`, and `inputFields` in the node's selections.
 fn lists<'v>(
     node: &'v Value,
     fragments: &Fragments<'v>,
@@ -293,7 +307,8 @@ fn lists<'v>(
         } else if let Some(depth) = known.get(name) {
             *depth
         } else if let Some(fragment) = fragments.get(name) {
-            // A fragment within itself counts as nothing, and is refused.
+            // Counts 0 for a fragment that contains itself. Another rule
+            // refuses the document.
             known.insert(name, 0);
             let depth = lists(fragment, fragments, known);
             known.insert(name, depth);

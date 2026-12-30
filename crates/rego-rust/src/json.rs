@@ -3,7 +3,7 @@
 //! Numbers keep the text that they were written with. Strings are escaped like
 //! Go's `encoding/json`, which also escapes `<`, `>`, and `&`.
 
-// `serde_json` reads it.
+// `serde_json` does the parsing. This module turns what it reads into values.
 
 use crate::buffer::Buffer;
 use crate::error::{EvalCode, EvalError, Fault, ParseCode, ParseError};
@@ -17,17 +17,18 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;
 
-/// The key under which `serde_json` hands a number's text on.
+/// The key that `serde_json` uses to pass on the text of a number.
 const NUMBER: &str = "$serde_json::private::Number";
 
-/// Why a text gives no value.
+/// The reason why a text can't be parsed.
 #[derive(Debug)]
 pub(crate) enum Refused {
-    /// It is no JSON.
+    /// The text isn't valid JSON.
     Invalid(String),
-    /// It is JSON with a number that OPA refuses for its size.
+    /// The text has a number outside OPA's range. The text after the number wasn't
+    /// checked.
     Range(String),
-    /// It is past a limit of this engine's own.
+    /// The text exceeds a limit of this engine.
     Limit(Fault),
 }
 
@@ -53,14 +54,17 @@ impl fmt::Display for Refused {
     }
 }
 
-/// Which numbers a document may hold.
+/// Which numbers a document can contain.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Numbers {
-    /// Those within OPA's range: `json.unmarshal` refuses others.
+    /// Only numbers in OPA's range, as in `json.unmarshal`.
     Held,
-    /// Each, as it is written: only for what OPA never makes a value of.
+    /// Preserves number text without checking OPA's range. The engine's exponent
+    /// limits still apply. Used only for documents that OPA doesn't turn into Rego
+    /// values.
     Any,
-    /// Each, and what they are is not looked at.
+    /// All numbers, for documents whose numbers aren't used. An integer that fits in an
+    /// `i64` keeps its value, and any other number becomes `null`.
     Skipped,
 }
 
@@ -71,8 +75,9 @@ pub(crate) enum Numbers {
 /// Returns a [`ParseError`] if the text isn't valid JSON, has a number outside
 /// OPA's range, or is nested deeper than 1,000 levels.
 pub fn parse(text: &str) -> Result<Value, ParseError> {
-    // There is no limit, and to count takes a good part of the time that a small
-    // text takes. A text that is refused is read again, to say why.
+    // The size has no limit here, so the reader doesn't count it: counting takes a good
+    // part of the time for a small text. If the text is refused, `read` parses it again
+    // to get the reason.
     let source = Source::<false>::of(text, u64::MAX);
     let mut reader = source.reader();
     let value = source.document().deserialize(&mut reader);
@@ -82,8 +87,8 @@ pub fn parse(text: &str) -> Result<Value, ParseError> {
     }
 }
 
-/// Reads one JSON document whose values take at most so many bytes, and tells
-/// about how many they take.
+/// Parses a text that is one JSON document. Returns the value and its estimated size in
+/// bytes. Fails if the size would exceed `most`.
 pub(crate) fn read(text: &str, most: u64, numbers: Numbers) -> Result<(Value, u64), Refused> {
     let read = first(text, most, numbers)?;
     if !read.alone {
@@ -92,18 +97,19 @@ pub(crate) fn read(text: &str, most: u64, numbers: Numbers) -> Result<(Value, u6
     Ok((read.value, read.taken))
 }
 
-/// Reads the document that the text begins with, as [`read`] does.
+/// Parses the JSON document at the start of the text, like [`read`], and ignores the
+/// rest of the text.
 #[cfg(feature = "network")]
 pub(crate) fn read_first(text: &str, most: u64) -> Result<(Value, u64), Refused> {
     first(text, most, Numbers::Held).map(|read| (read.value, read.taken))
 }
 
-/// What a text begins with.
+/// The JSON document at the start of a text.
 struct First {
     value: Value,
-    /// Whether nothing but space follows.
+    /// Whether only white space follows the document.
     alone: bool,
-    /// About how many bytes the value takes.
+    /// The estimated size of the value, in bytes.
     taken: u64,
 }
 
@@ -125,10 +131,10 @@ fn first(text: &str, most: u64, numbers: Numbers) -> Result<First, Refused> {
     }
 }
 
-/// The text without halves of surrogate pairs, which `serde_json` refuses and
-/// Go reads as U+FFFD.
+/// Replaces each escape of an unpaired surrogate with `\ufffd`. `serde_json` refuses
+/// such an escape, and Go reads it as U+FFFD.
 fn paired(text: &str) -> Cow<'_, str> {
-    // Most texts have no escape at all, and this looks at many bytes at once.
+    // Fast path: most texts have no escapes, and `contains` checks many bytes at once.
     if !text.contains('\\') {
         return text.into();
     }
@@ -163,16 +169,16 @@ fn paired(text: &str) -> Cow<'_, str> {
     out.into()
 }
 
-/// The text that is read, and what is known while it is. What its values take
-/// is counted, and can end the reading, only when it is `COUNTED`.
+/// The text that is being parsed, with the state of the parsing. The size of the values
+/// is counted and limited only if `COUNTED` is true.
 struct Source<'t, const COUNTED: bool> {
     text: &'t str,
-    /// Where to look for the next number that has an exponent.
+    /// The byte position from which [`Source::exponent`] continues its search.
     at: Cell<usize>,
-    /// How many bytes the values may still take.
+    /// The number of bytes that the values can still take.
     left: Cell<u64>,
     numbers: Numbers,
-    /// What ended the reading, when it was not the grammar.
+    /// The reason why the parsing ended, unless it was a syntax error.
     why: Cell<Option<Refused>>,
 }
 
@@ -189,7 +195,7 @@ impl<'t, const COUNTED: bool> Source<'t, COUNTED> {
 
     fn reader(&self) -> serde_json::Deserializer<serde_json::de::StrRead<'t>> {
         let mut reader = serde_json::Deserializer::from_str(self.text);
-        // `Document` counts the levels, and gives them stack.
+        // `Document` limits the nesting depth, and grows the stack for deep texts.
         reader.disable_recursion_limit();
         reader
     }
@@ -206,7 +212,8 @@ impl<'t, const COUNTED: bool> Source<'t, COUNTED> {
         Err(E::custom(why))
     }
 
-    /// Reads a number of JSON's grammar, which the text's reader has checked.
+    /// Converts the text of a number to a value. `serde_json` has already checked its
+    /// syntax.
     fn number<E: Error>(&self, text: &str) -> Result<Value, E> {
         let read = match self.numbers {
             Numbers::Held => Number::read(text),
@@ -240,8 +247,9 @@ impl<'t, const COUNTED: bool> Source<'t, COUNTED> {
         }
     }
 
-    /// The next number with an exponent, as it stands in the text: `serde_json`
-    /// writes `1E2` anew as `1e+2`. Numbers are asked for in their order.
+    /// Returns the next number with an exponent as it is written in the text, because
+    /// `serde_json` changes the text of such a number, for example from `1E2` to `1e+2`.
+    /// The caller must ask for these numbers in the order of the text.
     fn exponent(&self) -> &str {
         let bytes = self.text.as_bytes();
         let mut at = self.at.get();
@@ -272,7 +280,7 @@ impl<'t, const COUNTED: bool> Source<'t, COUNTED> {
     }
 }
 
-/// Makes a value straight from what is read of this text.
+/// Builds a [`Value`] directly from the parser's events, at one nesting depth.
 #[derive(Clone, Copy)]
 struct Document<'t, const COUNTED: bool> {
     source: &'t Source<'t, COUNTED>,
@@ -280,7 +288,8 @@ struct Document<'t, const COUNTED: bool> {
 }
 
 impl<const COUNTED: bool> Document<'_, COUNTED> {
-    /// For what is in a list or an object. The place it takes is counted.
+    /// Returns the `Document` for the members of an array or object, one level deeper,
+    /// and counts the size of the array or object itself.
     fn below<E: Error>(self) -> Result<Self, E> {
         if self.depth == MAX_VALUE_DEPTH {
             let why = "a JSON text nests too deep";
@@ -294,11 +303,12 @@ impl<const COUNTED: bool> Document<'_, COUNTED> {
     }
 }
 
-/// How many levels one look at the stack is enough for: to look at each level
-/// takes time, which a small text notices. The first few need none.
+/// The stack is checked once in this many nesting levels. A check at each level would
+/// measurably slow down small texts. The first check is at depth 7.
 const LEVELS: u16 = 8;
 
-/// Runs what reads so many levels, on more stack when there is little left.
+/// Runs `read`, which reads up to [`LEVELS`] levels, and first allocates more stack if
+/// little is left.
 #[cold]
 #[inline(never)]
 fn far_below<T>(read: impl FnOnce() -> T) -> T {
@@ -352,11 +362,13 @@ impl<'de, const COUNTED: bool> Visitor<'de> for Document<'_, COUNTED> {
         Ok(Value::array(out))
     }
 
-    /// An object, or a number past 64 bits or with a fraction: that comes as an
-    /// object of one key, with its text (`arbitrary_precision`).
+    /// Reads an object or a number passed as text. With `arbitrary_precision`,
+    /// `serde_json` uses a one-key object for `-0`, numbers with a fraction or an
+    /// exponent, and integers outside the `i64` and `u64` ranges.
     fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Value, A::Error> {
         let mut out = Vec::new();
-        // Only known not to be a number once its first key is read.
+        // The first key shows whether this is an object or a number, so an object's own
+        // size and depth are counted only after its first key.
         let mut below = self;
         while let Some(key) = entries.next_key_seed(Key(self.source))? {
             let Some(key) = key else {
@@ -381,7 +393,8 @@ impl<'de, const COUNTED: bool> Visitor<'de> for Document<'_, COUNTED> {
     }
 }
 
-/// An object's key; `None` is the one of a number.
+/// Reads an object's key. Returns `None` for the key that `serde_json` uses for a
+/// number.
 struct Key<'t, const COUNTED: bool>(&'t Source<'t, COUNTED>);
 
 impl<'de, const COUNTED: bool> DeserializeSeed<'de> for Key<'_, COUNTED> {
@@ -402,8 +415,8 @@ impl<'de, const COUNTED: bool> Visitor<'de> for Key<'_, COUNTED> {
         Ok(Some(Value::string(key)))
     }
     fn visit_borrowed_str<E: Error>(self, key: &'de str) -> Result<Self::Value, E> {
-        // A document may have that very key: its own then lies in the text,
-        // and the one `serde_json` makes does not.
+        // A document can contain the same key. That key is a slice of the document's
+        // text, and the key that `serde_json` makes isn't.
         if key == NUMBER
             && !self
                 .0
@@ -418,7 +431,7 @@ impl<'de, const COUNTED: bool> Visitor<'de> for Key<'_, COUNTED> {
     }
 }
 
-/// How `write` lays the text out.
+/// The layout of the text that [`write()`] produces.
 #[derive(Default)]
 pub(crate) struct Layout {
     pub pretty: bool,
@@ -436,7 +449,7 @@ pub(crate) struct Layout {
 /// produce gigabytes. Use [`to_json_within`] to serialize evaluation results.
 pub fn to_json(value: &Value) -> String {
     let mut out = Buffer::new(u64::MAX);
-    // Only the limit can fail, and there is none.
+    // The only possible error is an exceeded size limit, and the buffer has none.
     let _ = with_room(|| write_value(value, &Layout::default(), 0, &mut out));
     out.done()
 }
@@ -462,12 +475,13 @@ pub fn to_json_within(value: &Value, most: u64) -> Result<String, EvalError> {
     with_room(|| write(value, &Layout::default(), Buffer::new(most))).map_err(EvalError::from)
 }
 
-/// Writes the value where another text goes on.
+/// Appends the value's JSON text to `out`.
 pub(crate) fn write_to(value: &Value, out: &mut Buffer) -> Result<(), Fault> {
     write_value(value, &Layout::default(), 0, out)
 }
 
-/// The same laid out, and no longer than what the buffer takes.
+/// Returns the value's JSON text in the given layout. Fails if the text is larger than
+/// the buffer's limit.
 pub(crate) fn write(value: &Value, layout: &Layout, mut out: Buffer) -> Result<String, Fault> {
     if layout.pretty {
         out.push_str(&layout.prefix)?;
@@ -482,7 +496,8 @@ fn new_line(layout: &Layout, depth: usize, out: &mut Buffer) -> Written {
     if layout.pretty {
         out.push('\n')?;
         out.push_str(&layout.prefix)?;
-        // An empty indent would cost time and no size.
+        // With an empty indent, the loop would take time without growing the buffer, so
+        // the size limit wouldn't end it.
         for _ in 0..depth * usize::from(!layout.indent.is_empty()) {
             out.push_str(&layout.indent)?;
         }
@@ -516,12 +531,14 @@ fn write_value(value: &Value, layout: &Layout, depth: usize, out: &mut Buffer) -
     }
 }
 
-/// An object's members by their keys' texts, which together may take what
-/// is left in the buffer. A key that is no string is written as text, and Go sorts by that
-/// text. Of two that come to one text, the later in Rego's order counts.
+/// Returns an object's members with their keys as text, in the order in which Go writes
+/// them. A key that isn't a string is converted to its JSON text, and Go sorts by that
+/// text. If two keys have the same text, only the later one in Rego's order is kept. The
+/// converted keys together can take as many bytes as are left in the buffer.
 ///
-/// A string that is not UTF-8 has its place by its bytes, and is only then made
-/// text. So two of them can come to one key, and Go writes both.
+/// A string that isn't UTF-8 keeps its original bytes for sorting and comparison,
+/// even after conversion to display text. Two distinct byte strings can therefore
+/// have the same display text, and Go writes both.
 pub(crate) fn keyed<'v>(
     value: &'v Value,
     out: &Buffer,
@@ -538,7 +555,8 @@ pub(crate) fn keyed<'v>(
                 let mut text = out.beside(left);
                 match other {
                     Value(Repr::Bytes(bytes)) => text.push_str(&runes::shown(bytes))?,
-                    // A key in a key takes more of the stack than a value in a value.
+                    // Writing a key inside a key takes more of the stack than
+                    // writing a value inside a value.
                     _ => with_room(|| write_value(other, &Layout::default(), 0, &mut text))?,
                 }
                 left -= text.len();
@@ -582,7 +600,8 @@ fn write_object(value: &Value, layout: &Layout, depth: usize, out: &mut Buffer) 
     out.push('}')
 }
 
-/// An object key as the text JSON needs, if the buffer takes it.
+/// Returns an object key as the text that JSON needs. Fails if the text is larger than
+/// the buffer's limit.
 pub(crate) fn key_text(key: &Value, mut out: Buffer) -> Result<String, Fault> {
     match key {
         Value(Repr::String(s, _)) => out.push_str(s)?,
@@ -592,11 +611,11 @@ pub(crate) fn key_text(key: &Value, mut out: Buffer) -> Result<String, Fault> {
     Ok(out.done())
 }
 
-/// A string as Go writes it in JSON, which also escapes `<`, `>`, `&` and the
-/// two line separators.
+/// Writes a string as Go does in JSON: it also escapes `<`, `>`, `&`, U+2028, and
+/// U+2029.
 fn quote(text: &str, out: &mut Buffer) -> Written {
     out.push('"')?;
-    // What needs no escape is copied as one piece.
+    // Text without characters to escape is copied in one piece.
     let mut copied = 0;
     for (at, c) in text.char_indices() {
         let escape = match c {
@@ -644,7 +663,8 @@ mod tests {
         ] {
             assert_eq!(shown(number).as_deref(), Ok(number));
         }
-        // How `serde_json` hands a number on must not make one of an object.
+        // An object that has the key that `serde_json` uses for numbers must stay an
+        // object.
         for text in [
             r#"{"$serde_json::private::Number": "1"}"#,
             r#"{"$serde_json::private::Number": "x"}"#,

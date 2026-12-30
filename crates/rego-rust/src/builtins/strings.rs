@@ -1,11 +1,11 @@
-//! Strings. Places and lengths count characters, not bytes.
+//! String functions. Positions and lengths count characters, not bytes.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/strings>
 
 use super::raw::bytes;
 use super::{Context, Failure, Out, failed, object, raw, text, texts, whole, wrong};
 use crate::value::{Repr, Value};
 
-/// Counts the texts that are about to be read, a step for each 64 bytes.
+/// Counts the steps for reading the texts, one for each 64 bytes.
 fn scan(context: &mut Context, args: &[Value]) -> Result<(), Failure> {
     let texts = args.iter().filter_map(Value::as_str);
     let bytes: usize = texts.map(str::len).sum();
@@ -54,10 +54,10 @@ pub fn indexof(context: &mut Context, args: &[Value]) -> Out {
     })
 }
 
-/// Every place, matches that overlap too.
+/// Returns every position of a match, including overlapping matches.
 pub fn indexof_n(context: &mut Context, args: &[Value]) -> Out {
     let (all, part) = searched(args)?;
-    // At each place as much is compared as the part is long.
+    // At each position, up to the whole length of `part` is compared.
     context.tick(all.len() as u64 * (1 + part.len() as u64 / 256))?;
     let mut out = Vec::new();
     for (place, (at, _)) in all.char_indices().enumerate() {
@@ -68,7 +68,8 @@ pub fn indexof_n(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(out))
 }
 
-/// One character for one, as Go's: `ß` has no capital of its own and stays.
+/// Maps each character to a single character, as Go does. Go's simple
+/// uppercase mapping leaves `ß` unchanged.
 pub fn upper(context: &mut Context, args: &[Value]) -> Out {
     each(context, text(args, 0)?, capital)
 }
@@ -77,14 +78,15 @@ pub fn lower(context: &mut Context, args: &[Value]) -> Out {
     each(context, text(args, 0)?, small)
 }
 
-/// The text with every character changed.
+/// Returns the text with `change` applied to every character.
 fn each(context: &mut Context, all: &str, change: fn(char) -> char) -> Out {
     context.tick(all.len() as u64 / 16)?;
     context.room(all.len())?;
     Ok(all.chars().map(change).collect::<String>().into())
 }
 
-/// Letters that got another case after Unicode 17, which is Go 1.27's.
+/// Returns whether the letter got another case after Unicode 17, the version
+/// that Go 1.27 uses.
 fn newer(c: char) -> bool {
     matches!(
         u32::from(c),
@@ -92,13 +94,13 @@ fn newer(c: char) -> bool {
     )
 }
 
-/// Go's `unicode.ToUpper`.
+/// Returns the same as Go's `unicode.ToUpper`.
 fn capital(c: char) -> char {
     if newer(c) {
         return c;
     }
-    // A small letter with an iota below has a capital with one beside, which
-    // Rust writes as two.
+    // A lowercase letter with an iota subscript has a single uppercase letter
+    // with an adscript iota, which Rust writes as two characters.
     let from = u32::from(c);
     let beside = match from {
         0x1f80..=0x1f87 | 0x1f90..=0x1f97 | 0x1fa0..=0x1fa7 => from + 8,
@@ -115,7 +117,7 @@ fn capital(c: char) -> char {
     }
 }
 
-/// Go's `unicode.ToLower`.
+/// Returns the same as Go's `unicode.ToLower`.
 fn small(c: char) -> char {
     if newer(c) {
         return c;
@@ -129,7 +131,7 @@ pub fn replace(context: &mut Context, args: &[Value]) -> Out {
         return Ok(args[0].clone());
     }
     if old.is_empty() && !all.is_ascii() {
-        // OPA cuts between bytes here, and what it makes is no text.
+        // OPA inserts between bytes here, so the result isn't valid text.
         return raw::replace(context, args);
     }
     scan(context, args)?;
@@ -140,13 +142,14 @@ pub fn replace(context: &mut Context, args: &[Value]) -> Out {
     Ok(all.replace(old, new).into())
 }
 
-/// A list of strings that are made one by one. Each is counted before the next
-/// is made, and the list before it takes more room.
+/// Collects strings into an array. The size of each string is counted before
+/// the next one is made and before the list grows.
 pub fn gathered(context: &mut Context, parts: impl Iterator<Item = Value>) -> Out {
     let mut out = Vec::new();
     for part in parts {
         context.tick(1)?;
-        // Each part is a text of its own, beside its place in the list.
+        // Each part has a text of its own, in addition to its entry in the
+        // list.
         context.grow(16 + part.as_bytes().map_or(0, <[u8]>::len) as u64)?;
         if out.len() == out.capacity() {
             context.room(out.len() * 48)?;
@@ -156,7 +159,8 @@ pub fn gathered(context: &mut Context, parts: impl Iterator<Item = Value>) -> Ou
     Ok(Value::array(out))
 }
 
-/// Which parts of so many: the first `n`, or the last when `n` is below zero.
+/// Returns how many parts to skip and how many to take: the first `n`, or the
+/// last ones if `n` is negative.
 pub fn first_or_last(n: i64, count: impl FnOnce() -> usize) -> (usize, usize) {
     let many = usize::try_from(n.unsigned_abs()).unwrap_or(usize::MAX);
     let left_out = if n < 0 {
@@ -167,7 +171,7 @@ pub fn first_or_last(n: i64, count: impl FnOnce() -> usize) -> (usize, usize) {
     (left_out, many)
 }
 
-/// With nothing to split by, every character is a part.
+/// Returns every character as a part, for an empty separator.
 fn characters(all: &str) -> impl Iterator<Item = Value> {
     let mut encoded = [0; 4];
     all.chars()
@@ -183,7 +187,7 @@ pub fn split(context: &mut Context, args: &[Value]) -> Out {
     gathered(context, all.split(by).map(Value::from))
 }
 
-/// The first `n` parts, or the last when `n` is below zero.
+/// Returns the first `n` parts, or the last ones if `n` is negative.
 pub fn split_n(context: &mut Context, args: &[Value]) -> Out {
     let (all, by, n) = (text(args, 0)?, text(args, 1)?, whole(args, 2)?);
     context.tick(all.len() as u64 / 16)?;
@@ -192,7 +196,7 @@ pub fn split_n(context: &mut Context, args: &[Value]) -> Out {
         return gathered(context, characters(all).skip(left_out).take(many));
     }
     let (left_out, many) = first_or_last(n, || all.matches(by).count() + 1);
-    // What is left out is not made.
+    // The skipped parts aren't copied.
     let kept = all.split(by).skip(left_out).take(many);
     gathered(context, kept.map(Value::from))
 }
@@ -212,8 +216,9 @@ pub fn substring(context: &mut Context, args: &[Value]) -> Out {
         .into())
 }
 
-/// The characters to cut, sorted. Both texts are counted: any of the first can
-/// be looked for in the second.
+/// Returns the text, and the sorted characters to remove from its ends. The
+/// steps cover both texts, because each character of the first may be looked up
+/// in the second.
 fn cutset<'v>(context: &mut Context, args: &'v [Value]) -> Result<(&'v str, Vec<char>), Failure> {
     let (all, set) = (text(args, 0)?, text(args, 1)?);
     context.tick(set.len() as u64 + all.len() as u64 / 16)?;
@@ -259,7 +264,7 @@ pub fn trim_space(context: &mut Context, args: &[Value]) -> Out {
     Ok(text(args, 0)?.trim().into())
 }
 
-/// One string, or an array or a set of them.
+/// Returns one string, or the strings of an array or a set.
 fn one_or_many(args: &[Value], at: usize) -> Result<Vec<&str>, Failure> {
     match &args[at] {
         Value(Repr::String(one, _)) => Ok(vec![&**one]),
@@ -295,9 +300,10 @@ pub fn reverse(context: &mut Context, args: &[Value]) -> Out {
     Ok(text(args, 0)?.chars().rev().collect::<String>().into())
 }
 
-/// Replaces each pattern in one pass: at every place the first pattern, in
-/// order, that fits. What was put in is not looked at again. It goes by bytes:
-/// an empty pattern fits between those of one character too.
+/// Replaces patterns in one pass without searching the replacement text.
+/// At each position, the empty pattern applies first if present, followed
+/// by the first matching nonempty pattern in key order. The search uses
+/// bytes, so an empty pattern can match within a multibyte character.
 pub fn replace_n(context: &mut Context, args: &[Value]) -> Out {
     let mut patterns = Vec::new();
     for (old, new) in object(args, 0)? {
@@ -314,10 +320,12 @@ pub fn replace_n(context: &mut Context, args: &[Value]) -> Out {
         patterns.push((old, new));
     }
     let all = bytes(args, 1)?;
-    // At each place every pattern is compared, as far as it is long.
+    // Charge for the worst case, in which every pattern is compared up to
+    // its full length at each position.
     let long: usize = patterns.iter().map(|p| 1 + p.0.len() / 256).sum();
     context.tick((all.len() as u64).saturating_mul(1 + long as u64))?;
-    // An empty pattern sorts first and fits everywhere, before any other.
+    // An empty pattern sorts first, and matches at every position before any
+    // other.
     let (empty, patterns): (Vec<_>, Vec<_>) = patterns.into_iter().partition(|p| p.0.is_empty());
     let empty = empty.first().map_or(&b""[..], |p| p.1);
     let mut out = context.buffer();
@@ -349,8 +357,8 @@ mod tests {
                 (hash ^ c).wrapping_mul(0x100_0000_01b3)
             })
         };
-        // Go 1.27.3's `unicode.ToUpper` and `unicode.ToLower` of every
-        // character, mixed as above.
+        // The hashes of what Go 1.27.3's `unicode.ToUpper` and
+        // `unicode.ToLower` return for every character, computed as above.
         assert_eq!(mixed(capital), 0xcbe5_7ebb_9263_9b37);
         assert_eq!(mixed(small), 0xa861_e6d6_0723_bfc8);
     }

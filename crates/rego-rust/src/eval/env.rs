@@ -1,5 +1,5 @@
-//! What an evaluation sees: the input, the data, what `with` replaced, and the
-//! rules' values so far under all three.
+//! The environment of an evaluation: the input, the data, the replacements by
+//! `with`, and the values of rules evaluated so far with all of these.
 
 use super::memo::Memo;
 use super::{Machine, Res, held};
@@ -13,34 +13,37 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 
-/// A rule's value, once asked for.
+/// The state of a rule that was read at least once.
 #[derive(Clone)]
 pub enum Known {
-    /// Under way: to ask again is recursion.
+    /// The rule is being evaluated. Reading it again would be recursion.
     Open,
     Value(Option<Value>),
     Torn(Rc<Torn>),
 }
 
-/// An object whose rules disagree at some places. As OPA, which evaluates it
-/// for the one key that is asked for, it still answers for every other place.
+/// An object for which rules give conflicting values at some paths. The object
+/// still has values at all other paths, because OPA only evaluates it for the
+/// key that is read.
 pub struct Torn {
-    /// The object without those places.
+    /// The object without the conflicting paths.
     pub value: Value,
-    /// Each with the rule that gave the second value, where that is known.
+    /// Each conflicting path, with the position of the rule that gave the
+    /// second value, if known.
     pub places: Vec<(Vec<Value>, At)>,
 }
 
-/// What a function was replaced with.
+/// The replacement of a function.
 #[derive(Clone)]
 pub enum Mock<'p> {
     Call(Callee),
     Value(Value),
-    /// A document of the policy, evaluated where the function is called.
+    /// A document of the policy, which is evaluated when the function is
+    /// called.
     Late(&'p Expr),
 }
 
-/// Which function a call names, as a key.
+/// Identifies the function that a call names.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CallKey {
     Builtin(&'static str),
@@ -60,50 +63,53 @@ impl CallKey {
 
 pub struct Env<'p> {
     pub input: Option<Value>,
-    /// The data given, whatever a `with` puts in its place.
+    /// The original data, without the replacements by `with`.
     given: Value,
     replaced: Option<Replaced>,
     pub mocks: Mocks<'p>,
     pub known: Seen,
-    /// What functions gave whose next call could give something else.
+    /// The results of functions that could return something else in another
+    /// call.
     pub given_before: Option<Box<Applied>>,
-    /// The same world with every function itself again, once a replacement's own
-    /// body was run in it. What is known there is kept too.
+    /// The same environment without replaced functions. It is made when the body of a
+    /// replacement first runs, and keeps the values evaluated in it.
     pub plain: Option<Box<Env<'p>>>,
 }
 
-/// Values of functions, by the function and its arguments. As in OPA, `1` and
-/// `1.0` are one argument.
+/// Results of functions, by function and arguments. As in OPA, `1` and `1.0`
+/// are the same argument.
 pub type Applied = Memo<Value>;
 
-/// What `with data.x as y` put in the place of data and rules.
+/// The values that `with data.x as y` puts in place of data and rules.
 struct Replaced {
-    /// The places, one for each `with`.
+    /// The replaced paths, one for each `with`.
     paths: Vec<Vec<Value>>,
-    /// The new values, each at its place, and nothing else.
+    /// The new values, each at its path, and nothing else.
     tree: Value,
-    /// The data given with the new values over it, once a reference needs a
-    /// value that holds both.
+    /// The original data merged with the new values. It is made when a
+    /// reference first needs a value that contains both.
     whole: OnceCell<Value>,
 }
 
-/// How far a value of `data` is of one source.
+/// Whether everything below a value of `data` has the same source.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Below {
     All(Source),
-    /// Something below it was put there by a `with`. The value is right as a
-    /// whole; for a step down, ask with the longer path.
+    /// A `with` replaced something below the value. The value as a whole is
+    /// right, but a member must be read by its own longer path.
     Mixed,
 }
 
-/// The functions replaced: mostly none, which costs nothing.
+/// The functions that were replaced. In most evaluations there are none, and
+/// nothing is allocated.
 #[derive(Clone, Default)]
 pub struct Mocks<'p>(Option<Rc<Mocked<'p>>>);
 
 #[derive(Clone, Default)]
 struct Mocked<'p> {
     by: HashMap<CallKey, Mock<'p>>,
-    /// Whether two calls of a replacement may give two values.
+    /// Whether any replacement added to this environment may return different
+    /// results for the same arguments.
     varies: bool,
 }
 
@@ -127,11 +133,11 @@ impl<'p> Mocks<'p> {
     }
 }
 
-/// How many rules' values are kept in a list before they go in a map.
+/// How many rules' values are kept in a list before they move to a map.
 const FEW: usize = 16;
 
-/// The rules' values so far. A decision reads a handful of rules, which are
-/// found sooner in a list than in a map.
+/// The values of rules so far. Most decisions read only a few rules, which are
+/// found faster in a list than in a map.
 #[derive(Default)]
 pub struct Seen {
     few: Vec<(NodeId, Known)>,
@@ -176,9 +182,10 @@ impl<'p> Env<'p> {
         }
     }
 
-    /// Forgets what was under way when an error came, for an evaluation that goes
-    /// on after it. The rules around, which are under way still, are noted again
-    /// once they have a value; none can read itself, as the policy was loaded.
+    /// Forgets which rules were being evaluated when an error occurred, so that the
+    /// evaluation can continue. The enclosing rules are still being evaluated, and get
+    /// their entry again once they have a value. None of them can read itself, because
+    /// loading already checked for recursion.
     pub fn forget_unfinished(&mut self) {
         let is_done = |known: &Known| !matches!(known, Known::Open);
         for env in [
@@ -191,7 +198,8 @@ impl<'p> Env<'p> {
         }
     }
 
-    /// The same world with nothing evaluated yet, to change.
+    /// Returns a copy of the environment without any evaluated values, to be
+    /// changed.
     fn fresh(&self) -> Env<'p> {
         Env {
             input: self.input.clone(),
@@ -208,7 +216,7 @@ impl<'p> Env<'p> {
         }
     }
 
-    /// The same world with every function itself again.
+    /// Returns a copy of the environment without replaced functions.
     pub fn without_mocks(&self) -> Env<'p> {
         Env {
             mocks: Mocks::default(),
@@ -216,8 +224,8 @@ impl<'p> Env<'p> {
         }
     }
 
-    /// The data given, when nothing of it is replaced. Every step down from
-    /// it is one of `Source::Data`.
+    /// Returns the original data if none of it is replaced. Every member below
+    /// it then has the source `Source::Data`.
     pub fn given(&self) -> Option<&Value> {
         self.replaced.is_none().then_some(&self.given)
     }
@@ -227,7 +235,7 @@ impl<'p> Env<'p> {
         replaced.is_some_and(|r| r.paths.iter().any(|r| path.starts_with(r)))
     }
 
-    /// The data given at a path.
+    /// Returns the original data at a path.
     fn given_at<'v>(&'v self, path: &'v [Value]) -> Option<&'v Value> {
         path.iter()
             .try_fold(&self.given, |value, key| value.step(key, Source::Data))
@@ -239,7 +247,8 @@ fn down<'v>(value: &'v Value, path: &'v [Value]) -> Option<&'v Value> {
         .try_fold(value, |value, key| value.step(key, Source::Value))
 }
 
-/// `a` over `b`: objects that both have are joined, and else `a`'s is kept.
+/// Merges `a` into `b`. Objects that are in both are merged too, and otherwise
+/// the value of `a` is used.
 pub fn over(context: &mut Context, a: &Value, b: &Value) -> Res<Value> {
     let (Some(left), Some(right)) = (a.pairs(), b.pairs()) else {
         return Ok(a.clone());
@@ -263,7 +272,8 @@ pub fn over(context: &mut Context, a: &Value, b: &Value) -> Res<Value> {
     Ok(all)
 }
 
-/// Node numbers are small and dense: spreading their bits is enough.
+/// The numbers of nodes are small and dense, so spreading their bits is
+/// sufficient.
 #[derive(Default)]
 pub struct IdHasher(u64);
 
@@ -282,15 +292,16 @@ impl Hasher for IdHasher {
 }
 
 impl<'p> Machine<'p> {
-    /// The data at a path, without what the rules make of it.
+    /// Returns the data at a path, without the values of rules.
     ///
-    /// OPA keeps what a `with` replaces beside the data given, and reads the
-    /// two by different rules (`evalResolver.Resolve` in `v1/topdown/eval.go`).
-    /// At a place that was replaced and below it there is the new value alone,
-    /// and a key is what it is: `7` never finds `"7"`. Above such a place the
-    /// value is both, the new over the old, objects joined. Anywhere else the
-    /// data given is as if there was no `with`: that holds for `data.a[1]`
-    /// beside `with data.a["1"] as x` too.
+    /// As in OPA, the values that a `with` replaces are stored separately from the
+    /// original data, and the two are read by different rules
+    /// (`evalResolver.Resolve` in `v1/topdown/eval.go`). At a replaced path and below
+    /// it, there is only the new value, and a key must have the right type: `7` never
+    /// finds `"7"`. Above a replaced path, the new values are merged into the original
+    /// data: objects are merged, and any other new value replaces the old one.
+    /// Everywhere else, the original data is read as if there were no `with`. This
+    /// includes `data.a[1]` together with `with data.a["1"] as x`.
     pub fn data(&mut self, path: &[Value]) -> Res<Option<(Value, Below)>> {
         let given = (Below::All(Source::Data), self.env.given_at(path));
         let (below, value) = match &self.env.replaced {
@@ -312,8 +323,8 @@ impl<'p> Machine<'p> {
         Ok(value.map(|value| (value.clone(), below)))
     }
 
-    /// The world a statement's `with`s make, or `None` when a value they give
-    /// has none itself.
+    /// Returns the environment that the `with` modifiers of a statement make,
+    /// or `None` if one of their values is undefined.
     pub fn changed(&mut self, changes: &'p [Change]) -> Res<Option<Env<'p>>> {
         let mut env = self.env.fresh();
         for change in changes {
@@ -356,8 +367,8 @@ impl<'p> Machine<'p> {
         Ok(Some(env))
     }
 
-    /// The document with `value` at `path`. What is on the way and is no
-    /// object becomes one.
+    /// Returns the document with `value` at `path`. Anything on the path that
+    /// isn't an object is replaced with one.
     fn placed(&mut self, document: Option<&Value>, path: &[Value], value: Value) -> Res<Value> {
         let Some((key, rest)) = path.split_first() else {
             return Ok(value);

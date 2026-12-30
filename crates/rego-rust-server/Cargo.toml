@@ -1,6 +1,6 @@
 [package]
 name = "rego-rust-server"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 license = "Apache-2.0"
 repository = "https://github.com/samuelwd/rego-rust"
@@ -19,7 +19,7 @@ flate2 = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }
-rego-rust = { path = "../rego-rust", version = "0.2.0", features = ["network"] }
+rego-rust = { path = "../rego-rust", version = "0.2.1", features = ["network"] }
 rustls = { workspace = true }
 rustls-native-certs = { workspace = true }
 serde = { workspace = true }

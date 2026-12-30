@@ -1,4 +1,4 @@
-//! The cases, as they are in the files of `cases/`.
+//! The cases and their file format. The files are in `cases/`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,29 +23,32 @@ pub struct Case {
     /// documentation doesn't mention and OPA 1.22.2 showed.
     pub source: String,
     pub kind: Kind,
-    /// Why another answer is allowed. Only `by-design` has it, and must.
+    /// The reason why another answer is allowed. Required for `by-design`, and
+    /// not allowed for other kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// What a `by-design` case allows instead of OPA's answer.
+    /// The answers that a `by-design` case allows in place of OPA's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow: Option<Allow>,
     /// The members of a JSON answer that a server may leave out, for `allow:
-    /// lacking`: JSON pointers, `*` standing for any member or item.
+    /// lacking`. They are JSON pointers in which `*` stands for any member or
+    /// item.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_lack: Vec<String>,
     #[serde(default, skip_serializing_if = "Folder::is_main")]
     pub server: Folder,
-    /// It changes what other cases read, so it runs after all of them, in the
-    /// order of the file.
+    /// The case changes data that other cases read. Such cases run after all
+    /// others, in the order of the file.
     #[serde(default, skip_serializing_if = "is_false")]
     pub alone: bool,
     /// Parts of the JSON answers that differ from run to run, as JSON pointers
-    /// (`*` stands for any member), with the members each must have. Only the
-    /// type of such a part is compared.
+    /// (`*` stands for any member or item), with the members each must have.
+    /// Only the types of such a part and of these members are compared. With an
+    /// empty pointer, any body matches that isn't empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub varying: BTreeMap<String, Vec<String>>,
-    /// Texts whose wording is OPA's own. They're recorded, but another server
-    /// only needs some text there.
+    /// JSON pointers to texts whose wording is OPA's own. The wording is
+    /// recorded, but another server only needs a value of the same type there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wording: Vec<String>,
     pub steps: Vec<Step>,
@@ -54,11 +57,12 @@ pub struct Case {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// The answer has to be OPA's.
+    /// The answer must be OPA's.
     Exact,
-    /// The answer may be another, within what `allow` says.
+    /// The answer may differ from OPA's, within the limits of `allow`.
     ByDesign,
-    /// Recorded to show what OPA does. No answer fails it.
+    /// The case only records OPA's behavior. Another answer fails it only in
+    /// strict mode.
     Documents,
 }
 
@@ -66,15 +70,15 @@ pub enum Kind {
 #[serde(rename_all = "kebab-case")]
 pub enum Allow {
     /// An error (400 to 499, or 501) with a `code` and a `message`. The case
-    /// ends with it.
+    /// ends with this answer.
     Refusal,
-    /// OPA's answer without the members in `may_lack`.
+    /// OPA's answer, in which members in `may_lack` can be missing.
     Lacking,
     /// OPA's status, with any body and headers.
     Status,
 }
 
-/// The policies, data and settings that a case expects.
+/// The policies, data, and settings that a case expects.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Folder {
@@ -115,7 +119,7 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<Request>,
     /// Sends the request on several connections at once, and several times on
-    /// each. Every answer has to be the recorded one.
+    /// each. Every answer must equal the recorded one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<AtOnce>,
     /// Bytes to send as they are, for pipelining and for requests that aren't
@@ -125,7 +129,7 @@ pub struct Step {
     /// Compares the body byte by byte instead of as a JSON value.
     #[serde(default, skip_serializing_if = "is_false")]
     pub exact_bytes: bool,
-    /// What the server answered: one answer, except for `raw`.
+    /// The recorded answers: one, except for `raw`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answers: Vec<Answer>,
 }
@@ -147,8 +151,8 @@ pub struct Raw {
     pub fill: Option<usize>,
     /// The methods of the requests in `text`, one for each answer to read.
     pub methods: Vec<String>,
-    /// Whether the server closes the connection after its last answer.
-    /// Recorded.
+    /// Whether the server closes the connection after its last answer. This
+    /// value is recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closes: Option<bool>,
 }
@@ -159,7 +163,8 @@ pub struct Request {
     pub method: String,
     /// The path and the query, sent as they're written here.
     pub target: String,
-    /// `Name: value`. `Host` and the length of the body are added.
+    /// `Name: value`. `Host` is added, and `Content-Length` where a request
+    /// needs it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -174,11 +179,11 @@ pub struct Request {
 pub enum Body {
     Json(Value),
     Text(String),
-    /// Bytes as hexadecimal digits.
+    /// Bytes, written as hexadecimal digits.
     Hex(String),
-    /// The text, compressed.
+    /// Text that is sent compressed.
     Gzip(String),
-    /// `before`, then `unit` `times` times, then `after`.
+    /// The text `before`, then `unit` repeated `times` times, then `after`.
     Filled {
         before: String,
         unit: String,
@@ -189,13 +194,15 @@ pub enum Body {
     },
 }
 
-/// An answer: its body is one of `json`, `text`, `hex` and `any_body`, or
-/// empty without them. A compressed body is decompressed first.
+/// An answer. Its body is in one of the fields `json`, `text`, `hex`, and
+/// `any_body`. Without them the body is empty. A compressed body is
+/// decompressed first.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Answer {
     pub status: u16,
-    /// Those of [`HEADERS`] that the answer has. The others must be absent.
+    /// The headers in [`HEADERS`] that the answer has. The other headers in
+    /// that list must be absent.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,13 +216,14 @@ pub struct Answer {
     pub any_body: bool,
 }
 
-/// `null` is a JSON body too, not the absence of one.
+/// Reads a member that is present. `null` is a JSON body too, not a missing
+/// one.
 fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(from).map(Some)
 }
 
 impl Raw {
-    /// What is sent to a server at `host`.
+    /// Returns the bytes to send to a server at `host`.
     #[must_use]
     pub fn bytes(&self, host: &str) -> Vec<u8> {
         let fill = "a".repeat(self.fill.unwrap_or(0));
@@ -226,8 +234,7 @@ impl Raw {
     }
 }
 
-/// The headers that a client can act on. All of them are compared, and no
-/// others.
+/// The headers that a client can act on. Only these headers are compared.
 pub const HEADERS: [&str; 12] = [
     "allow",
     "connection",
@@ -243,10 +250,11 @@ pub const HEADERS: [&str; 12] = [
     "x-content-type-options",
 ];
 
-/// Reads every file of a folder, in the order of their names.
+/// Reads every `.json` file of a folder, in the order of the file names.
 ///
 /// # Errors
-/// When a file can't be read, isn't in the format, or breaks a rule of it.
+/// If a file can't be read, isn't in the format, or breaks a rule of the
+/// format.
 pub fn read(folder: &Path) -> Result<Vec<Area>, String> {
     let shown = folder.display();
     let entries = fs::read_dir(folder).map_err(|e| format!("{shown}: {e}"))?;
@@ -283,10 +291,10 @@ pub fn read(folder: &Path) -> Result<Vec<Area>, String> {
     Ok(areas)
 }
 
-/// Writes an area back to its file, after its answers were recorded.
+/// Writes an area back to its file after its answers were recorded.
 ///
 /// # Errors
-/// When the file can't be written.
+/// If the file can't be written.
 pub fn write(area: &Area) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(&area.cases).map_err(|e| e.to_string())?;
     text.push('\n');

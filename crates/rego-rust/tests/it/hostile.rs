@@ -1,10 +1,11 @@
-//! Templates, patterns and schemas made to cost more than they are worth:
-//! each ends by a limit, not by the memory, the stack or the clock.
+//! Tests of templates, patterns, and schemas that are made to be expensive.
+//! Each evaluation must have a result or end at a limit, before it uses up the
+//! memory, the stack, or the time.
 
 use super::answers;
 use rego_rust::{Limits, Options};
 
-/// The code the evaluation ends with.
+/// Returns the code of the error that ends the evaluation.
 #[track_caller]
 fn ends_with(policy: &str, input: &str) -> &'static str {
     let options = Options::default().with_limits(
@@ -37,7 +38,7 @@ fn templates_that_never_end() {
     let doubled = "{{$x := `aaaaaaaaaaaaaaaa`}}{{range 99}}{{$x = print $x $x}}{{end}}";
     assert!([BUDGET, SIZE].contains(&ends(doubled)));
     assert_eq!(ends(&"{{if 1}}".repeat(2_000)), DEPTH);
-    // The tree of so many would take more than the limit on size.
+    // The parsed tree of this many would take more than the limit on size.
     assert_eq!(ends(&"{{if 1}}".repeat(100_000)), SIZE);
     let (open, close) = ("(".repeat(2_000), ")".repeat(2_000));
     assert_eq!(ends(&format!("{{{{{open}1{close}}}}}")), DEPTH);
@@ -45,11 +46,13 @@ fn templates_that_never_end() {
     assert!([BUDGET, SIZE].contains(&wide));
 }
 
-/// The crate keeps the places of all groups for each state of a pattern, which would take
-/// 40 GB here. Only the functions that give the groups need them.
+/// The regex crate stores the positions of all groups for each state of a
+/// pattern, which would take 40 GB here. Only the functions that return the
+/// groups or use them in a replacement need these positions.
 #[test]
 fn patterns_with_many_groups() {
-    // A shorter text is searched in another way, without that table.
+    // A shorter text is searched with another method, which doesn't use that
+    // table.
     let before = "ab".repeat(50);
     let input = format!(r#"{{"p": "{}z", "t": "{before}z"}}"#, "(a)?".repeat(20_000));
     let answer = |call: &str| {
@@ -80,7 +83,7 @@ fn patterns_with_many_groups() {
         r#"regex.replace(input.t, input.p, "$1")"#,
     ] {
         assert_eq!(answer(call), Err(SIZE), "{call}");
-        // An error of the evaluation, which `not` doesn't turn into an answer.
+        // The error ends the evaluation, so `not` can't turn it into a result.
         let not = format!("true if not {call}");
         assert_eq!(answer(&not), Err(SIZE), "{not}");
     }
@@ -101,7 +104,7 @@ fn schemas_that_lead_back_to_themselves() {
         ),
         DEPTH
     );
-    // Each definition tries the next one twice.
+    // Each definition refers to the next one twice.
     let mut definitions = String::from(r#""d40": {"type": "string"}"#);
     for at in 0..40 {
         let next = at + 1;
@@ -114,7 +117,8 @@ fn schemas_that_lead_back_to_themselves() {
     assert!([BUDGET, SIZE].contains(&code), "{code}");
 }
 
-/// Of names that mean nothing to a schema, and in what a value must equal.
+/// Tests deep nesting in keywords that a schema doesn't know, and in a value to
+/// compare with.
 #[cfg(feature = "json-schema")]
 #[test]
 fn a_schema_that_nests_deep_has_room() {
@@ -174,7 +178,8 @@ fn graphql_that_grows_or_leads_back() {
     let input = |query: &str, schema: &str| format!(r#"{{"q": {query:?}, "s": {schema:?}}}"#);
     let ends = |query: &str, schema: &str| ends_with(policy, &input(query, schema));
 
-    // Each fragment uses the next one twice: read once each, it is cheap.
+    // Each fragment uses the next one twice. If each fragment is only read
+    // once, this is cheap.
     let mut doubled = "{ ...F0 } fragment F90 on Query { a }".to_owned();
     for i in 0..90 {
         let next = format!("s {{ ...F{0} }} s {{ ...F{0} }}", i + 1);
@@ -191,7 +196,7 @@ fn graphql_that_grows_or_leads_back() {
     let types = format!("type Query {{ a: {}Int", deep("["));
     assert_eq!(ends("{ a }", &types), DEPTH);
 
-    // Every operation is followed into its fragments apart.
+    // The fragments are followed again for every operation.
     let many: String = (0..3000)
         .map(|i| format!("query Q{i} {{ ...F }} "))
         .collect();

@@ -1,8 +1,8 @@
-//! OPA's trees into apollo-compiler's, which judges them.
+//! Converts OPA's trees into apollo-compiler's, which validates them.
 //!
-//! What gqlparser does before it judges a schema is done here: definitions
-//! and their extensions become one, and the root types are found. So are the
-//! checks that apollo-compiler has no equal of.
+//! This module also does what gqlparser does before it validates a schema: it
+//! merges definitions with their extensions, and finds the root types. It also
+//! has the checks that apollo-compiler lacks.
 
 use super::parser::kinds;
 use crate::value::{Repr, Value};
@@ -38,8 +38,8 @@ fn refuse<T>(message: impl Into<String>) -> Made<T> {
     Err(message.into())
 }
 
-/// The directives every GraphQL schema has here. A schema may define them
-/// again.
+/// The directives built into every schema in this implementation. A schema
+/// may define them again.
 const DIRECTIVES: [&str; 6] = [
     "include",
     "skip",
@@ -49,7 +49,7 @@ const DIRECTIVES: [&str; 6] = [
     "oneOf",
 ];
 
-/// The types no schema may define, the scalars first.
+/// The types that a schema can't define, with the scalars first.
 pub const TYPES: [&str; 13] = [
     "Int",
     "Float",
@@ -80,7 +80,8 @@ pub fn flag(tree: &Value, name: &str) -> bool {
     tree.get_str(name) == Some(&Value(Repr::Bool(true)))
 }
 
-/// A name as it is: gqlparser takes any that a policy's own tree holds.
+/// Makes a name without checking it, because gqlparser accepts any name in a
+/// tree that a policy built.
 fn to_name(text: &str) -> Name {
     Name::new_unchecked(text)
 }
@@ -89,7 +90,8 @@ fn name(tree: &Value, field: &str) -> Name {
     to_name(text(tree, field))
 }
 
-/// A name a schema gives, which may not begin as GraphQL's own do.
+/// Returns the name that a schema defines. Fails if the name begins with `__`,
+/// which GraphQL reserves.
 fn new_name(tree: &Value) -> Made<Name> {
     let name = name(tree, "Name");
     if name.starts_with("__") {
@@ -137,8 +139,8 @@ fn to_type(tree: Option<&Value>) -> Made<Type> {
     })
 }
 
-/// Whether text is a number as GraphQL writes them, which a tree from a
-/// policy need not hold.
+/// Returns whether the text is a GraphQL number. A tree that a policy built can
+/// have any text there.
 fn is_number(raw: &str, float: bool) -> bool {
     let mut lexer = super::lexer::Lexer::new(raw);
     let kind = lexer.next().map(|token| (token.kind, token.text == raw));
@@ -152,7 +154,7 @@ fn is_number(raw: &str, float: bool) -> bool {
     end && kind == Ok((wanted, true))
 }
 
-/// What stands for a number Go cannot hold.
+/// The enum value that stands for a number that Go can't represent.
 pub const OUT_OF_RANGE: &str = "__out_of_range";
 
 fn out_of_range() -> ast::Value {
@@ -171,8 +173,10 @@ fn value(tree: Option<&Value>) -> Made<Node<ast::Value>> {
     let children = list(tree, "Children");
     Ok(Node::new(match kind {
         kinds::VARIABLE => ast::Value::Variable(to_name(raw)),
-        // Go reads a whole number into 64 bits, whatever type is wanted. One
-        // that is larger fits types of the schema's own alone, as a name does.
+        // Go parses an integer into 64 bits, whatever type is expected. A
+        // larger integer is valid only for a scalar that the schema defines,
+        // and so is an undefined enum value, which therefore replaces the
+        // integer.
         kinds::INT if is_number(raw, false) => match raw.parse::<i64>() {
             Ok(_) => ast::Value::Int(ast::IntValue::new_parsed(raw)),
             Err(_) => out_of_range(),
@@ -216,8 +220,8 @@ fn directives(tree: &Value) -> Made<ast::DirectiveList> {
     Ok(ast::DirectiveList(made?))
 }
 
-/// The document of a query. Variables of a fragment, which gqlparser reads,
-/// have no place in it and no meaning in gqlparser's rules.
+/// Converts the tree of a query. gqlparser parses variables of a fragment but
+/// has no rule for them, so they are left out.
 pub fn query(tree: &Value) -> Made<ast::Document> {
     let mut document = ast::Document::new();
     for operation in list(tree, "Operations") {
@@ -298,7 +302,7 @@ fn selections(tree: &Value) -> Made<Vec<ast::Selection>> {
     list(tree, "SelectionSet").iter().map(make).collect()
 }
 
-/// A type with all that extends it.
+/// A type's definition together with its extensions.
 struct Merged<'v> {
     kind: &'v str,
     name: &'v str,
@@ -318,11 +322,11 @@ impl<'v> Merged<'v> {
     }
 }
 
-/// The document of a schema.
+/// Converts the tree of a schema.
 pub fn schema(tree: &Value) -> Made<ast::Document> {
     let types = merged(tree)?;
     let mut document = ast::Document::new();
-    // The last definition of a built-in directive holds.
+    // If a built-in directive is defined again, the last definition counts.
     let mut seen = HashMap::new();
     for definition in list(tree, "Directives") {
         let name = text(definition, "Name");
@@ -357,8 +361,9 @@ pub fn schema(tree: &Value) -> Made<ast::Document> {
     for made in &types {
         document.definitions.push(builder.definition(made)?);
     }
-    // apollo-compiler does not look at what extends GraphQL's own scalars, so
-    // each becomes a scalar, under a name no document can hold.
+    // apollo-compiler doesn't check the extensions of GraphQL's own scalars.
+    // Each extension therefore becomes a scalar of its own, whose name can't
+    // occur in a document.
     let own = |extension: &&Value| TYPES[..5].contains(&text(extension, "Name"));
     let extensions = list(tree, "Extensions").iter().filter(own);
     for (at, extension) in extensions.enumerate() {
@@ -396,7 +401,7 @@ fn merged(tree: &Value) -> Made<Vec<Merged<'_>>> {
         if TYPES.contains(&name) {
             return refuse(format!("the built-in type {name} cannot be extended"));
         }
-        // Extending what is not there makes it.
+        // Extending a type that isn't defined creates the type.
         let place = *places.entry(name).or_insert(types.len());
         if place == types.len() {
             types.push(Merged {
@@ -414,7 +419,7 @@ fn merged(tree: &Value) -> Made<Vec<Merged<'_>>> {
     Ok(types)
 }
 
-/// `@defer`, which gqlparser knows and apollo-compiler does not define.
+/// The definition of `@defer`, which gqlparser has and apollo-compiler lacks.
 fn defer() -> Definition {
     let argument = |name: &'static str, ty: &'static str, default| {
         Node::new(ast::InputValueDefinition {
@@ -441,7 +446,7 @@ fn defer() -> Definition {
     }))
 }
 
-/// `@oneOf`, in the same way.
+/// The definition of `@oneOf`, which apollo-compiler lacks too.
 fn one_of() -> Definition {
     Definition::DirectiveDefinition(Node::new(ast::DirectiveDefinition {
         description: None,
@@ -458,8 +463,9 @@ struct Builder<'v> {
 }
 
 impl Builder<'_> {
-    /// The directives of one place, each once unless it may repeat. Those of
-    /// a type are gathered from many places, and are not looked at so.
+    /// Returns the directives of one place. Fails if a directive occurs twice
+    /// there and isn't repeatable. The directives of a type aren't checked
+    /// here, because they come from both its definition and its extensions.
     fn once(&self, tree: &Value) -> Made<ast::DirectiveList> {
         let mut seen = HashSet::new();
         for directive in list(tree, "Directives") {
@@ -503,8 +509,9 @@ impl Builder<'_> {
         })
     }
 
-    /// The `schema` definition, unless there is none and the usual names say
-    /// which types are the roots.
+    /// Combines the `schema` definition and its extensions. Returns `None`
+    /// if both are absent. Without an explicit definition, the usual type
+    /// names supply any roots that the extensions omit.
     fn roots(&self, tree: &Value) -> Made<Option<Definition>> {
         let (own, extensions) = (list(tree, "Schema"), list(tree, "SchemaExtension"));
         if own.len() > 1 {
@@ -568,7 +575,7 @@ impl Builder<'_> {
         for interface in &interfaces {
             self.implements(made, interface)?;
         }
-        // gqlparser lets one be named twice.
+        // gqlparser allows a type to name the same interface twice.
         let mut seen = HashSet::new();
         let interfaces = interfaces.into_iter().filter(|name| seen.insert(*name));
         let implements_interfaces = interfaces.map(to_name).collect();
@@ -637,8 +644,9 @@ impl Builder<'_> {
         })
     }
 
-    /// The part of an interface's rules where gqlparser is looser: an
-    /// argument may drop the `!` the interface's has.
+    /// Checks the one interface rule that gqlparser applies less strictly than
+    /// apollo-compiler: the type of an argument may omit the `!` that the
+    /// interface has.
     fn implements(&self, made: &Merged, interface: &str) -> Made<()> {
         let Some(interface) = self.types.get(interface) else {
             return refuse(format!("Undefined type {interface:?}."));

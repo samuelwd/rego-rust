@@ -1,7 +1,8 @@
 #![no_main]
-//! The signature of a bundle: an error, or the signer's list of files. The input is a
-//! `.signatures.json`, or else lines with the header and the payload of a token, which
-//! is then signed, a name and a file.
+//! Tests the signature of a bundle. The result must be an error or the signer's
+//! list of files. The input is a `.signatures.json`. It is also read as lines
+//! with a token's header, its payload, and a file's name, followed by the
+//! file's contents. The token is then signed.
 
 include!("server.rs");
 
@@ -21,7 +22,7 @@ static KEYS: LazyLock<signature::Keys> = LazyLock::new(|| {
 });
 
 fuzz_target!(|text: &str| {
-    // Nothing that the signer didn't sign is one of its lists.
+    // The signer hasn't signed this text, so it must not be accepted.
     assert!(KEYS.verify(text, 1_800_000_000).is_err());
 
     let mut lines = text.splitn(4, '\n').map(str::to_owned);

@@ -1,8 +1,8 @@
 #![no_main]
-//! Changes of a document at made-up paths, one after another. A change that is
-//! refused leaves the value as it was, a clone never changes, and what comes out
-//! is what the same document parsed anew is, to an evaluation too, whatever
-//! lookup tables the ones before it have built.
+//! Changes a document at made-up paths, several times in a row. A refused
+//! change must leave the value as it was, and a clone must never change. The
+//! result must equal the same document parsed again, also in an evaluation,
+//! whatever lookup tables the earlier evaluations have built.
 
 use libfuzzer_sys::fuzz_target;
 use rego_rust::{Bindings, ChangeError, Engine, EvalError, Options, Query, Value, json};
@@ -27,7 +27,7 @@ static ENGINE: LazyLock<(Engine, Query)> = LazyLock::new(|| {
     (engine, query)
 });
 
-/// The fuzzer's bytes, and zeros after them.
+/// The fuzzer's bytes, followed by zeros.
 struct Bytes<'b>(&'b [u8]);
 
 impl<'b> Bytes<'b> {
@@ -76,7 +76,8 @@ impl<'b> Bytes<'b> {
             7..=8 => Value::array((0..count).map(|_| self.value(depth - 1)).collect()),
             9 => self.rows(),
             10 => {
-                // Up to the limit of a document, and past what a path leaves of it.
+                // Up to 1,020 levels, which is more than a document may have
+                // and more than the path leaves room for.
                 let levels = self.next() * 4;
                 (0..levels).fold(Value::null(), |below, _| Value::array(vec![below]))
             }
@@ -93,7 +94,8 @@ impl<'b> Bytes<'b> {
         Value::object(fields.map(|(k, v)| (k.into(), v)).to_vec())
     }
 
-    /// Enough rows for a lookup table, made of a few that the bytes give.
+    /// Returns 28 to 47 rows, which are sometimes too few for a lookup table.
+    /// They repeat a few rows that are made from the bytes.
     fn rows(&mut self) -> Value {
         let some: Vec<Value> = (0..4).map(|_| self.row()).collect();
         let count = 28 + self.below(20);
@@ -112,7 +114,8 @@ impl<'b> Bytes<'b> {
         ])
     }
 
-    /// A path that leads some way into the value, and may go on where nothing is.
+    /// Returns a path that leads some way into the value, and can continue
+    /// where nothing exists.
     fn path(&mut self, value: &Value) -> Vec<Value> {
         let (mut at, mut path) = (value, Vec::new());
         for _ in 0..self.below(6) {
@@ -170,7 +173,8 @@ impl<'b> Bytes<'b> {
     }
 }
 
-/// How a reference into `data` finds a key: a number as its text.
+/// Finds a key as a reference into `data` does, where a number is used as its
+/// text.
 fn read<'v>(value: &'v Value, path: &[Value]) -> Option<&'v Value> {
     path.iter().try_fold(value, |value, key| {
         let text = key.as_number().map(ToString::to_string);
@@ -182,7 +186,8 @@ fn read<'v>(value: &'v Value, path: &[Value]) -> Option<&'v Value> {
     })
 }
 
-/// The place in an array that a text names: `1`, `+1`, `01` and `1.0` are one.
+/// Returns the place in an array that a text names. `1`, `+1`, `01`, and `1.0`
+/// name the same place.
 fn place(text: &str) -> Option<usize> {
     let bare = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (whole, zeros) = bare.split_once('.').unwrap_or((bare, ""));
@@ -201,7 +206,7 @@ fn ask(data: &Value, input: &Value) -> Result<Vec<Bindings>, EvalError> {
     ENGINE.0.eval(&ENGINE.1, data, Some(input), &options)
 }
 
-/// The value as it was: as text, since equal numbers can be written in two ways.
+/// Returns the value as text, because equal numbers can be written in two ways.
 fn written(value: &Value) -> String {
     json::to_json(value)
 }
@@ -210,7 +215,7 @@ fuzz_target!(|bytes: &[u8]| {
     let mut bytes = Bytes(bytes);
     let mut value = bytes.document();
     if json::parse(&written(&value)).is_err() {
-        // It nests deeper than a document can.
+        // The value has more levels than a document can have.
         return;
     }
     let mut clones: Vec<(Value, String)> = Vec::new();
@@ -230,7 +235,8 @@ fuzz_target!(|bytes: &[u8]| {
             ),
         ]);
         if bytes.below(2) == 0 {
-            // As often as it takes for tables.
+            // Repeats the evaluation often enough for the engine to build
+            // lookup tables.
             for _ in 0..9 {
                 let _ = ask(&value, &input);
             }
@@ -263,7 +269,7 @@ fuzz_target!(|bytes: &[u8]| {
             assert_eq!(after, before);
             assert!(error.to_string().len() < 1_200);
         }
-        // Were it nested too deep, it would not be read.
+        // A value with too many levels couldn't be parsed.
         let fresh = json::parse(&after).expect("what is written is a document");
         assert_eq!(fresh, value);
         assert_eq!(fresh.to_string(), value.to_string());

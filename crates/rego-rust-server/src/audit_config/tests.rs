@@ -1,6 +1,6 @@
 use super::*;
 
-/// The error for one destination with these members.
+/// Returns the error for one destination with these members.
 fn refused(members: &str) -> String {
     let text = format!("{{\"destinations\":[{{{members}}}]}}");
     Settings::read(&text).expect_err(members)
@@ -11,7 +11,7 @@ fn lines(members: &str) -> Vec<Line> {
     Settings::read(&text).expect(members).lines
 }
 
-/// A file that is there.
+/// Returns the quoted name of a file that exists.
 fn file() -> String {
     format!("{:?}", concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
 }
@@ -178,7 +178,7 @@ fn what_is_wrong_is_named() {
         let found = refused(members);
         assert!(found.contains(error), "{members}: {found}");
     }
-    // Nor is a secret in the wrong place written to a log.
+    // A secret in the wrong place must not appear in an error either.
     for secret in [
         &format!("{http}\"https://user:hunter2@a\""),
         &format!("{http}\"https://a\",\"token\":\"hunter2\""),
@@ -282,7 +282,7 @@ fn a_log_starts_from_its_settings() {
     assert_eq!(log.shutdown(Duration::from_secs(20)).records, 0);
     let written = std::fs::read_to_string(folder.join("audit.log")).expect("a file");
     assert!(written.contains("\"instance\":\"one\"") && written.contains("{\"a\":\"b\"}"));
-    // The crate knows which paths a record has.
+    // The crate refuses to start with a path that no event has.
     let error = start(&text.replace("/decision/action", "/decision/actoin")).err();
     assert!(error.expect("an error").to_string().contains("actoin"));
     let hash = text.replace("include", "hash");

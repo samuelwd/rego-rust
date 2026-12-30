@@ -1,5 +1,5 @@
-//! Modules into a program: the tree of rules and packages, every rule
-//! lowered, and the checks that need them all: conflicts and recursion.
+//! Builds a program from modules: the tree of rules and packages, and the lowered rules. It
+//! also makes the checks that need all rules, for conflicts and recursion.
 
 mod given;
 mod recursion;
@@ -24,10 +24,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 type Result<T> = std::result::Result<T, LoadError>;
 
-/// How large a policy's text may be, all its modules together.
+/// The maximum total size of the modules of a policy, in bytes.
 pub(crate) const MAX_SOURCE: usize = 16 * 1024 * 1024;
 
-/// The next program's id.
+/// The ID of the next program.
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 pub struct Program {
@@ -36,15 +36,16 @@ pub struct Program {
     pub functions: Vec<Group>,
     /// Compiled patterns, shared by every evaluation.
     pub cache: Arc<Cache>,
-    /// Tells this program from every other one of the process.
+    /// A number that is unique among all programs of the process.
     pub id: u64,
-    /// Where the rules and calls are, for the errors of an evaluation.
+    /// The locations of rules and calls, for the errors of an evaluation.
     pub places: Places,
     arities: Vec<usize>,
     symbols: Symbols,
-    /// The types of all that the rules make, for those of a query.
+    /// The types of the values of all rules, for the type check of a query.
     types: types::Tree,
-    /// For each place in the graph of rules, those that read it.
+    /// For each group and function, in the numbering of the graph of rules, the positions of
+    /// those that read it.
     read_by: Vec<Vec<usize>>,
     /// The types of the functions that the host adds.
     added: types::Added,
@@ -52,22 +53,25 @@ pub struct Program {
 
 /// A query ready to run.
 pub struct Query {
-    /// The program it was prepared for: its steps name that one's rules.
+    /// The ID of the program that prepared the query. The steps refer to its rules, so the
+    /// query can't run with another program.
     pub program: u64,
     pub steps: Vec<Step>,
     pub slots: usize,
     /// The query's variables by name.
     pub names: Vec<(ast::Name, Slot)>,
-    /// Where its calls are, numbered after the program's.
+    /// The locations of the query's calls. Their numbers continue those of the program.
     pub places: Places,
 }
 
-/// What the rules of one name make.
+/// What kind of value the rules with one name define.
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
     Complete,
+    /// A partial set.
     Set,
-    /// A variable in the name, before a value or before `contains`.
+    /// A partial object: the name has a key that isn't a constant. `sets` says whether the
+    /// rules use `contains`, so that the object's values are sets.
     Object {
         sets: bool,
     },
@@ -77,7 +81,8 @@ struct Placed<'m> {
     module: usize,
     rule: &'m ast::Rule,
     place: Place,
-    /// How many of the head's keys lead to the rule's place.
+    /// How many of the head's keys lead to the rule's node. They are the constant keys at the
+    /// start of the path.
     prefix: usize,
 }
 
@@ -110,8 +115,8 @@ pub fn path_text(path: &[Value]) -> String {
 }
 
 impl Program {
-    /// Loads modules, each a name and its text. Without the index, every rule
-    /// is always tried: the tests hold the one against the other.
+    /// Loads modules, each given as a name and its text. If `indexed` is false, the program
+    /// has no indexes. Tests compare the results with and without them.
     pub fn load(sources: &[(&str, &str)], indexed: bool, mut host: Host) -> Result<Program> {
         crate::builtins::ready()?;
         function::prepare(&mut host.functions)?;
@@ -162,7 +167,7 @@ impl Program {
         Ok(program)
     }
 
-    /// What each group with an index is looked up by, a line for each.
+    /// Returns a line for each group with an index, which describes the index.
     #[cfg(feature = "unstable")]
     pub fn indexes(&self) -> Vec<String> {
         let groups = self.groups.iter().chain(&self.functions);
@@ -173,7 +178,7 @@ impl Program {
         indexed.collect()
     }
 
-    /// The node at a path below `start`, made when it is missing.
+    /// Returns the node at a path below `start`. Creates missing nodes.
     fn node(&mut self, start: usize, path: &[Value]) -> usize {
         let mut node = start;
         for key in path {
@@ -195,7 +200,7 @@ impl Program {
         node
     }
 
-    /// Gives every rule its place in the tree.
+    /// Assigns every rule to a node in the tree, and to a group or function.
     fn place<'m>(&mut self, modules: &'m [ast::Module]) -> Result<Vec<Placed<'m>>> {
         let mut placed = Vec::new();
         for (at, module) in modules.iter().enumerate() {
@@ -269,7 +274,8 @@ impl Program {
         Ok(placed)
     }
 
-    /// Refuses rules that cannot share a name.
+    /// Refuses rules that have the same name but can't be combined, invalid default rules, and
+    /// conflicts between a rule or function and what is above or below it.
     /// <https://www.openpolicyagent.org/docs/policy-language#rules>
     fn check_places(&mut self, placed: &[Placed]) -> Result<()> {
         let mut shapes: Vec<Option<Shape>> = vec![None; self.groups.len()];
@@ -322,7 +328,8 @@ impl Program {
         self.check_below(placed, &shapes)
     }
 
-    /// Refuses a function above or below something else.
+    /// Refuses a function at a package's path, above a rule, function, or package, or below
+    /// a rule.
     fn check_functions(&self, placed: &[Placed]) -> Result<()> {
         for one in placed {
             let Place::Function(id) = one.place else {
@@ -343,7 +350,8 @@ impl Program {
         Ok(())
     }
 
-    /// Refuses a rule above others, or above a package, that it leaves no place.
+    /// Refuses a rule that has rules or packages below its path, unless the rule defines a
+    /// partial object. Also refuses a name that is both a rule and a function.
     fn check_below(&self, placed: &[Placed], shapes: &[Option<Shape>]) -> Result<()> {
         for node in &self.nodes {
             let Some(id) = node.rules else { continue };
@@ -448,7 +456,7 @@ impl Program {
         Ok(())
     }
 
-    /// Whether two calls with the same arguments may give two values.
+    /// Returns whether two calls with the same arguments can return different values.
     pub fn varies(&self, callee: Callee) -> bool {
         match callee {
             Callee::Func(id) => self.functions[id].varies,
@@ -469,8 +477,8 @@ impl Program {
         )
     }
 
-    /// Prepares a query: a body such as `data.example.allow = x`. When it is told
-    /// to stop meanwhile that is the error, whatever came out.
+    /// Prepares a query, which is a body such as `data.example.allow = x`. If `stop` ended the
+    /// preparation, this returns the error for that, whatever the result was.
     pub fn query(&self, text: &str, stop: &Stop) -> Result<Query> {
         let made = self.prepared(text, stop);
         Watch::new(stop).check_now()?;
@@ -512,8 +520,8 @@ impl Program {
     }
 }
 
-/// A default's value reads nothing but in comprehensions, and its arguments
-/// are variables, each another.
+/// Refuses a default rule whose value contains a variable, reference, or call outside of a
+/// comprehension, or whose arguments aren't distinct variables or `_`.
 fn check_default(rule: &ast::Rule) -> Result<()> {
     use ast::{TemplatePart, TermKind};
     fn reads(term: &ast::Term) -> bool {
@@ -548,11 +556,14 @@ fn check_default(rule: &ast::Rule) -> Result<()> {
     refuse(LoadCode::Parse, &rule.location, message)
 }
 
-/// The one constant value every rule of a group has, each `else` included, if
-/// there is one. The first that holds then decides, as OPA's early exit does
-/// (`agreeOnValue` in `v1/ast/index.go`): what a later rule would do, an error
-/// in strict mode among it, never happens. OPA has none for `p.a` when there is
-/// a `p[x]` too: the two make one object.
+/// Returns the constant value of a group if every rule and every `else` has the same one. The
+/// default rule doesn't count. Returns `None` for a partial group and for a group below
+/// another rule.
+///
+/// The evaluation of such a group stops at the first rule that holds, like OPA's early exit
+/// (`agreeOnValue` in `v1/ast/index.go`). Later rules have no effect then, not even an error
+/// in strict mode. As in OPA, there is no early exit for `p.a` if there is also a rule
+/// `p[x]`, because both define the same object.
 fn same(group: &Group, nodes: &[Node]) -> Option<Value> {
     let mut above = 0;
     let mut part = group.partial;

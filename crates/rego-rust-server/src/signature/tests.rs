@@ -14,7 +14,7 @@ fn keys(all: &[(&str, &str)], scope: &str) -> Result<Keys, Failure> {
     Keys::new(all.iter().map(key).collect(), scope.into())
 }
 
-/// Bundles that `opa sign` of OPA 1.22.2 has signed.
+/// These bundles were signed by `opa sign` of OPA 1.22.2.
 #[test]
 fn what_opa_signs_is_valid() {
     let all = json::parse(include_str!("../../tests/data/opa-signed.json")).unwrap();
@@ -45,7 +45,7 @@ fn what_opa_signs_is_valid() {
             of_archive(&archive(bundle)[..], "b".into(), rules)
         };
         assert_eq!(read(&bundle).unwrap().modules.len(), 1, "{algorithm}");
-        // A change of any file is noticed.
+        // A change to any file is detected.
         for (name, text) in &files {
             let mut changed = bundle.clone();
             changed.insert(name, text.replace(['1', 'x', 'e'], "7"));
@@ -55,7 +55,7 @@ fn what_opa_signs_is_valid() {
     }
 }
 
-/// The archive that `opa build --signing-key` of OPA 1.22.2 has written.
+/// This archive was written by `opa build --signing-key` of OPA 1.22.2.
 #[test]
 fn what_opa_builds_is_valid() {
     let built = json::parse(include_str!("../../tests/data/opa-built.json")).unwrap();
@@ -249,7 +249,7 @@ fn a_signature_that_does_not_hold_is_refused() {
         let error = keys.verify(&wrong, NOW).unwrap_err();
         assert!(error.contains(message), "{message}: {error}\n{wrong}");
     }
-    // The header or the payload of another token.
+    // A signature doesn't cover the payload of another token.
     let long = token(es256, r#"{"files":[],"x":1}"#);
     let foreign = long.split('.').nth(1).unwrap();
     assert!(
@@ -284,7 +284,8 @@ fn every_file_must_be_the_signed_one() {
         files.insert(name, text.into());
         files
     };
-    // Spaces in data don't count, and a file that isn't read does.
+    // Whitespace between JSON values doesn't matter, but the signature also
+    // covers files that the server doesn't use.
     assert_eq!(
         read(&with("data.json", "{ \"b\": 1 }\n"), Some(&signature)),
         Ok(1)
@@ -324,7 +325,8 @@ fn every_file_must_be_the_signed_one() {
         let error = read(&files, signature).unwrap_err();
         assert!(error.contains(message), "{message}: {error}");
     }
-    // Without a key, a signature can't be checked.
+    // Without a key, a signature can't be checked, so a signed bundle is
+    // refused.
     let rules = Rules {
         most: 1000,
         policies: 1 << 20,

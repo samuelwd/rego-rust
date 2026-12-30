@@ -1,10 +1,11 @@
-//! Data where the policy has a rule. Which of these OPA 1.22.2 refuses, and
-//! what it answers for the others, was asked of `opa eval`.
+//! Tests of data at the path of a rule. The expected refusals and results are
+//! those of `opa eval` 1.22.2.
 
 use crate::agree;
 use rego_rust::{Engine, EvalCode, Options, Value, json};
 
-/// The error's text for data with this at `t`, whatever the query.
+/// Checks that data that conflicts with a rule at `path` is refused with a
+/// message that names the path, whatever the query is.
 #[track_caller]
 fn refused(rules: &str, data: &str, path: &str) {
     let data = json::parse(data).expect("the data is JSON");
@@ -34,7 +35,7 @@ fn refused(rules: &str, data: &str, path: &str) {
 fn data_never_takes_the_place_of_a_rule() {
     let allow = "default allow := false\nb := 1";
     refused(allow, r#"{"t": {"allow": true}}"#, "t/allow");
-    // Any value counts, and the rule needs none.
+    // Any value is refused, even if the rule has no value.
     for value in ["{}", "[]", "null", "false", "2", r#"{"b": 1}"#] {
         let data = format!(r#"{{"u": 1, "t": {{"a": {value}, "c": 3}}}}"#);
         refused("a := 1", &data, "t/a");
@@ -47,13 +48,14 @@ fn data_never_takes_the_place_of_a_rule() {
     let data = r#"{"t": {"a": {"b": {"c": 2}}}}"#;
     refused("a.b := 1", data, "t/a/b");
     refused("a.b(x) := x", data, "t/a/b");
-    // So does one above it that is no object.
+    // A value above the rule that isn't an object is refused too.
     for value in ["[]", "[1]", "null", "3"] {
         refused("a := 1", &format!(r#"{{"t": {value}}}"#), "t/a");
         let data = format!(r#"{{"t": {{"a": {value}}}}}"#);
         refused("a.b.c := 1", &data, "t/a/b/c");
         refused("a[\"0\"] := 1", &data, "t/a/0");
-        // The keys that aren't texts are passed over.
+        // The key `1` isn't a string, so this check passes over its rule and
+        // reports the next one.
         refused("a[1] := 1\na.b := 1", &data, "t/a/b");
     }
 }
@@ -76,7 +78,7 @@ fn data_beside_a_rule_is_joined_with_it() {
             &[("p := data.t.a", r#"{"b": 1}"#), ("p := f(2)", "2")],
         );
     }
-    // A package without rules takes nothing's place.
+    // A package without rules doesn't conflict with data.
     let engine = Engine::load(&[("t.rego", "package t.u")]).expect("it loads");
     let query = engine.query("x = data.t").expect("the query loads");
     let data = json::parse(r#"{"t": 5}"#).expect("the data is JSON");
@@ -103,7 +105,7 @@ fn a_number_as_a_rules_key_is_beside_the_datas_text() {
         "{}",
         &[("p := data.t.a[1]", "1"), ("p := data.t.a", "[1, 2]")],
     );
-    // Data that a host makes can have the number itself.
+    // Data that a host builds can have the number itself as a key.
     let object = |key: Value, value| Value::object(vec![(key, value)]);
     let below = object("a".into(), object(1.into(), 2.into()));
     let engine = Engine::load(&[("t.rego", "package t\na[1] := 1")]).expect("it loads");

@@ -1,7 +1,9 @@
-//! Answers of calls, by their arguments, for the rest of an evaluation.
+//! Caches call results by function and arguments for the lifetime of the
+//! evaluation or the current `with` environment.
 //!
-//! An argument can be small and long to read: one list may be in it at many
-//! places. So it is hashed and compared with a look at the time.
+//! An argument can take little memory and still take long to read, because it can
+//! contain the same list in many places. Hashing and comparing arguments therefore
+//! check meanwhile whether to stop.
 
 use super::Res;
 use crate::builtins::{Context, kept::Exact};
@@ -10,14 +12,15 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::LazyLock;
 
-/// Nobody outside can make arguments of one hash.
+/// A random seed, which makes it hard to choose many arguments that have the same
+/// hash.
 static SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
-/// What equal hashes have: the hash, and which of those with it.
+/// A hash, and a number that distinguishes the entries with the same hash.
 type Place = (u64, u32);
 
 pub struct Memo<T> {
-    /// Whether `1` and `1.0` are two arguments.
+    /// Whether `1` and `1.0` are different arguments.
     exact: bool,
     kept: HashMap<Place, (usize, Vec<Value>, T)>,
 }
@@ -30,12 +33,13 @@ impl<T> Memo<T> {
         }
     }
 
-    /// How much one more answer takes, without its arguments' own values.
+    /// Returns the size of one more entry, without the values in its arguments.
     pub fn entry(args: &[Value]) -> u64 {
         (size_of::<(Place, (usize, Vec<Value>, T))>() + size_of_val(args)) as u64
     }
 
-    /// What the call gave, or else the place to keep it at.
+    /// Returns the result of an earlier call, or the place at which to keep a
+    /// new one.
     pub fn get(
         &self,
         context: &mut Context,

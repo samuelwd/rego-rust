@@ -1,7 +1,7 @@
-//! Lowers a statement whose order can be noticed, as `expand.rs` has written
-//! it out: the references and comprehensions in it one after the other, each
-//! with a step of its own, in OPA's order (`rewriteDynamics` in
-//! `v1/ast/compile.go`). `inline.rs` puts back what may stand within another.
+//! Lowers a statement whose evaluation order can affect the result, after `expand.rs` has
+//! split it. Each reference and comprehension in the statement gets a step of its own, in
+//! OPA's order (`rewriteDynamics` in `v1/ast/compile.go`). Afterward, `inline.rs` puts the
+//! terms back into the steps that use them, where the order doesn't matter.
 
 use super::terms::{may_give, same_keys};
 use super::{Fail, Lower, Res, unsafe_error};
@@ -14,15 +14,17 @@ impl Lower<'_> {
         let mut kind = kind.clone();
         match &mut kind {
             Kind::NotExpr(inner) => return self.not_expr(inner, out),
-            // The one that gives the domain its value stands before it.
+            // `expand.rs` has already moved the domain of `every` to a statement before
+            // this one. The others have bodies of their own.
             Kind::Every { .. } | Kind::NotBody(_) | Kind::And(..) | Kind::Or(..) => {}
             parts => self.parts(parts, out)?,
         }
         self.settled(&kind, out)
     }
 
-    /// Takes the references and comprehensions out of a statement, but for a
-    /// side of a `=` or `==` that is one, and a term that is all of it.
+    /// Moves the references and comprehensions of a statement to steps of their own. A
+    /// reference or comprehension that is a whole side of `=` or `==`, or the whole
+    /// statement, stays in place.
     pub(super) fn parts(&mut self, kind: &mut Kind, out: &mut Vec<Step>) -> Res<()> {
         match kind {
             Kind::Term(Term::Call(callee, args, _)) => {
@@ -44,7 +46,8 @@ impl Lower<'_> {
         }
     }
 
-    /// The parts of a term that may stay itself.
+    /// Moves the references and comprehensions inside a term to steps of their own. The
+    /// term itself stays in place, even if it is one.
     fn side(&mut self, term: &mut Term, out: &mut Vec<Step>) -> Res<()> {
         match term {
             Term::Ref(reference) => {
@@ -52,13 +55,15 @@ impl Lower<'_> {
                 keys.try_for_each(|key| self.hoist(key, out))
             }
             Term::ArrayCompr(..) | Term::SetCompr(..) | Term::ObjectCompr(..) => Ok(()),
-            // An assignment's own call, which is a statement by itself.
+            // The call of an equation, which `expand.rs` leaves only if the call is a
+            // whole side, stays in place too.
             Term::Call(_, args, _) => args.iter_mut().try_for_each(|arg| self.hoist(arg, out)),
             _ => self.hoist(term, out),
         }
     }
 
-    /// Leaves nothing in the term that reads: steps before it do.
+    /// Moves every reference and comprehension in the term, including the term itself, to
+    /// steps before it, and replaces each with a variable.
     pub(super) fn hoist(&mut self, term: &mut Term, out: &mut Vec<Step>) -> Res<()> {
         stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
             Term::Ref(reference) => {
@@ -80,18 +85,19 @@ impl Lower<'_> {
         })
     }
 
-    /// Gives a term a step of its own, and leaves a variable in its place.
+    /// Evaluates a term in a step of its own, and replaces the term with a variable.
     fn own_step(&mut self, term: &mut Term, out: &mut Vec<Step>) -> Res<()> {
         if self.lifting {
-            // `not f(xs[_])` is unsafe: what is negated gives nothing a value.
+            // `not f(xs[_])` is unsafe, because a negated expression can't give a value to
+            // a variable.
             self.closed(term)?;
         }
         *term = self.place(term, out)?;
         Ok(())
     }
 
-    /// Lowers a statement in which only a side of a `=` or `==`, or all of it,
-    /// still reads something.
+    /// Lowers a statement that [`Lower::parts`] has processed. Only a whole side of `=` or
+    /// `==`, or the whole statement, can still be a reference or comprehension.
     fn settled(&mut self, kind: &Kind, out: &mut Vec<Step>) -> Res<()> {
         let two = |a: &Term, b: &Term| match (a, b) {
             (Term::Ref(_), Term::Ref(_)) => First::Left,
@@ -116,8 +122,8 @@ impl Lower<'_> {
         }
     }
 
-    /// `a = b`: a reference is evaluated before the other side, and the left
-    /// one first.
+    /// Lowers `a = b`. A reference is evaluated before the other side. If both sides are
+    /// references, the left one is evaluated first.
     fn sides(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         match (a, b) {
             _ if !self.may_give(a, b) => self.compared(a, b, out),
@@ -133,9 +139,9 @@ impl Lower<'_> {
         }
     }
 
-    /// `not f(a.b)` in Rego v1 is `x = a.b; not f(x)`: when `a.b` has no value
-    /// the whole statement fails. OPA takes every call and reference out in
-    /// this way, but for the negated term itself and the sides of a `=` or a
+    /// Lowers a `not`. In Rego v1, `not f(a.b)` means `x = a.b; not f(x)`, so the whole
+    /// statement fails if `a.b` is undefined. OPA moves every call and reference out of
+    /// the `not` in this way, except for the negated term itself and the sides of `=` or
     /// `==`.
     /// <https://www.openpolicyagent.org/docs/policy-reference/keywords/not>
     fn not_expr(&mut self, inner: &mut ir::Stmt, out: &mut Vec<Step>) -> Res<()> {
@@ -153,7 +159,8 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// Fails when a term's part has no value yet.
+    /// Fails if a variable in the term, outside of its calls and comprehensions, has no
+    /// value yet.
     pub(super) fn closed(&self, term: &Term) -> Res<()> {
         match term {
             Term::Var(var) if !self.is_bound(*var) => self.unsafe_var(*var),
@@ -174,9 +181,10 @@ impl Lower<'_> {
 }
 
 impl Lower<'_> {
-    /// Refuses `[x, y] = [x | true]`, whatever gives `x` a value elsewhere. So does
-    /// OPA. One that gives nothing else
-    /// waits for another statement, as any does here.
+    /// Makes an unsafe-variable error final for `[x, y] = [x | true]` if `x` is
+    /// still unbound when the statement is tried, even if a later statement could
+    /// bind it. The equation would bind every variable its comprehensions still need
+    /// (`early`) and at least one other variable. Otherwise, returns `done` unchanged.
     pub(super) fn not_from_itself(&self, kind: &Kind, early: &[Var], done: Res<()>) -> Res<()> {
         let (Err(Fail::Unsafe(_)), Some(var)) = (&done, early.first()) else {
             return done;
@@ -194,8 +202,8 @@ impl Lower<'_> {
         done
     }
 
-    /// The variables that OPA takes an equation to give a value. `:=` gives none
-    /// to its right side.
+    /// Returns the variables that OPA's ordering takes an equation to give a
+    /// value. `:=` gives none to the variables of its right side.
     pub(super) fn given(&self, kind: &Kind) -> BTreeSet<Var> {
         let mut given = BTreeSet::new();
         if let Kind::Unify(a, b) | Kind::Assign(a, b) = kind {
@@ -209,8 +217,8 @@ impl Lower<'_> {
         given
     }
 
-    /// The variables that OPA takes `a = b` to give a value (`Unify` in
-    /// `v1/ast/unify.go`).
+    /// Adds the variables that `a = b` gives a value according to OPA (`Unify` in
+    /// `v1/ast/unify.go`) to `given`.
     fn gives(&self, a: &Term, b: &Term, given: &mut BTreeSet<Var>) {
         let known = |term: &Term, given: &BTreeSet<Var>| {
             let mut read = BTreeSet::new();
@@ -249,8 +257,9 @@ impl Lower<'_> {
     }
 }
 
-/// The variables in a part of an equation that is a pattern for a comprehension
-/// which gives it nothing (`may_give`).
+/// Finds each part of an equation that matches a pattern with a comprehension
+/// that gives the pattern no values (`may_give`), and adds the variables of the
+/// pattern to `lacking`.
 pub(super) fn denied(a: &Term, b: &Term, lacking: &mut BTreeSet<Var>) {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match (a, b) {
         (Term::Array(xs), Term::Array(ys)) if xs.len() == ys.len() => {
@@ -267,11 +276,11 @@ pub(super) fn denied(a: &Term, b: &Term, lacking: &mut BTreeSet<Var>) {
     });
 }
 
-/// What stands for each `_`, which is a variable of its own in OPA.
+/// Stands for every `_` in a set of variables. In OPA, each `_` is a variable of its own.
 pub(super) const ANY: Var = Var::MAX;
 
-/// The variables of a term outside its comprehensions, without what a
-/// reference starts with and an object's keys.
+/// Adds the variables of a term to `out`, except for those in comprehensions, at the start
+/// of references, and in the keys of objects.
 fn all_of(term: &Term, out: &mut BTreeSet<Var>) {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
         Term::Var(var) => {
@@ -289,8 +298,9 @@ fn all_of(term: &Term, out: &mut BTreeSet<Var>) {
     })
 }
 
-/// The variables that a call's answer gives a value, where an argument is for
-/// it: all but those in a set.
+/// Adds the variables that get a value from the result of a call to `out`. `answer` is the
+/// extra argument that takes the result. Variables in a set or in the key of an object
+/// don't get a value.
 pub(super) fn given_by(answer: &Term, out: &mut BTreeSet<Var>) {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match answer {
         Term::Set(_) => {}
@@ -300,7 +310,7 @@ pub(super) fn given_by(answer: &Term, out: &mut BTreeSet<Var>) {
     })
 }
 
-/// Which side of a comparison is evaluated in a step before it.
+/// Which side of a comparison is evaluated first, in a step of its own.
 enum First {
     Left,
     Right,

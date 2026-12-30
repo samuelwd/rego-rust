@@ -1,16 +1,18 @@
-//! Rules where the data given has a value too. OPA refuses such a policy when
-//! it is loaded with the data, or such data when the policy is there
-//! (`CheckPathConflicts` in `v1/ast/conflicts.go`, `NonEmpty` in
-//! `v1/storage/storage.go`). Here data comes with each evaluation, which ends.
-//! Were it not to, a rule that denies could give way to data that allows.
+//! Finds conflicts between rules and the data given to an evaluation.
+//!
+//! OPA refuses to load a policy if the data has a value at the path of a rule, and refuses
+//! such data if the policy is already loaded (`CheckPathConflicts` in
+//! `v1/ast/conflicts.go`, `NonEmpty` in `v1/storage/storage.go`). In this engine, data comes
+//! with each evaluation, so the evaluation ends with an error. Otherwise, data that allows a
+//! request could override a rule that denies it.
 
 use super::Program;
 use crate::plan::{Node, NodeId};
 use crate::stack::with_room;
 use crate::value::{Repr, Value};
 
-/// Notes in each node which of its children lead to a rule or function. A node
-/// is made before its children.
+/// Sets `leading` and `named` in each node. Goes through the nodes in reverse, because a node
+/// comes before its children in the list.
 pub fn prepare(nodes: &mut [Node]) {
     for at in (0..nodes.len()).rev() {
         let children = nodes[at].children.iter();
@@ -24,8 +26,8 @@ pub fn prepare(nodes: &mut [Node]) {
     }
 }
 
-/// Whether data that is JSON can have the key. OPA asks of no other: `p[1]`
-/// and data at `p` go together.
+/// Returns whether an object in JSON data can have this key. OPA checks only such keys, so a
+/// rule `p[1]` doesn't conflict with data at `p`.
 fn is_name(key: &Value) -> bool {
     matches!(key, Value(Repr::String(..) | Repr::Bytes(_)))
 }
@@ -37,9 +39,9 @@ impl Node {
 }
 
 impl Program {
-    /// A rule or function that has a value in the data at its own place, or
-    /// above it one that is no object. Any value counts, `null` and `{}` too,
-    /// and the rule needs none itself.
+    /// Returns the node of a rule or function that conflicts with the data, if any. Any value
+    /// at its path counts, including `null` and `{}`. A non-object above that path conflicts
+    /// only if all remaining keys are strings. The rule itself can be undefined.
     #[inline]
     pub fn in_data(&self, data: &Value) -> Option<NodeId> {
         self.in_data_below(0, data)
@@ -57,7 +59,8 @@ impl Program {
         })
     }
 
-    /// The same where the data has this value at the node's place.
+    /// Returns a rule or function at or below `node` that conflicts with the data, where
+    /// `value` is the data's value at the path of `node`.
     fn at(&self, node: NodeId, value: &Value) -> Option<NodeId> {
         let here = &self.nodes[node];
         if here.is_rule() {
@@ -76,7 +79,7 @@ impl Program {
         Some(node)
     }
 
-    /// The error's text, which is OPA's.
+    /// Returns the error message for a conflict, which is the same as in OPA.
     #[cold]
     pub fn in_data_text(&self, node: NodeId) -> String {
         let keys = self.nodes[node].path.iter();

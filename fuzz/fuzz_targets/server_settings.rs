@@ -1,6 +1,6 @@
 #![no_main]
-//! The settings file, the command line, the variables, and the file of tokens. No
-//! error quotes a token.
+//! Tests the settings file, the command line, the environment variables, and
+//! the file of tokens. No error may quote a token.
 
 include!("server.rs");
 

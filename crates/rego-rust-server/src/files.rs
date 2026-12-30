@@ -1,4 +1,4 @@
-//! Reads files that the settings name one by one.
+//! Reads single files that the settings name.
 
 use std::fs::File;
 use std::io::Read as _;
@@ -7,10 +7,11 @@ use std::path::Path;
 use crate::load::Failure;
 use crate::texts::too_long;
 
-/// The largest file with certificates or a key.
+/// The maximum bytes of a file with certificates or a key.
 pub(crate) const LARGEST_PEM: usize = 4 << 20;
 
-/// Reads a file with text, and no more of it than the limit and one byte.
+/// Reads a text file of at most `most` bytes. Of a longer file, only one more byte is
+/// read.
 pub(crate) fn read(path: &Path, most: usize) -> Result<String, Failure> {
     text(path, read_bytes(path, most)?)
 }
@@ -19,14 +20,15 @@ pub(crate) fn text(path: &Path, bytes: Vec<u8>) -> Result<String, Failure> {
     String::from_utf8(bytes).map_err(|_| Failure::of(path, "not valid UTF-8"))
 }
 
-/// Reads a file whose name in the settings can be the secret itself, if somebody has mistaken
-/// one for the other. So the name isn't told until there's such a file.
+/// Reads a file with a secret. Somebody may have set the secret itself instead of a file
+/// name, so errors only show the name if there is such a file.
 pub(crate) fn read_secret(setting: &str, path: &Path, most: usize) -> Result<String, Failure> {
     check_secret(path).map_err(|error| Failure(format!("{setting}: {error}")))?;
     read(path, most)
 }
 
-/// The same check alone.
+/// Checks only that the path exists. The error doesn't show the path, because it could be
+/// the secret itself.
 pub(crate) fn check_secret(path: &Path) -> Result<(), String> {
     let found = std::fs::metadata(path).map(drop);
     found.map_err(|error| {
@@ -36,7 +38,8 @@ pub(crate) fn check_secret(path: &Path) -> Result<(), String> {
     })
 }
 
-/// Reads a policy, of which there can be `left` bytes more of the `most` of all.
+/// Reads a policy of at most `left` bytes. `most` is the limit for all policies together,
+/// which the error names.
 pub(crate) fn read_policy(path: &Path, left: usize, most: usize) -> Result<Vec<u8>, Failure> {
     let size = std::fs::metadata(path).map_err(|error| Failure::of(path, error))?;
     if size.len() > left as u64 {
@@ -45,9 +48,9 @@ pub(crate) fn read_policy(path: &Path, left: usize, most: usize) -> Result<Vec<u
     read_bytes(path, left)
 }
 
-/// Reads a file, and no more of it than the limit and one byte.
+/// Reads a file of at most `most` bytes. Of a longer file, only one more byte is read.
 pub(crate) fn read_bytes(path: &Path, most: usize) -> Result<Vec<u8>, Failure> {
-    // To open a pipe would wait for its writer.
+    // Opening a pipe would wait until something opens it for writing.
     let is_file = std::fs::metadata(path)
         .map_err(|error| Failure::of(path, error))?
         .is_file();

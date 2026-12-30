@@ -1,23 +1,26 @@
-//! Differences from OPA that are known, so that a comparison fails only for a
-//! new one.
+//! Known differences from OPA, so that a comparison fails only for a new
+//! difference.
 //!
-//! Each function here looks for one kind in what the two engines said, not in
-//! the look of the policy alone. What no such rule can tell from a fault stands
-//! in `known.txt`, with its whole text.
+//! Each function here recognizes one kind of difference by an engine's errors
+//! or answer, and some also look at the policy's text. A difference that no
+//! such function can tell from a fault is listed in `known.txt`, with the whole
+//! text of its policy.
 
 use rego_rust::{LoadError, Value};
 
-/// Policies that were looked into by hand, with a line `---` between them.
+/// Policies that were examined by hand, with a line `---` between them.
 const LISTED: &str = include_str!("known.txt");
 
-/// Whether `known.txt` has this policy, with its query if it is about one.
+/// Returns whether `known.txt` has this policy, including its query if the
+/// difference is in a query.
 pub fn listed(text: &str) -> bool {
     LISTED.split("---\n").any(|one| one.trim() == text.trim())
 }
 
-/// A call before `in`: OPA looks for the function `f` in `some f(x) in xs`
-/// under that name alone, and finds none. `declares` tells whether the policy
-/// has a function.
+/// Returns whether OPA's errors are those for a function call before `in`, as
+/// in `some f(x) in xs`: OPA looks for `f` under that name alone, and doesn't
+/// find the function. `declares` returns whether the policy has a function of
+/// that name. This doesn't check that the policy has such a call.
 pub fn call_before_in(errors: &[(String, String)], declares: impl Fn(&str) -> bool) -> bool {
     let unfound = |(code, message): &(String, String)| {
         let name = message.strip_prefix("undefined function ");
@@ -26,10 +29,10 @@ pub fn call_before_in(errors: &[(String, String)], declares: impl Fn(&str) -> bo
     !errors.is_empty() && errors.iter().all(unfound)
 }
 
-/// `input` or `data` in a key before `in`, as in `some data.b[input.id] in xs`:
-/// rego-rust takes it for a variable that `some` declares, if `xs` is under the
-/// same root as the reference. `message` is that of our
-/// refusal, about `text`.
+/// Returns whether our engine refuses `input` or `data` in a key before `in`,
+/// as in `some data.b[input.id] in xs`. If `xs` is under the same root as the
+/// reference, rego-rust treats that root as a variable that `some` declares.
+/// `message` is our engine's error about the policy `text`.
 pub fn root_before_in(message: &str, text: &str) -> bool {
     let shadowed = ["var input ", "var data "]
         .iter()
@@ -43,9 +46,10 @@ pub fn root_before_in(message: &str, text: &str) -> bool {
     shadowed && text.split("some ").skip(1).any(in_key)
 }
 
-/// A variable that an inner body of a query or of an `every` uses, and that a
-/// `some` declares only after that body: `error` is ours, about `text`, which
-/// has a query after its policy as `query: ...`.
+/// Returns whether our engine refuses a variable because an inner body uses it
+/// before a later `some` declares it. The inner body belongs to a query or an
+/// `every`. `error` is our engine's error about `text`, in which a query may
+/// follow the policy as `query: ...`.
 pub fn declared_after(error: &LoadError, text: &str) -> bool {
     let name = error.message.strip_prefix("var ");
     let Some(name) = name.and_then(|rest| rest.strip_suffix(" is unsafe")) else {
@@ -82,8 +86,9 @@ pub fn declared_after(error: &LoadError, text: &str) -> bool {
     false
 }
 
-/// A number whose exponent is past what this engine holds, in the call or in a
-/// text that it reads: the evaluation ends with an error.
+/// Returns whether our evaluation ended because a number's exponent is larger
+/// than our engine supports. The number is in the call or in a string that the
+/// call reads.
 pub fn extreme_exponent(call: &str, ours: Option<&Value>) -> bool {
     let long = |part: &str| {
         let digits = part.trim_start_matches(['+', '-']).bytes();

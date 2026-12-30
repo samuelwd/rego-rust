@@ -1,4 +1,4 @@
-//! What the parser makes: a module's text as a tree, names not yet looked up.
+//! The parser's output: the syntax tree of a module, before names are resolved.
 
 use crate::error::Location;
 use crate::value::Value;
@@ -8,12 +8,13 @@ pub type Name = Arc<str>;
 
 #[derive(Debug)]
 pub struct Module {
-    /// The package's path, `data` left out.
+    /// The path of the package, without the leading `data`.
     pub package: Vec<Value>,
-    /// Whether that `data` was written: `package data.a` is `data.data.a`.
+    /// Whether the package was written with a leading `data`. OPA puts `package
+    /// data.a` at `data.data.a`.
     pub below_data: bool,
     pub imports: Vec<Import>,
-    /// The imports that only turn keywords on: `rego.v1` as `v1`.
+    /// Imports that only enable keywords, by name: `v1` for `rego.v1`.
     pub keywords: Vec<(Location, Name)>,
     pub rules: Vec<Rule>,
 }
@@ -21,7 +22,7 @@ pub struct Module {
 #[derive(Debug)]
 pub struct Import {
     pub location: Location,
-    /// Whether the path starts at `input`; at `data` otherwise.
+    /// Whether the path starts at `input`. Otherwise it starts at `data`.
     pub input: bool,
     pub path: Vec<Value>,
     pub alias: Name,
@@ -31,11 +32,12 @@ pub struct Import {
 pub struct Rule {
     pub location: Location,
     pub default: bool,
-    /// The head's reference: `p.q[x]` is `p`, `"q"`, `x`.
+    /// The first name of the rule's reference. For `p.q[x]`, `name` is `p`, and
+    /// `path` is `"q"` and `x`.
     pub name: Name,
     pub path: Vec<Term>,
     pub args: Option<Vec<Term>>,
-    /// The member of a partial set, after `contains`.
+    /// The member that the rule adds to a partial set, after `contains`.
     pub member: Option<Term>,
     pub value: Option<Term>,
     pub body: Vec<Stmt>,
@@ -53,8 +55,8 @@ pub struct Else {
 pub struct Stmt {
     pub location: Location,
     pub kind: StmtKind,
-    /// Whether it is an operand of `and`, `or` or the new `not` written
-    /// without braces, which may give no variable a value.
+    /// Whether the statement is an operand of `and`, `or`, or the new `not`,
+    /// written without braces. Such an operand can't bind a variable.
     pub operand: bool,
     pub with: Vec<(Term, Term)>,
 }
@@ -72,7 +74,7 @@ pub enum StmtKind {
     SomeIn(Option<Term>, Term, Term),
     /// `every key, value in domain { body }`
     Every(Option<Term>, Term, Term, Vec<Stmt>),
-    /// `not`, and whether by the rules of `future.keywords.not`.
+    /// `not`, and whether it follows the rules of `future.keywords.not`.
     Not(Vec<Stmt>, bool),
     And(Vec<Stmt>, Vec<Stmt>),
     Or(Vec<Stmt>, Vec<Stmt>),
@@ -81,8 +83,8 @@ pub enum StmtKind {
 #[derive(Debug)]
 pub struct Term {
     pub location: Location,
-    /// How deep the tree below nests; the parser bounds it, so that every
-    /// later pass may recurse.
+    /// The depth of the tree below this term. The parser limits it, so that
+    /// later passes can use recursion.
     pub depth: u16,
     pub kind: TermKind,
 }
@@ -92,9 +94,9 @@ pub enum TermKind {
     Const(Value),
     Var(Name),
     Wildcard,
-    /// A reference: a head and the keys after it.
+    /// A reference: its head, and the keys after it.
     Ref(Box<Term>, Vec<Term>),
-    /// A call of a function by its written path.
+    /// A call of the function with this path.
     Call(Vec<Name>, Vec<Term>),
     Array(Vec<Term>),
     Object(Vec<(Term, Term)>),

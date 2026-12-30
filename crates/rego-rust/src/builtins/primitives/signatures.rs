@@ -1,4 +1,4 @@
-//! Signatures, the MACs of tokens, and keys, all of them `aws-lc-rs`'s.
+//! Signatures, the MACs of tokens, and keys, with `aws-lc-rs`.
 
 use super::{Curve, Hash, Level, Padding, RsaParts};
 use crate::builtins::{Failure, failed};
@@ -20,7 +20,7 @@ fn checks(
         .is_ok()
 }
 
-/// `None` for the curve that the library does not have.
+/// Returns `None` for P-224, which `aws-lc-rs` doesn't have.
 fn ecdsa(curve: Curve, hash: Hash) -> Option<&'static lc::EcdsaVerificationAlgorithm> {
     Some(match (curve, hash) {
         (Curve::P224, _) => return None,
@@ -36,7 +36,7 @@ fn ecdsa(curve: Curve, hash: Hash) -> Option<&'static lc::EcdsaVerificationAlgor
     })
 }
 
-/// Checks a signature in ASN.1 by a point `04 || x || y`.
+/// Verifies a signature in ASN.1 with a public key `04 || x || y`.
 pub fn verify_ecdsa(
     curve: Curve,
     hash: Hash,
@@ -68,8 +68,8 @@ pub fn verify_ml_dsa(
     Ok(checks(ml_dsa(level), key, message, signature))
 }
 
-/// Checks a signature by an RSA key of 1024 to 8192 bits, or of 2048 bits and
-/// more for PSS and for PKCS #1 with SHA-384.
+/// Verifies a signature with an RSA key of 1,024 to 8,192 bits. PSS, and PKCS
+/// #1 with SHA-384, need at least 2,048 bits.
 pub fn verify_rsa(
     [n, e]: [&[u8]; 2],
     padding: Padding,
@@ -119,7 +119,7 @@ pub fn mac(hash: Hash, secret: &[u8], message: &[u8]) -> Result<Vec<u8>, Failure
     Ok(tag.as_ref().to_vec())
 }
 
-/// Compares in a time that says nothing of where the two differ.
+/// Verifies a MAC in a time that doesn't depend on where the two differ.
 pub fn verify_mac(hash: Hash, secret: &[u8], message: &[u8], tag: &[u8]) -> Result<bool, Failure> {
     Ok(hmac::verify(&mac_key(hash, secret), message, tag).is_ok())
 }
@@ -129,19 +129,19 @@ pub fn sha256(message: &[u8]) -> Result<Vec<u8>, Failure> {
     Ok(digest.as_ref().to_vec())
 }
 
-/// Whether `04 || x || y` is on the curve, which is not P-224.
+/// Whether `04 || x || y` is a point on the curve. Always `false` for P-224.
 pub fn is_on(curve: Curve, point: &[u8]) -> Result<bool, Failure> {
-    // Any digest does.
+    // The digest doesn't matter for this check.
     let by = ecdsa(curve, Hash::Sha256);
     Ok(by.is_some_and(|by| lc::ParsedPublicKey::new(by, point).is_ok()))
 }
 
-/// Whether the bytes are a key of this level.
+/// Whether the bytes are a public key of this ML-DSA size.
 pub fn is_ml_dsa(level: Level, key: &[u8]) -> Result<bool, Failure> {
     Ok(lc::ParsedPublicKey::new(ml_dsa(level), key).is_ok())
 }
 
-/// The public key of a private one, or nothing when it is no key.
+/// The public key of a private key, or `None` if the private key is invalid.
 type Derived = Result<Option<Vec<u8>>, Failure>;
 
 fn agreed(algorithm: &'static agreement::Algorithm, d: &[u8]) -> Option<Vec<u8>> {
@@ -149,7 +149,8 @@ fn agreed(algorithm: &'static agreement::Algorithm, d: &[u8]) -> Option<Vec<u8>>
     Some(key.compute_public_key().ok()?.as_ref().to_vec())
 }
 
-/// The point of a private number as long as the curve's, which is not P-224.
+/// Derives the public key of `d`, which has to be as long as the numbers of the
+/// curve. Returns `None` for P-224.
 pub fn ec_public(curve: Curve, d: &[u8]) -> Derived {
     Ok(match curve {
         Curve::P224 => None,
@@ -178,11 +179,13 @@ pub fn ml_dsa_public(level: Level, seed: &[u8]) -> Derived {
     Ok(pair.ok().map(|pair| pair.public_key().as_ref().to_vec()))
 }
 
-/// A signature, or nothing when the key is refused.
+/// A signature, or `None` if the key is refused.
 type Signed = Result<Option<Vec<u8>>, Failure>;
 
-/// ECDSA's two numbers side by side, by P-256 or P-384 with its own digest or by
-/// P-521 with any. Nothing when the halves of the key do not belong together.
+/// Returns the two numbers of an ECDSA signature, `r` and `s`, one after the
+/// other. P-256 and P-384 need the digest of their own size, and P-521 takes
+/// any. Returns `None` for another combination, or if `point` isn't the public
+/// key of `d`.
 pub fn sign_ecdsa(curve: Curve, hash: Hash, d: &[u8], point: &[u8], message: &[u8]) -> Signed {
     let algorithm = match (curve, hash) {
         (Curve::P256, Hash::Sha256) => &lc::ECDSA_P256_SHA256_FIXED_SIGNING,
@@ -211,8 +214,8 @@ pub fn sign_ed25519(seed: &[u8], public: &[u8], message: &[u8]) -> Signed {
     }
 }
 
-/// Signs with a key of 2048 to 8192 bits. The library checks that its numbers
-/// belong together.
+/// Signs with an RSA key of 2,048 to 8,192 bits. `aws-lc-rs` checks that the
+/// numbers of the key belong together.
 pub fn sign_rsa(key: &RsaParts<'_>, padding: Padding, hash: Hash, message: &[u8]) -> Signed {
     let components = KeyPairComponents {
         public_key: RsaPublicKeyComponents { n: key.n, e: key.e },

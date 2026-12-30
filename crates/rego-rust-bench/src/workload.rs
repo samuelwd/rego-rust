@@ -1,6 +1,6 @@
-//! The policies timed, each with its data and its input. All of it is made
-//! up here, the same every time, and written as files so that `opa bench`
-//! reads what the other engines read.
+//! The policies for the speed comparison, each with its data and input. They
+//! are made up here and are the same every time. They are also written as
+//! files, so that `opa bench` reads the same text as the other engines.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -12,21 +12,21 @@ pub struct Workload {
     pub policy: String,
     pub data: String,
     pub input: String,
-    /// What `data.bench.allow` must be. An engine that says anything else is
-    /// not timed.
+    /// The expected value of `data.bench.allow`. The `speed` program doesn't
+    /// time an engine that gives another value.
     pub allow: bool,
 }
 
-/// The rule every workload asks for.
+/// The rule that every workload evaluates.
 pub const RULE: &str = "data.bench.allow";
 
 pub fn all() -> Vec<Workload> {
     vec![team(), list(), rbac(), rules(), prefixes(), scan()]
 }
 
-/// Checks of one token, timed only when they are named: regorus has no
-/// `io.jwt` functions. The keys were made up for this file, and the private
-/// halves are gone.
+/// Checks of one token. They are timed only when they are named, because
+/// regorus has no `io.jwt` functions. The keys were made for this file, and the
+/// private keys were deleted.
 pub fn tokens() -> Vec<Workload> {
     let one = |name, about, call: String| Workload {
         name,
@@ -123,8 +123,8 @@ fn team() -> Workload {
     }
 }
 
-/// The group asked for is as long as the others, and starts as they do: no
-/// engine can tell them apart by length.
+/// The requested group is as long as the other groups and starts with the same
+/// characters, so no engine can tell them apart by length.
 const LIST: &str = r#"package bench
 
 default allow := false
@@ -184,7 +184,8 @@ fn rbac() -> Workload {
         );
     }
     data += "]}";
-    // User 2499 has four bindings. The second, halfway, is the first of role 993.
+    // User 2499 has four bindings. The second one, in the middle of the list,
+    // is the first with role 993.
     Workload {
         name: "rbac",
         about: "a role check over 1,000 roles and a list of 10,000 bindings, the 5,000th of which allows",
@@ -215,7 +216,8 @@ fn rules() -> Workload {
     }
 }
 
-/// 1,000 rules, each with a condition on the input's text that is no `==`.
+/// Returns a workload of 1,000 rules, each with a condition on the input's text
+/// that isn't `==`.
 fn conditions(name: &'static str, about: &'static str, condition: &str, action: &str) -> Workload {
     let mut policy = String::from("package bench\n\ndefault allow := false\n");
     for rule in 0..1000 {
@@ -236,7 +238,7 @@ fn conditions(name: &'static str, about: &'static str, condition: &str, action: 
     }
 }
 
-/// Both engines' rule indexes cover `startswith`.
+/// The rule indexes of OPA and our engine both support `startswith`.
 fn prefixes() -> Workload {
     conditions(
         "prefixes",
@@ -246,8 +248,8 @@ fn prefixes() -> Workload {
     )
 }
 
-/// OPA's trace shows no index for `contains`: it tries every rule up to the one
-/// that applies. Ours looks for all the texts at once.
+/// OPA's trace shows no index for `contains`: OPA evaluates every rule up to
+/// the one that applies. Our engine searches for all strings at once.
 fn scan() -> Workload {
     conditions(
         "scan",
@@ -257,10 +259,10 @@ fn scan() -> Workload {
     )
 }
 
-/// Writes every workload's files below a folder, one folder each.
+/// Writes the files of every workload to a folder of its own below `dir`.
 ///
 /// # Errors
-/// When a file cannot be written.
+/// If a file can't be written.
 pub fn write(dir: &Path) -> io::Result<()> {
     for workload in all().into_iter().chain(tokens()) {
         let own = dir.join(workload.name);

@@ -1,5 +1,6 @@
-//! What the text of a policy means where a slip changes the answer: OPA
-//! 1.22.2 refuses, or gives, each of these. Its own cases have few of them.
+//! Tests the meaning of policy text where a small mistake changes the result.
+//! Unless a comment says otherwise, the expected refusals and results are those
+//! of OPA 1.22.2, whose own cases cover few of these.
 
 use crate::{agree, refusal};
 
@@ -19,7 +20,8 @@ fn refused(policies: &[&str]) {
     assert!(loads.is_empty(), "these load:\n{loads:#?}");
 }
 
-/// A condition that has slipped out of its rule's body is no rule of its own.
+/// A condition that is accidentally outside its rule's body doesn't become a
+/// rule of its own.
 #[test]
 fn a_condition_outside_a_body_is_refused() {
     refused(&[
@@ -43,7 +45,7 @@ fn a_condition_outside_a_body_is_refused() {
         "p.a.b.c",
         "p := 1\nq.r.s",
         "p := 1\nq.r[input.s]",
-        // A `;` stands between two statements.
+        // A `;` must be between two statements.
         "p if {input.a;}",
         "p if {input.a;;input.b}",
         "p := [x | x := 1;]",
@@ -90,7 +92,8 @@ fn an_else_needs_a_body_before_it_and_a_constant_head() {
     );
 }
 
-/// Braces after `if` that read as a term are one, but for a set.
+/// After `if`, braces that can be read as a term are a term. Only a set literal
+/// that stands alone, such as `{input.f}`, is a body.
 #[test]
 fn braces_after_if() {
     agree(
@@ -131,7 +134,8 @@ fn a_pair_before_in() {
             ("p := 0, (1 in [1]) in [true]", "true"),
             ("p[0, 1 in [1]] := 1", "{true: 1}"),
             ("p := y if { y := input with input as 0, 1 in [1] }", "true"),
-            // Not where a comma stands between terms.
+            // In an array or a call, the comma separates terms instead, unless
+            // parentheses surround the whole `0, 1 in [1]`.
             ("p := [0, 1 in [1]]", "[0, true]"),
             ("f(x, y) := y\np := f(0, 1 in [1])", "true"),
             ("p := [(0, 1 in [1])]", "[true]"),
@@ -182,7 +186,8 @@ fn heads_and_defaults_that_opa_refuses() {
         "p := x if { x := 1 with data.t as {\"q\": 3} }",
         "p := x if { x := data.zz with data.t.p as 1 }",
     ]);
-    // Here OPA ends the evaluation, and takes the line as `f(x) := true`.
+    // OPA ends the evaluation for the first of these, and reads the second as
+    // `f(x) := true`.
     refused(&[
         "p := x if { x := input.b with input.b[0] as 3 }",
         "p := 1\nf(x)",
@@ -228,8 +233,9 @@ fn signs_and_names() {
     );
 }
 
-/// `and`, `or` and the new `not`: an operand without braces gives no variable
-/// a value, and braces are a body or a value by where they stand.
+/// Tests `and`, `or`, and the new `not`. An operand without braces doesn't give
+/// a variable a value. Braces are a body or a value, depending on their
+/// position.
 #[test]
 fn operands_of_and_or_and_not() {
     let new = |text: &str| format!("import rego.v2\n{text}");
@@ -294,7 +300,7 @@ fn a_package_is_named_as_it_is_written() {
     }
 }
 
-/// OPA's formatter keeps this form, and its test files have it.
+/// OPA's formatter keeps this form, and OPA's test files use it.
 #[test]
 fn keys_after_a_term_in_brackets() {
     for (policy, want) in [
@@ -315,8 +321,8 @@ fn keys_after_a_term_in_brackets() {
     }
 }
 
-/// `package_path` names the place that the rules of the module get, however the
-/// package is written.
+/// `package_path` returns the path under which the rules of the module are
+/// loaded, however the package is written.
 #[test]
 fn a_package_is_told_as_it_is_loaded() {
     let mut loaded = 0;
@@ -343,7 +349,7 @@ fn a_package_is_told_as_it_is_loaded() {
         let path = rego_rust::package_path("t.rego", &text);
         let engine = match rego_rust::Engine::load(&[("t.rego", &text)]) {
             Ok(engine) => engine,
-            // The rest of the module may be at fault.
+            // The error can be in the rest of the module.
             Err(_) => continue,
         };
         loaded += 1;

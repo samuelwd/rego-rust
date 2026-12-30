@@ -1,4 +1,5 @@
-//! References: one value for known keys, or every value there is.
+//! References, evaluated to a single value if all keys are known, or to every
+//! value that matches.
 
 use super::env::Below;
 use super::{Machine, Res, Then};
@@ -8,35 +9,36 @@ use crate::plan::{Expr, Iter, Key, NodeId, Pattern, Root};
 use crate::stack::with_room;
 use crate::value::{Repr, Source, Value};
 
-/// What the guards of an iteration compare its values with.
+/// The values that the guards of an iteration compare with.
 struct Against {
     others: Vec<Option<Value>>,
-    /// The steps of comparing one value with them all.
+    /// The steps for comparing one value with all of them.
     steps: u64,
 }
 
-/// One loop of an iteration: what it goes through, and what of it is wanted.
+/// One loop of an iteration: the members that it visits, and the pattern that
+/// their keys must match.
 #[derive(Clone, Copy)]
 struct Round<'l, 'p> {
     list: List<'l>,
     source: Source,
     pattern: &'p Pattern,
-    /// The keys after this loop's.
+    /// The keys after the key of this loop.
     rest: &'p [Key],
     iter: &'p Iter,
     against: &'l Against,
 }
 
-/// What a `walk` is asked for, when that is a pair as `[path, value]`.
+/// What a `walk` must match, if that is a pair `[path, value]`.
 struct Asked<'p> {
     pair: Option<(&'p Pattern, &'p Pattern)>,
-    /// The keys on the path, by their depth, that are known before the walk
-    /// starts and equal to an array's place without being written as one.
+    /// Known path keys and their depths for numbers whose spelling can affect
+    /// array lookup. For example, `1e0` equals 1 but doesn't select index 1.
     given: Vec<(usize, Value)>,
 }
 
 impl<'p> Machine<'p> {
-    /// The value of a reference whose keys are all known.
+    /// Returns the value of a reference if all of its keys are known.
     pub fn reference(&mut self, root: &'p Root, keys: &'p [Expr]) -> Res<Option<Value>> {
         let start = match root {
             Root::Input => self.env.input.clone(),
@@ -72,7 +74,8 @@ impl<'p> Machine<'p> {
         Ok(Some(value))
     }
 
-    /// Goes down from a place in the data, some of which a `with` replaced.
+    /// Evaluates the remaining keys and looks up the complete data path,
+    /// taking any `with` replacements into account.
     fn beside(&mut self, mut path: Vec<Value>, keys: &'p [Expr]) -> Res<Option<Value>> {
         for key in keys {
             match self.expr(key)? {
@@ -83,8 +86,8 @@ impl<'p> Machine<'p> {
         Ok(self.data(&path)?.map(|(value, _)| value))
     }
 
-    /// Follows known keys down the tree of rules, to the first rule or to the
-    /// data beside them, and from there down that.
+    /// Follows known keys down the tree of rules, up to the first rule or to
+    /// data that isn't in the tree, and from there down that value.
     fn below_node(&mut self, start: NodeId, keys: &'p [Expr]) -> Res<Option<Value>> {
         let mut node = start;
         for (at, key) in keys.iter().enumerate() {
@@ -114,13 +117,13 @@ impl<'p> Machine<'p> {
         self.node(node)
     }
 
-    /// Calls `then` for every value of the reference that fits.
+    /// Calls `then` for every matching value of the reference.
     pub fn iterate(&mut self, iter: &'p Iter, then: Then<'_, 'p>) -> Res<bool> {
         let mut against = Vec::with_capacity(iter.guards.len());
         for guard in &iter.guards {
             let other = self.expr(&guard.other)?;
-            // No value will pass. What the reference itself evaluates may end
-            // in an error all the same.
+            // No value can pass this guard. The reference must still be
+            // evaluated if that could end in an error.
             if other.is_none() && iter.only_reads() {
                 return Ok(false);
             }
@@ -144,14 +147,15 @@ impl<'p> Machine<'p> {
             Root::Expr(expr) => self.expr(expr)?,
             Root::Node(node) => return self.each_node(*node, &iter.path, iter, &against, then),
         };
-        // A body may hold many iterations, each inside the one before.
+        // A body can contain many iterations, each nested in the one before.
         with_room(|| match &start {
             Some(value) => self.each(value, iter.root.source(), &iter.path, iter, &against, then),
             None => Ok(false),
         })
     }
 
-    /// The same from a value on. `source` says how its members are reached.
+    /// Like `iterate`, but starts from a value. `source` says how the value's
+    /// members are read.
     fn each(
         &mut self,
         value: &Value,
@@ -210,8 +214,9 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// Goes through those members alone that are equal to what the loop wants,
-    /// which a table may know, or the order of the list.
+    /// Finds candidate members by key, set order, or a lookup table when
+    /// possible. Otherwise, scans the list, optionally filtering on the first
+    /// comparison. The remaining checks run on each candidate.
     fn found(
         &mut self,
         value: &Value,
@@ -231,11 +236,12 @@ impl<'p> Machine<'p> {
         if !lookup::is_small(wanted.iter(), count) {
             return self.members(round, 0..count, &mut 0, then);
         }
-        // Where the loop stopped, and so how many it has read.
+        // Record the position after the member that stopped the search, or
+        // the list length if the search ran to completion.
         let mut read = count;
         let one = match (value, find.paths.iter().position(Vec::is_empty)) {
             _ if find.key.is_some() => Some(list.place(&wanted[0])),
-            // A set is sorted by what is compared.
+            // A set is sorted by the value that is compared.
             (Value(Repr::Set(_)), Some(at)) => Some(list.place(&wanted[at])),
             _ => None,
         };
@@ -246,8 +252,9 @@ impl<'p> Machine<'p> {
         if let Some(table) = lookups.and_then(|l| l.find(&find.paths, given)) {
             return self.members(round, table.members(wanted.iter()), &mut read, then);
         }
-        // Most members of a long loop fail, and are left out here by their
-        // first comparison: of a text it reads no more than the print.
+        // Most members of a long loop fail their first comparison, and are
+        // skipped here. For a string, that comparison usually reads only its
+        // `Print`.
         let (path, first) = (&find.paths[0], &wanted[0]);
         let done = match (list, path.as_slice()) {
             (List::Array(items), []) if matches!(first, Value(Repr::String(..))) => {
@@ -266,8 +273,8 @@ impl<'p> Machine<'p> {
         done
     }
 
-    /// What the members are looked up by, or `None` when some of it has no
-    /// value, which nothing is equal to.
+    /// Returns the values to look members up by. Returns `None` if one of them
+    /// is undefined, because no member is equal to it.
     fn wanted(
         &mut self,
         round: Round<'_, 'p>,
@@ -297,8 +304,9 @@ impl<'p> Machine<'p> {
         Ok(Some(wanted))
     }
 
-    /// The value of the rule that a late comparison names, asked for when the
-    /// first member comes to it. `None` when none does, or it has no value.
+    /// Returns the value of the rule in a late comparison. The rule is
+    /// evaluated only if some member reaches the comparison. Returns `None` if
+    /// none does, or if the rule is undefined.
     fn late(
         &mut self,
         late: &'p Late,
@@ -326,7 +334,7 @@ impl<'p> Machine<'p> {
         Ok(None)
     }
 
-    /// Goes through the members at these places, in order.
+    /// Visits the members at these positions, in order.
     fn members(
         &mut self,
         round: Round<'_, 'p>,
@@ -340,8 +348,9 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The same, for an evaluation that something may stop or that nothing can: this
-    /// loop is the innermost there is, and the other has no such question in it.
+    /// Like `members`, compiled separately for evaluations that can be stopped and for
+    /// those that can't. This is the innermost loop, so the second version doesn't check
+    /// for a stop at all.
     fn members_as<const WATCHED: bool>(
         &mut self,
         round: Round<'_, 'p>,
@@ -385,7 +394,8 @@ impl<'p> Machine<'p> {
         Ok(false)
     }
 
-    /// `fits`, which asks meanwhile whether to stop when it takes long.
+    /// Like the function `fits`, but a long comparison checks meanwhile whether
+    /// to stop.
     #[inline]
     fn fits(&mut self, value: &Value, iter: &Iter, against: &Against) -> Res<bool> {
         match self.context.is_long(against.steps) {
@@ -407,7 +417,8 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// The same from a place in the data, some of which a `with` replaced.
+    /// Like `each`, but starts from a data path and resolves replacements
+    /// at each step until all remaining members have the same source.
     fn each_beside(
         &mut self,
         place: &mut Vec<Value>,
@@ -451,8 +462,8 @@ impl<'p> Machine<'p> {
         stopped
     }
 
-    /// The same through the tree of rules, where the keys are the rules' and
-    /// the packages' names together with those of the data given.
+    /// Like `each`, but traverses the rule tree. The keys include rule and
+    /// package names and keys from the data after applying `with` replacements.
     fn each_node(
         &mut self,
         node: NodeId,
@@ -495,8 +506,8 @@ impl<'p> Machine<'p> {
             }
             Key::Each(pattern) => pattern,
         };
-        // OPA goes through the keys of the data first, and then through those
-        // that rules alone have (`evalTree.enumerate`).
+        // OPA visits the keys of the data first, and then the keys that only
+        // rules have (`evalTree.enumerate`).
         let base = self.data(&here.path)?;
         let given = base.as_ref().map_or(0, |(value, _)| value.count());
         self.context.tick((given + here.children.len()) as u64)?;
@@ -529,16 +540,17 @@ impl<'p> Machine<'p> {
         Ok(false)
     }
 
-    /// `walk`: the value itself and everything below it, each with its path.
+    /// `walk`: visits the value itself and everything below it, each with its
+    /// path.
     /// <https://www.openpolicyagent.org/docs/policy-reference/builtins/graph>
     pub fn walk(&mut self, value: &Value, out: &'p Pattern, then: Then<'_, 'p>) -> Res<bool> {
-        // `[_, x]` needs no path, and most uses are that.
+        // `[_, x]` is the most common use, and doesn't need the path.
         let pair = match out {
             Pattern::Array(pair) if pair.len() == 2 => Some((&pair[0], &pair[1])),
             _ => None,
         };
-        // OPA goes down a path that it is given by its keys, and `1e0`, though it
-        // is equal to 1, finds no item of an array.
+        // OPA follows the known keys of a path. A key such as `1e0` finds no array item,
+        // although it is equal to 1.
         let mut given = Vec::new();
         if let Some((Pattern::Array(way), _)) = pair {
             let mut own = Vec::new();
@@ -549,7 +561,7 @@ impl<'p> Machine<'p> {
                 };
                 let mut read = Vec::new();
                 key.slots(&mut read);
-                // What the pattern itself gives a value is not known yet.
+                // Variables that the pattern itself sets aren't known yet.
                 if key.is_plain()
                     && !read.iter().any(|slot| own.contains(slot))
                     && let Some(key) = self.expr(key)?
@@ -571,7 +583,7 @@ impl<'p> Machine<'p> {
         asked: &Asked<'p>,
         then: Then<'_, 'p>,
     ) -> Res<bool> {
-        // The path is copied for each value, unless nothing asks for it.
+        // The path is copied for each value, unless nothing reads the path.
         let copied = match asked.pair {
             Some((Pattern::Any, _)) => 0,
             _ => path.len() as u64 / 16,
@@ -636,7 +648,7 @@ impl<'p> Machine<'p> {
     }
 }
 
-/// The keys of a value's members, in order.
+/// Returns the keys of a value's members, in order.
 fn keys(value: &Value) -> impl Iterator<Item = Value> {
     let items = value.items().unwrap_or_default().iter().enumerate();
     let entries = value.pairs().unwrap_or_default().iter();
@@ -648,7 +660,7 @@ fn keys(value: &Value) -> impl Iterator<Item = Value> {
         .chain(entries.map(|(key, _)| key.clone()))
 }
 
-/// The members an iteration goes through, by their places.
+/// The members that an iteration visits, by their positions.
 #[derive(Clone, Copy)]
 enum List<'v> {
     Array(&'v [Value]),
@@ -680,7 +692,8 @@ impl<'v> List<'v> {
         }
     }
 
-    /// Where the member with this key is. A set's member is its own key.
+    /// Returns the position of the member with this key. In a set, each member
+    /// is its own key.
     fn place(self, key: &Value) -> Option<usize> {
         match self {
             List::Array(items) => {
@@ -696,8 +709,8 @@ impl<'v> List<'v> {
     }
 }
 
-/// Whether a value passes the iteration's guards. A value without the guard's
-/// keys has nothing to compare, and fails.
+/// Returns whether a value passes the guards of the iteration. A value without
+/// the keys of a guard fails.
 fn fits(value: &Value, iter: &Iter, against: &Against) -> bool {
     iter.guards
         .iter()

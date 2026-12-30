@@ -1,5 +1,5 @@
-//! What can go wrong, at load and at evaluation, under OPA's own error codes
-//! where OPA has one.
+//! The errors of loading and evaluation, with OPA's own error codes where OPA
+//! has one.
 
 use std::fmt;
 
@@ -7,7 +7,8 @@ use std::fmt;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Location {
-    /// The file name that was passed to [`Engine::load`](crate::Engine::load).
+    /// The file name that was passed to [`Engine::load`](crate::Engine::load). It's
+    /// `query` for a query, and empty if the error has no position.
     pub file: std::sync::Arc<str>,
     /// The line, starting at 1. It's 0 if the error has no position.
     pub row: u32,
@@ -47,16 +48,17 @@ pub enum LoadCode {
     TooLarge,
     /// `invalid_function`: a [`Function`](crate::Function) of the
     /// [`Host`](crate::Host) has a name that a policy can't call or that's already
-    /// taken, or too many parameters.
+    /// taken, or too many parameters, or the host has more than 1,000 functions.
     Function,
     /// `cancelled`: [`Options::cancel`](crate::Options::cancel) or
     /// [`Options::deadline`](crate::Options::deadline) ended
     /// [`Engine::query_with`](crate::Engine::query_with).
     Cancelled,
-    /// `fips_module_unavailable`: the crate was built with the `fips` feature, and
-    /// the OpenSSL FIPS module isn't the default provider of this process. The
-    /// message says what is missing. See
-    /// [FIPS](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md).
+    /// `fips_module_unavailable`: the crate was built with the `fips` feature,
+    /// and the OpenSSL FIPS module can't be used or isn't the default for SHA256,
+    /// or another provider could be used instead of it. The message says which
+    /// check failed. See [FIPS
+    /// mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md).
     Fips,
 }
 
@@ -91,11 +93,11 @@ pub struct LoadError {
     pub location: Location,
 }
 
-/// How many bytes the message of a [`LoadError`] has at most: names and keys in it
-/// can be as long as the source.
+/// The maximum bytes retained from a [`LoadError`] message before appending `...`.
+/// Names and keys in the original message can be as long as the source.
 const MOST_SHOWN: usize = 2000;
 
-/// A text cut where it's longer than this.
+/// Shortens a text that is longer than `most` bytes, and adds `...`.
 pub(crate) fn cut(mut text: String, most: usize) -> String {
     if text.len() > most {
         text.truncate(text.floor_char_boundary(most));
@@ -142,7 +144,9 @@ pub enum EvalCode {
     /// `eval_type_error`: a built-in function got an argument of the wrong type.
     /// Strict mode only.
     Type,
-    /// `eval_builtin_error`: a built-in function failed. Strict mode only.
+    /// `eval_builtin_error`: a built-in or host function failed in strict mode,
+    /// or a host function returned [`FunctionError::halt`](crate::FunctionError::halt)
+    /// in either mode.
     Builtin,
     /// `budget_exceeded`: the evaluation exceeded
     /// [`Limits::steps`](crate::Limits::steps), or a request or time limit in
@@ -173,9 +177,10 @@ pub enum EvalCode {
     /// option that it's called with, such as a string that isn't UTF-8, or the
     /// evaluator has a bug.
     Internal,
-    /// `fips_module_unavailable`: a built-in function needed the OpenSSL FIPS
-    /// module, which was the default provider when the policy was loaded and can't
-    /// be used any more. Only with the `fips` feature.
+    /// `fips_module_unavailable`: the OpenSSL FIPS module passed the checks when
+    /// the policy was loaded, and later failed one of them or failed in an
+    /// operation. For example, it may no longer be the default for SHA256. Only
+    /// with the `fips` feature.
     Fips,
 }
 
@@ -219,8 +224,8 @@ pub struct EvalError {
     pub location: Option<Location>,
 }
 
-/// An error while it is on its way out of an evaluation: with the number of its
-/// place, so that a result is no larger for it. [`Places`] knows the rest.
+/// An error during an evaluation. It has only the number of its position, which
+/// keeps every `Result` small. [`Places`] has the positions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fault {
     pub code: EvalCode,
@@ -237,8 +242,9 @@ impl Fault {
         }
     }
 
-    /// The error at this place, unless it has one already. A limit has none: where
-    /// it is reached says little of what took the steps.
+    /// Sets the position of a conflict, type, built-in, or internal error, unless the
+    /// error already has one. Other errors get none. For example, the position where a
+    /// limit is reached says little about what used it up.
     #[cold]
     pub fn at(mut self, at: At) -> Fault {
         let placed = matches!(
@@ -251,7 +257,7 @@ impl Fault {
         self
     }
 
-    /// The error as a caller gets it.
+    /// Returns the error for the caller, with its position.
     pub fn placed(self, policy: &Places, query: &Places) -> EvalError {
         let location = policy.get(self.at).or_else(|| query.get(self.at)).cloned();
         EvalError {
@@ -268,23 +274,24 @@ impl From<Fault> for EvalError {
     }
 }
 
-/// The number of a place in a policy.
+/// The number of a position in a policy or a query.
 pub(crate) type At = u32;
 
-/// What has no place.
+/// The number for an error without a position.
 pub(crate) const NOWHERE: At = At::MAX;
 
-/// The places that errors of an evaluation can have. They lie beside the plan,
-/// which has their numbers, and are read when there is an error.
+/// Source positions for evaluation errors and input path analysis. The plan
+/// stores only their numbers. Callers look up the full positions when needed.
 #[derive(Debug, Default)]
 pub(crate) struct Places {
-    /// The number of the first. A query's go on after its policy's.
+    /// The number of the first position. The numbers of a query continue those
+    /// of its policy.
     first: At,
     all: Vec<Location>,
 }
 
 impl Places {
-    /// More places after these.
+    /// Returns an empty list whose numbers continue this one's.
     pub fn after(&self) -> Places {
         Places {
             first: self.next(),
@@ -377,7 +384,8 @@ pub enum ChangeCode {
     /// the path has more than 1,000 keys.
     Depth,
     /// `size_exceeded`: the patch has more than 100,000 operations, or copies,
-    /// moves, or checks more than 100,000,000 members of arrays and objects.
+    /// moves, or checks more than 100,000,000 members of arrays and objects. Each
+    /// key of a path counts as 32 members.
     Size,
 }
 

@@ -1,5 +1,6 @@
-//! Holds our answer on each chain of `chains.py` against Go's, and counts where
-//! `rustls-webpki` answers otherwise. `chains.sh` does all of it.
+//! Compares our answer for each chain of `chains.py` with Go's, and counts
+//! where `rustls-webpki` gives another answer. `chains.sh` runs the whole
+//! comparison.
 //!
 //! ```sh
 //! chains <folder>
@@ -79,7 +80,10 @@ fn compare(folder: &Path) -> Result<bool, Failure> {
     Ok(same)
 }
 
-/// `T` and the serial numbers of the chain found, or `F`.
+/// Returns `T` and the serial numbers of the chain that our engine found, or
+/// `F` if it refuses the chain. An internal error means that our engine can't
+/// use a key that Go uses, and is returned as that text. Any other evaluation
+/// error is returned as its own text.
 fn ours(engine: &Engine, query: &Query, case: &Value) -> Result<String, Failure> {
     let options = Options::default()
         .with_strict(true)
@@ -104,8 +108,9 @@ fn ours(engine: &Engine, query: &Query, case: &Value) -> Result<String, Failure>
     Ok(format!("T {}", serials.join(",")))
 }
 
-/// `None` where the options ask what `rustls-webpki` is not asked here: it
-/// checks a leaf for the use of a server.
+/// Returns the answer of `rustls-webpki` as `T` or `F`, or `None` if the
+/// options name key usages: this comparison always asks `rustls-webpki` for
+/// server authentication.
 fn webpki(case: &Value) -> Result<Option<char>, Failure> {
     let options = case.get_str("options").ok_or("no options")?;
     if options.get_str("KeyUsages").is_some() {

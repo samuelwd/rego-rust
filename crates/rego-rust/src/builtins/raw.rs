@@ -1,13 +1,13 @@
-//! What the built-ins do when an argument is, or holds, a string that is not
-//! UTF-8. OPA's strings are Go's, which hold any bytes.
+//! The built-ins for arguments that are, or contain, a string that isn't valid
+//! UTF-8. OPA's strings are Go's, which can hold any bytes.
 //!
-//! The evaluator looks for such a string before each call and then runs what
-//! the table names after `raw`, or ends the evaluation where it names nothing.
-//! So the other functions only ever see text. A function is named here once its
-//! answers have been compared with OPA's.
+//! The evaluator checks the arguments for such a string before each call. It then
+//! runs the function that the table lists after `raw`, or ends the evaluation if
+//! there is none. All other functions therefore only get valid text. A function
+//! is added here only after its results have been compared with OPA's.
 //!
-//! OPA's functions read these strings in one of two ways: by their bytes, or by
-//! their characters, where each byte that is part of none is U+FFFD.
+//! OPA's functions read these strings either as bytes or as characters. As
+//! characters, each byte that isn't part of a valid one is U+FFFD.
 
 use super::{Context, Failure, Out, failed, object, whole, wrong};
 use super::{glob, jsons, regexes, strings};
@@ -17,7 +17,7 @@ use crate::value::{Repr, Value};
 use crate::yaml;
 use memchr::memmem;
 
-/// Ends the evaluation: an answer here could be another than OPA's.
+/// Ends the evaluation, because a result here could differ from OPA's.
 pub fn refused<T>(what: &str) -> Result<T, Failure> {
     Err(unread(what).into())
 }
@@ -27,14 +27,14 @@ pub fn unread(what: &str) -> Fault {
     Fault::new(EvalCode::Internal, message)
 }
 
-/// A string's bytes, whether it is text or not.
+/// Returns a string's bytes, whether they are valid UTF-8 or not.
 pub fn bytes(args: &[Value], at: usize) -> Result<&[u8], Failure> {
     args[at]
         .as_bytes()
         .ok_or_else(|| wrong(at, "string", &args[at]))
 }
 
-/// The strings of an array or a set of them.
+/// Returns the strings of an array or a set.
 fn many(args: &[Value], at: usize) -> Result<Vec<&[u8]>, Failure> {
     let items = args[at].items();
     let items = items.ok_or_else(|| wrong(at, "one of {array, set}", &args[at]))?;
@@ -42,7 +42,7 @@ fn many(args: &[Value], at: usize) -> Result<Vec<&[u8]>, Failure> {
     all.ok_or_else(|| Failure::Type(format!("operand {} must hold strings alone", at + 1)))
 }
 
-/// Counts the strings that are about to be read, a step for each 64 bytes.
+/// Counts the steps for reading the strings, one for each 64 bytes.
 fn scan(context: &mut Context, args: &[Value]) -> Result<(), Failure> {
     let bytes: usize = args
         .iter()
@@ -53,8 +53,9 @@ fn scan(context: &mut Context, args: &[Value]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The arguments with each string as the text of its characters, for a function
-/// that reads characters. A string within an array or an object stays.
+/// Returns the arguments with each invalid byte of a string replaced by U+FFFD,
+/// for functions that read characters. Strings inside an array or an object
+/// aren't changed.
 fn shown(context: &mut Context, args: &[Value]) -> Result<Vec<Value>, Failure> {
     let mut out = Vec::with_capacity(args.len());
     for arg in args {
@@ -74,13 +75,14 @@ fn text(bytes: &[u8]) -> Value {
     Value::from_bytes(bytes.to_vec())
 }
 
-/// For a function that finds a fault in every such string, as it reads a
-/// language that is ASCII alone.
+/// For functions that parse a format that is only ASCII: every string that
+/// isn't UTF-8 is invalid.
 pub fn unreadable(_: &mut Context, _: &[Value]) -> Out {
     failed("a string is not UTF-8")
 }
 
-/// The same for one that asks whether a string is of its language.
+/// For functions that check whether a string is in such a format: the answer is
+/// always `false`.
 pub fn no(_: &mut Context, _: &[Value]) -> Out {
     Ok(false.into())
 }
@@ -118,8 +120,8 @@ pub fn endswith(context: &mut Context, args: &[Value]) -> Out {
     Ok(bytes(args, 0)?.ends_with(bytes(args, 1)?).into())
 }
 
-/// OPA compares characters here: a bad byte is found by any other, and by
-/// U+FFFD.
+/// OPA compares characters here, so an invalid byte matches any other invalid
+/// byte, and U+FFFD.
 pub fn indexof(context: &mut Context, args: &[Value]) -> Out {
     let args = shown(context, args)?;
     strings::indexof(context, &args)
@@ -130,7 +132,7 @@ pub fn indexof_n(context: &mut Context, args: &[Value]) -> Out {
     strings::indexof_n(context, &args)
 }
 
-/// Every bad byte becomes U+FFFD, though it has no case.
+/// As in OPA, every invalid byte becomes U+FFFD, although it has no case.
 pub fn upper(context: &mut Context, args: &[Value]) -> Out {
     let args = shown(context, args)?;
     strings::upper(context, &args)
@@ -141,8 +143,8 @@ pub fn lower(context: &mut Context, args: &[Value]) -> Out {
     strings::lower(context, &args)
 }
 
-/// Whatever is taken has U+FFFD for each bad byte, unless it is all there is and
-/// is asked for with a length.
+/// As in OPA, each invalid byte in the result becomes U+FFFD, unless the start is
+/// zero and a length of at least zero covers the whole string.
 pub fn substring(context: &mut Context, args: &[Value]) -> Out {
     let (all, from, length) = (bytes(args, 0)?, whole(args, 1)?, whole(args, 2)?);
     context.tick(all.len() as u64 / 16)?;
@@ -153,8 +155,9 @@ pub fn substring(context: &mut Context, args: &[Value]) -> Out {
     strings::substring(context, &args)
 }
 
-/// With nothing to put a string between, it goes between all bytes, those of
-/// one character too: `replace("é", "", "-")` is no text.
+/// An empty `old` inserts `new` between all bytes, even between those of one
+/// character. The result of `replace("é", "", "-")` therefore isn't valid
+/// UTF-8.
 pub fn replace(context: &mut Context, args: &[Value]) -> Out {
     let (all, old, new) = (bytes(args, 0)?, bytes(args, 1)?, bytes(args, 2)?);
     scan(context, args)?;
@@ -186,7 +189,7 @@ pub fn replace(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::from_bytes(out))
 }
 
-/// The parts between what is split by.
+/// Returns the parts of `all` between the occurrences of `by`.
 fn between<'v>(all: &'v [u8], by: &[u8]) -> impl Iterator<Item = &'v [u8]> {
     let found = memmem::Finder::new(by).into_owned();
     let mut rest = Some(all);
@@ -201,8 +204,8 @@ fn between<'v>(all: &'v [u8], by: &[u8]) -> impl Iterator<Item = &'v [u8]> {
     })
 }
 
-/// The first `n` parts, or the last when `n` is below zero. With nothing to
-/// split by, every character is a part, and every bad byte.
+/// Returns the first `n` parts, or the last ones if `n` is negative. If `by` is
+/// empty, every character and every invalid byte is a part.
 fn cut(context: &mut Context, all: &[u8], by: &[u8], n: i64) -> Out {
     context.tick(all.len() as u64 / 16)?;
     if by.is_empty() {
@@ -225,8 +228,9 @@ pub fn split_n(context: &mut Context, args: &[Value]) -> Out {
     cut(context, all, by, whole(args, 2)?)
 }
 
-/// The string and the characters to cut from its ends, sorted. A bad byte among
-/// them stands for all bad bytes, and for U+FFFD.
+/// Returns the string, and the sorted characters to cut from its ends. An
+/// invalid byte among the characters stands for every invalid byte, and for
+/// U+FFFD.
 fn cutset<'v>(context: &mut Context, args: &'v [Value]) -> Result<(&'v [u8], Vec<char>), Failure> {
     let (all, set) = (bytes(args, 0)?, bytes(args, 1)?);
     context.tick(set.len() as u64 + all.len() as u64 / 16)?;
@@ -237,7 +241,8 @@ fn cutset<'v>(context: &mut Context, args: &'v [Value]) -> Result<(&'v [u8], Vec
     Ok((all, set))
 }
 
-/// What is left without such characters at the start, the end or both.
+/// Returns the string without the characters that `cut` accepts at the start,
+/// at the end, or at both.
 fn trimmed(mut all: &[u8], start: bool, end: bool, cut: impl Fn(char) -> bool) -> &[u8] {
     if start {
         let gone = runes(all).take_while(|(c, _)| cut(*c));
@@ -286,7 +291,7 @@ pub fn trim_suffix(context: &mut Context, args: &[Value]) -> Out {
     Ok(text(all.strip_suffix(bytes(args, 1)?).unwrap_or(all)))
 }
 
-/// One string, or an array or a set of them.
+/// Returns one string, or the strings of an array or a set.
 fn one_or_many(args: &[Value], at: usize) -> Result<Vec<&[u8]>, Failure> {
     match args[at].as_bytes() {
         Some(one) => Ok(vec![one]),
@@ -309,7 +314,7 @@ pub fn any_suffix_match(context: &mut Context, args: &[Value]) -> Out {
     any(context, args, |all, part| all.ends_with(part))
 }
 
-/// Of nothing there is one more than there are characters.
+/// An empty string occurs once more often than there are characters.
 pub fn strings_count(context: &mut Context, args: &[Value]) -> Out {
     scan(context, args)?;
     let (all, part) = (bytes(args, 0)?, bytes(args, 1)?);
@@ -333,7 +338,7 @@ pub fn reverse(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::from_bytes(out))
 }
 
-/// `args[at]`, which is a pattern: Go reads none that is not UTF-8.
+/// Checks the pattern `args[at]`. Go refuses a pattern that isn't valid UTF-8.
 fn pattern(args: &[Value], at: usize) -> Result<(), Failure> {
     match &args[at] {
         Value(Repr::Bytes(_)) => failed("invalid UTF-8 in a pattern"),
@@ -367,7 +372,8 @@ pub fn regex_split(context: &mut Context, args: &[Value]) -> Out {
     regexes::split(context, args)
 }
 
-/// OPA takes the template apart by its bytes, so only the value may have any.
+/// OPA splits the template by bytes. Only the value may therefore contain
+/// invalid bytes.
 pub fn template_match(context: &mut Context, args: &[Value]) -> Out {
     if [0, 2, 3].iter().any(|at| args[*at].holds_raw()) {
         return refused("the pattern of regex.template_match");
@@ -376,8 +382,9 @@ pub fn template_match(context: &mut Context, args: &[Value]) -> Out {
     regexes::template_match(context, &args)
 }
 
-/// OPA's library reads the value by its characters, but compares the plain parts
-/// of a glob by their bytes: a U+FFFD in one is no bad byte, and `?` takes both.
+/// OPA's library reads the value as characters, but compares the literal parts of a glob
+/// as bytes. A U+FFFD in the glob therefore doesn't match an invalid byte, and `?`
+/// matches both.
 pub fn glob_match(context: &mut Context, args: &[Value]) -> Out {
     if args[1].holds_raw() {
         return refused("a delimiter of glob.match");
@@ -403,8 +410,8 @@ pub fn quote_meta(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::from_bytes(out))
 }
 
-/// Outside of its strings no JSON text holds such a byte, nor U+FFFD. In them Go
-/// reads U+FFFD for each.
+/// Outside of strings, neither an invalid byte nor U+FFFD is valid JSON. Inside strings,
+/// Go replaces each invalid byte with U+FFFD.
 pub fn json_unmarshal(context: &mut Context, args: &[Value]) -> Out {
     let args = shown(context, args)?;
     jsons::unmarshal(context, &args)
@@ -422,9 +429,10 @@ pub fn marshal_with_options(context: &mut Context, args: &[Value]) -> Out {
     jsons::marshal_with_options(context, args)
 }
 
-/// Whether OPA's reader surely comes to the byte that is no text. It reads no
-/// further than the end of the first document, and a byte order mark may tell
-/// it that the text is in UTF-16.
+/// Returns whether an invalid byte certainly makes the text invalid YAML for OPA.
+/// OPA's parser stops at the end of the first document, and reads text with a
+/// byte order mark for UTF-16 as UTF-16. The result is therefore `false` if the
+/// text may contain the end of a document or starts like such a mark.
 fn yaml_is_read_whole(bytes: &[u8]) -> bool {
     let ends = [&b"---"[..], b"..."];
     let marked = ends.iter().any(|end| memmem::find(bytes, end).is_some());
@@ -445,7 +453,7 @@ pub fn yaml_is_valid(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// As in OPA, a string with such a byte in the variables is a failure.
+/// As in OPA, an invalid byte in the variables makes the call fail.
 pub fn render_template(_: &mut Context, args: &[Value]) -> Out {
     if args[0].holds_raw() {
         return refused("the template of strings.render_template");
@@ -454,7 +462,8 @@ pub fn render_template(_: &mut Context, args: &[Value]) -> Out {
     failed("the variables are not JSON")
 }
 
-/// `google/uuid` looks at the length alone to see that a UUID is in brackets.
+/// `google/uuid` recognizes a UUID in brackets by its length alone, so the
+/// brackets can be any two bytes.
 pub fn uuid_parse(context: &mut Context, args: &[Value]) -> Out {
     let all = bytes(args, 0)?;
     let inner = all.get(1..37).filter(|_| all.len() == 38);
@@ -464,8 +473,9 @@ pub fn uuid_parse(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// A layout may hold such bytes too, as plain text; a time has no other place
-/// for them.
+/// A layout can contain invalid bytes as literal text, which this engine can't
+/// match, so such a layout ends the evaluation. With a valid layout, a time with
+/// invalid bytes never matches, and the call fails.
 pub fn parse_ns(context: &mut Context, args: &[Value]) -> Out {
     if args[0].holds_raw() {
         return refused("the layout of time.parse_ns");
@@ -473,7 +483,8 @@ pub fn parse_ns(context: &mut Context, args: &[Value]) -> Out {
     unreadable(context, args)
 }
 
-/// OPA writes JSON and reads that as YAML, so what it writes is text.
+/// OPA writes the value as JSON and reads that as YAML, so the output is always
+/// valid UTF-8.
 pub fn yaml_marshal(context: &mut Context, args: &[Value]) -> Out {
     context.tick(1 + args[0].size() / 16)?;
     context.room(usize::try_from(args[0].size().saturating_mul(3)).unwrap_or(usize::MAX))?;

@@ -1,20 +1,21 @@
-//! The curves' numbers, and the ASN.1 in which OpenSSL reads a key.
-//! SP 800-186, 3.2.1; RFC 5480; RFC 5915; RFC 8017, A.1.
+//! The parameters of the elliptic curves, and the ASN.1 encodings of keys that
+//! OpenSSL reads. SP 800-186, 3.2.1; RFC 5480; RFC 5915; RFC 8017, A.1.
 
 use crate::builtins::primitives::Curve;
 use num_bigint::BigUint;
 use openssl::nid::Nid;
 use zeroize::Zeroizing;
 
-/// A curve `y^2 = x^3 - 3x + b`. Every number is as long as its prime.
+/// The parameters of a curve `y^2 = x^3 - 3x + b`. Each number is as long as
+/// `prime`.
 pub struct Shape {
     pub nid: Nid,
-    /// Its identifier: the whole element, with its tag.
+    /// The object identifier in DER, with its tag and length.
     name: &'static [u8],
     prime: &'static str,
     b: &'static str,
     order: &'static str,
-    /// `G`, as `x || y`.
+    /// The base point `G`, as `x || y`.
     base: &'static str,
 }
 
@@ -58,7 +59,7 @@ const P521: Shape = Shape {
            97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650",
 };
 
-/// `None` for P-224, by which nothing is signed or checked in any build.
+/// Returns `None` for P-224, which no build uses for signatures.
 pub fn shape(curve: Curve) -> Option<&'static Shape> {
     match curve {
         Curve::P224 => None,
@@ -81,13 +82,14 @@ fn bytes(digits: &str) -> Vec<u8> {
 }
 
 impl Shape {
-    /// `G`, as `04 || x || y`.
+    /// Returns the base point `G`, as `04 || x || y`.
     pub fn base(&self) -> Vec<u8> {
         [&[4][..], &bytes(self.base)].concat()
     }
 
-    /// Whether this is a private key: above nothing and below the order. It takes
-    /// the same time for every number.
+    /// Whether `d` is as long as the order and is a private key of the curve:
+    /// greater than zero and less than the order. The time depends only on the
+    /// length of `d`, and not on its value.
     pub fn has(&self, d: &[u8]) -> bool {
         let order = bytes(self.order);
         if d.len() != order.len() {
@@ -101,8 +103,8 @@ impl Shape {
         any != 0 && borrow == 1
     }
 
-    /// The two points whose `x` this is, each as `04 || x || y`. The prime is one
-    /// less than a multiple of four, so a power gives the root.
+    /// Returns the two points with this `x`, each as `04 || x || y`. The prime
+    /// is 3 modulo 4, so a power gives the square root.
     pub fn points(&self, x: &[u8]) -> [Vec<u8>; 2] {
         let prime = number(self.prime);
         let at = BigUint::from_bytes_be(x);
@@ -117,12 +119,13 @@ impl Shape {
     }
 }
 
-/// Bytes that may be a private key, and are cleared when they go.
+/// Bytes that can contain a private key. They are cleared when they're dropped.
 type Der = Zeroizing<Vec<u8>>;
 
 fn element(tag: u8, parts: &[&[u8]]) -> Der {
     let length: usize = parts.iter().map(|part| part.len()).sum();
-    // Room for all from the start: a buffer that grows leaves its bytes behind.
+    // Reserve the whole length: a buffer that grows leaves uncleared bytes
+    // behind.
     let mut out = Zeroizing::new(Vec::with_capacity(length + 6));
     out.push(tag);
     match length {
@@ -160,7 +163,7 @@ fn public(algorithm: &[&[u8]], key: &[u8]) -> Der {
     element(SEQUENCE, &[&algorithm, &element(3, &[&[0], key])])
 }
 
-/// `SubjectPublicKeyInfo` of a point.
+/// Encodes a point as `SubjectPublicKeyInfo`.
 pub fn ec_public(shape: &Shape, point: &[u8]) -> Der {
     public(&[EC, shape.name], point)
 }
@@ -170,7 +173,7 @@ pub fn rsa_public(n: &[u8], e: &[u8]) -> Der {
     public(&[RSA], &key)
 }
 
-/// `PrivateKeyInfo`.
+/// Encodes a private key as `PrivateKeyInfo`.
 fn private(algorithm: &[&[u8]], key: &[u8]) -> Der {
     let algorithm = element(SEQUENCE, algorithm);
     element(SEQUENCE, &[&integer(&[]), &algorithm, &element(4, &[key])])

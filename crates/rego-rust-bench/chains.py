@@ -1,13 +1,14 @@
-"""Writes made-up certificate chains, a line of JSON for each.
+"""Writes random certificate chains to <folder>/chains.jsonl, one JSON object a line.
 
     python3 chains.py <folder> <seed> <chains>
 
-The certificates are written byte by byte, so that any rule can be broken, and
-half the chains have one certificate changed at random before it is signed. So
-the signatures are right, and what decides is the rules behind them: dates,
-uses, path lengths, name constraints, policies and host names. See chains.sh.
+The program writes the DER of the certificates itself, so that a certificate can
+break any rule. In about half of the chains, one certificate is changed at random
+before it is signed. The signature covers the change, so most results depend on
+the rules that are checked besides the signatures: dates, key usages, path lengths,
+name constraints, policies, and host names. See chains.sh.
 
-Every key is made here for this run. None is used anywhere else.
+The keys are generated for each run, and are used nowhere else.
 """
 
 import base64
@@ -51,7 +52,7 @@ def seq(*parts):
 
 
 def body(element):
-    """What stands in an element, and what follows it."""
+    """Returns the content of the first DER element, and the bytes after that element."""
     start = 2 if element[1] < 128 else 2 + (element[1] & 127)
     size = element[1] if element[1] < 128 else int.from_bytes(element[2:start], "big")
     return element[start : start + size], element[start + size :]
@@ -87,7 +88,8 @@ def utc(seconds):
 # Keys ------------------------------------------------------------------------
 
 P256 = [ec.generate_private_key(ec.SECP256R1()) for _ in range(8)]
-# Keys that `aws-lc-rs` can use for nothing, or for only some signatures.
+# `aws-lc-rs` can't use some of these keys at all, and can check only some signature
+# schemes with the others.
 ODD = [
     ec.generate_private_key(ec.SECP224R1()),
     rsa.generate_private_key(65537, 1024),
@@ -100,7 +102,7 @@ def spki(key):
 
 
 def pss_parameters():
-    """RSASSA-PSS-params, now and then with something more or less in them."""
+    """Returns RSASSA-PSS-params, sometimes with an extra element or with one missing."""
     sha = seq(oid(SHA256), NULL)
     parts = [
         tlv(0xA0, sha, NULL if often(0.05) else b""),
@@ -116,7 +118,8 @@ def pss_parameters():
 
 
 def signed(make, key):
-    """`make` writes the certificate's inside once it is given the algorithm."""
+    """Returns a certificate signed with `key`. `make` gets the signature algorithm, and
+    returns the part of the certificate that is signed."""
     if isinstance(key, ec.EllipticCurvePrivateKey):
         algorithm = seq(oid("1.2.840.10045.4.3.2"))
         sign = lambda data: key.sign(data, ec.ECDSA(hashes.SHA256()))
@@ -211,7 +214,8 @@ def policy_extensions(authority, odd):
 
 
 def extensions(authority, key, signer, odd):
-    """`odd` is how likely each unusual thing is, from 0 to 1."""
+    """Returns the extensions of a certificate in random order. `odd`, from 0 to 1, scales
+    the probability of each unusual extension or value."""
     of_key = lambda k: hashlib.sha1(spki(k)[-65:]).digest()
     out = policy_extensions(authority, odd)
     if authority or often(0.2):
@@ -245,7 +249,8 @@ def extensions(authority, key, signer, odd):
 
 
 def changed(inside):
-    """Some bytes changed, most often in the extensions."""
+    """Returns the signed part of a certificate with one to three random changes, most
+    often in the extensions."""
     raw = bytearray(inside)
     low = max(raw.find(b"\x55\x1d") - 8, 0) if often(0.85) else 0
     for _ in range(r.choice([1, 1, 1, 2, 3])):
@@ -260,7 +265,7 @@ def changed(inside):
         elif kind == 3:
             raw[at] = (raw[at] + r.choice([1, 255])) % 256
         elif kind == 4:
-            # A byte more or less, with the outermost length mended.
+            # Removes or doubles a byte, and corrects the outermost length.
             raw[at : at + 1] = b"" if often(0.5) else bytes([raw[at]] * 2)
             start = 2 if raw[1] < 128 else 2 + (raw[1] & 127)
             raw = bytearray(tlv(raw[0], bytes(raw[start:])))
@@ -290,7 +295,8 @@ def certificate(serial, names, keys, own, by, odd, authority, change=False):
 
 
 def chain():
-    """The trusted root first, the leaf last, and what may join them between."""
+    """Returns a chain: the trusted root, the intermediate certificates, and the leaf. The
+    intermediates can be out of order, or include certificates that the chain doesn't need."""
     odd, depth = r.choice([0, 0.1, 0.2, 0.3, 0.5]), r.choice([0, 1, 1, 2, 2, 3, 4])
     keys = r.sample(P256, 6)
     if often(0.2):

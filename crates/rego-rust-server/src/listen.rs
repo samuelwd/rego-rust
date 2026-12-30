@@ -1,4 +1,4 @@
-//! Connections: their number, their timeouts, TLS, and how they end.
+//! Accepts and serves connections: their timeouts, TLS, and how they end.
 
 use std::convert::Infallible;
 use std::io::{self, IoSlice};
@@ -24,7 +24,7 @@ use crate::log;
 use crate::server::{Peer, Server, Side};
 use crate::socket::Accept;
 
-/// The request line and headers of a request, at most.
+/// The largest size in bytes of the request line and headers of a request.
 const HEAD_BYTES: usize = 64 << 10;
 
 /// Accepts connections until `stop` changes.
@@ -44,10 +44,12 @@ pub(crate) async fn listen<L: Accept>(
             Ok(accepted) => accepted,
             Err(error) => {
                 static FAILED: log::Repeated = log::Repeated::new();
-                // The client is gone, and the next one waits.
+                // After an aborted connection, the next one can be accepted at once. Any other
+                // error is logged and delays the next attempt.
                 if error.kind() != io::ErrorKind::ConnectionAborted {
                     FAILED.log(|left_out| tracing::warn!(left_out, %error, "a connection can't be accepted"));
-                    // The process has too many open files: some may close.
+                    // The process may have too many open files. The delay lets some of them
+                    // close.
                     sleep(Duration::from_millis(50)).await;
                 }
                 continue;
@@ -80,7 +82,8 @@ async fn connection<S>(
 ) where
     S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {
-    // The number of the client CA is that of these settings, whatever is loaded meanwhile.
+    // Read once before the handshake, so that the certificate is recorded with the number of
+    // the client CA that these TLS settings use, even if another CA is loaded meanwhile.
     let access = server.files.access();
     let tls = if peer.side == Side::Main {
         access.tls
@@ -102,14 +105,16 @@ async fn connection<S>(
     };
     let reason = match result {
         Ok(Ok(stream)) => {
-            // The verifier has checked it, if there's one.
+            // If the settings have a client CA, the TLS verifier has already checked the
+            // chain.
             let chain = stream.get_ref().1.peer_certificates();
             match chain
                 .map(|chain| Certified::read(chain, access.authority, start))
                 .transpose()
             {
                 Ok(certificate) => {
-                    // A policy for access may still refuse its client.
+                    // If a policy authorizes requests, it can still refuse this client, so the
+                    // client isn't recognized yet.
                     if let Some(certificate) = &certificate
                         && !server.config.is_authorized
                     {
@@ -157,14 +162,16 @@ where
             Ok::<_, Infallible>(answer)
         }
     });
-    // HTTP/1.1 alone: with one request at a time, the limit on connections is one on requests.
+    // Hyper answers the requests of a connection one at a time, so the limit on connections
+    // also limits concurrent requests. TLS offers only HTTP/1.1.
     let connection = http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(header_timeout)
         .max_buf_size(HEAD_BYTES)
         .serve_connection(stream, service);
     let mut connection = pin!(connection);
-    // An error is a client that went away or sent no HTTP, which has its answer.
+    // An error needs no handling: hyper has already answered invalid HTTP, and any other
+    // error, such as a disconnect or a timeout, has ended the connection.
     let to_the_end = async {
         tokio::select! {
             _ = connection.as_mut() => {}
@@ -180,26 +187,28 @@ where
     }
 }
 
-/// A stream that fails if what is written isn't sent within a time. Hyper has
-/// no such limit, and a client that doesn't read would hold its response.
+/// A stream that fails if written data can't be sent within a time limit. Hyper has no such
+/// limit, so a client that doesn't read could hold its response in memory.
 ///
-/// It also spoils a request line with a `#`, so that hyper answers it with status 400.
-/// Hyper would cut the target there without a word, and a proxy that allows only some
-/// paths may not. In a request that was sent before the last response, it isn't seen.
+/// The stream also replaces each `#` in a request line with a NUL byte, so that hyper answers
+/// with status 400. Hyper would otherwise silently cut the target at the `#`, while a proxy
+/// that allows only some paths may read the target differently. The `#` can be missed in a
+/// request that arrives before the previous response is ready.
 struct Timed<S> {
     stream: S,
     limit: Duration,
-    /// Runs from the first write that has to wait, to the end of a flush.
+    /// Starts at the first write that has to wait, and is cleared when a flush completes.
     timer: Option<Pin<Box<Sleep>>>,
-    /// Whether nothing was read since the last response, or at all.
+    /// True until the first bytes of a request arrive: at the start of the connection and
+    /// after each response.
     is_answered: Arc<AtomicBool>,
     head: Head,
 }
 
-/// Where in a request the next byte is.
+/// The position in a request of the next byte.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Head {
-    /// Empty lines can come before the request line.
+    /// Before the request line, where empty lines are allowed.
     Before,
     Line,
     /// After the request line.
@@ -305,7 +314,7 @@ mod tests {
         }
     }
 
-    /// The request as hyper gets it, if it comes in these pieces.
+    /// Returns the bytes that hyper receives if the request arrives in these pieces.
     fn seen<'t>(pieces: impl IntoIterator<Item = &'t [u8]>) -> String {
         let mut timed = timed();
         let mut all = Vec::new();

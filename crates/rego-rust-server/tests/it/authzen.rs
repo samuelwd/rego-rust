@@ -1,5 +1,5 @@
-//! The AuthZEN routes. The conformance suite of `authzen-rust` holds what the
-//! specification asks for, and these what the server adds to it.
+//! Tests of the AuthZEN routes. The conformance suite of `authzen-rust` tests what the
+//! specification requires, and the other tests cover what the server adds.
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -14,7 +14,8 @@ use crate::support::{
     Answer, JSON, OPA_LOG, PATIENT, PRINTS, Server, folder, folder_with, message, strict_log, until,
 };
 
-/// Answers from the table of the suite, as its README reads it.
+/// A policy that answers from the suite's reference table, by the rules in the suite's
+/// README.
 const TABLE: &str = r#"package pdp
 
 lent(one, all, keys) := object.union(one, {"properties": properties}) if {
@@ -61,7 +62,8 @@ fn with_table() -> PathBuf {
     policies
 }
 
-/// All that the server offers must be right, and what the specification recommends too.
+/// Runs the suite, and fails unless the server meets the requirements and
+/// recommendations of the specification.
 fn conforms(server: &Server, authorization: Option<String>) {
     let mut settings = Settings::new(format!("http://{}", server.address));
     settings.identifier = Some("https://pdp.example.com".into());
@@ -75,7 +77,8 @@ fn conforms(server: &Server, authorization: Option<String>) {
     ]);
     let report = suite::run(&settings).expect("a run");
     assert!(report.passed(true), "{report}");
-    // Search, signed metadata, and credentials where the server asks for none.
+    // The server doesn't offer search or signed metadata. Some cases also need a server
+    // that requires credentials.
     let is_expected = |id: &str| {
         let without = ["c-4-", "AR-S", "AR-P", "AR-M02"];
         without.iter().any(|start| id.starts_with(start))
@@ -101,7 +104,8 @@ fn the_conformance_suite_passes() {
     conforms(&Server::start(&with_table(), &ON_TABLE), None);
 }
 
-/// Everything else that the server does to a request has no part in what comes back.
+/// The server also passes with tokens, a policy that authorizes requests, and an audit
+/// log.
 #[test]
 fn the_conformance_suite_passes_with_tokens_and_a_log() {
     let policies = with_table();
@@ -118,7 +122,9 @@ fn the_conformance_suite_passes_with_tokens_and_a_log() {
 const ONE: &str = "/access/v1/evaluation";
 const MANY: &str = "/access/v1/evaluations";
 
-/// Permits `alice`, says why not to `bob`, and takes the square of `context.n` in steps.
+/// Permits `alice`, and denies `bob` with the reason in `context.why`. If a request has
+/// `context.n`, two nested loops with that many iterations each make its evaluation
+/// slow.
 const POLICY: &str = r#"package app
 
 decision if input.subject.id == "alice"
@@ -169,7 +175,8 @@ fn each_evaluation_is_a_decision_in_the_log() {
     for (line, id) in lines.iter().zip([id, of_batch, of_batch]) {
         assert_eq!(member(line, "decision_id"), Value::from(id));
     }
-    // Each has an ID of its own, by which receivers tell two records apart.
+    // Each record also has its own ID, by which receivers distinguish records of one
+    // batch.
     let own = |line: &str| member(&line.replace("\"audit_log\"", "\"log\""), "log");
     let own = |line: &str, name: &str| own(line).get_str(name).cloned();
     let ids: BTreeSet<_> = lines.iter().filter_map(|line| own(line, "id")).collect();
@@ -202,11 +209,11 @@ fn each_evaluation_is_a_decision_in_the_log() {
         );
     }
     assert_eq!(member(&lines[0], "result"), Value::from(true));
-    // Undefined isn't the same as false in the log.
+    // The log distinguishes an undefined result from false.
     assert!(member(&lines[2], "result").is_null() && !lines[2].contains("\"result\""));
 }
 
-/// The same policy as for the other routes, which gets to see the body.
+/// The policy that authorizes requests applies to AuthZEN routes too, and sees the body.
 #[test]
 fn the_policy_for_access_decides_first() {
     let policies = folder_with(POLICY);
@@ -233,10 +240,11 @@ allow if {
         assert_eq!((answer.status, &*answer.body), (401, refused));
         assert_eq!(answer.header("x-request-id"), Some("one, two"));
     }
-    // A body that the policy can't see isn't let through to the rule.
+    // The policy can't see a compressed body, so the request is refused.
     let packed = server.post(ONE, &[JSON, ("Content-Encoding", "gzip")], alice.as_bytes());
     assert_eq!(packed.status, 415);
-    // The policy would see the last of two, so the crate takes none.
+    // With a repeated member, the policy would see the last value, so the crate refuses
+    // such a body.
     let twice = alice.replacen('{', r#"{"subject":{"type":"user","id":"mallory"},"#, 1);
     assert_eq!(ask(&server, ONE, &twice).status, 400);
 }
@@ -258,7 +266,8 @@ fn a_body_over_the_limit_is_refused() {
     }
 }
 
-/// The contexts of a batch count together, and one without room is no permit.
+/// The contexts of a batch share the limit on the response size. An evaluation whose
+/// context doesn't fit is an error, not a permit.
 #[test]
 fn contexts_over_the_limit_are_errors() {
     let policy = "package app\ndecision := {\"decision\": true, \"context\": input.context}\n";
@@ -272,7 +281,7 @@ fn contexts_over_the_limit_are_errors() {
     assert_eq!(answer.body.matches("the limit of 1000 bytes").count(), 1);
 }
 
-/// The server and the crate have the same limit.
+/// The server and the crate have the same limit for a body.
 #[test]
 fn the_longest_body_is_let_in() {
     let server = Server::start(&folder_with(POLICY), &RULE);
@@ -284,7 +293,7 @@ fn the_longest_body_is_let_in() {
     assert_eq!((of(256 << 10), of((256 << 10) + 1)), (200, 413));
 }
 
-/// All evaluations of a request share the time that a request has.
+/// All evaluations of a batch share the time limit of one request.
 #[test]
 fn a_batch_has_the_time_of_one_request() {
     let more = [
@@ -304,7 +313,7 @@ fn a_batch_has_the_time_of_one_request() {
         &batch(&[slow.clone(), slow.clone(), slow.clone()]),
     );
     let time = start.elapsed();
-    // Three with a time of their own would take 12 seconds.
+    // With separate time limits, the three evaluations would take 12 seconds.
     assert!(time < Duration::from_secs(11), "{time:?}");
     assert_eq!(
         answer.body.matches(r#""status":500"#).count(),

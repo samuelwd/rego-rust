@@ -1,13 +1,14 @@
-"""Asks OPA 1.22.2 again for the answers that the tests hold.
+"""Compares the answers in the test data with those of OPA 1.22.2.
 
     OPA=<path> python3 crates/rego-rust-bench/recorded.py [--write] [file ...]
 
-It reads the recorded calls (`tests/it/recorded` of the core) and our
-own cases (`cases/ours`), and says which answers are not OPA's. With `--write`
-it puts OPA's answers into the recorded calls: write a new line as
-`{"call": "..."}`, or `{"policy": "..."}` in `custom.jsonl`, `print.jsonl`,
-`repeated.jsonl`, and `locations.jsonl`, and its answer is filled in. The answers of `cases/ours`
-are only compared, so that the comments in those files stay.
+The program reads the recorded calls (`crates/rego-rust/tests/it/recorded`) and our
+own cases (`cases/ours`), prints the answers that differ from OPA's (for `metadata.json`,
+only that it differs), and exits with 1 if there are any. With `--write`, it writes OPA's
+answers into the recorded files instead. The files of `cases/ours` are still only
+compared, because writing them would remove their comments. To record a new call, add the
+line `{"call": "..."}`, or `{"policy": "..."}` in `custom.jsonl`, `print.jsonl`,
+`repeated.jsonl`, and `locations.jsonl`, and run the program with `--write`.
 """
 
 import json
@@ -22,12 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RECORDED = ROOT / "crates/rego-rust/tests/it/recorded"
 CASES = ROOT / "cases/ours"
 OPA = os.environ["OPA"]
-# What the policies of `custom.jsonl` and `print.jsonl` get.
+# The input of the policies in `custom.jsonl`, `print.jsonl`, `repeated.jsonl`, and
+# `locations.jsonl`.
 INPUT = '{"id": 7}'
 
 
 class Number(str):
-    """A number as it is written: `1.0` is not `1`."""
+    """A JSON number, kept as text so that `1.0` and `1` stay different."""
 
 
 def read(text):
@@ -35,7 +37,8 @@ def read(text):
 
 
 def same(value):
-    """The value as text, with each number as written and no order of keys."""
+    """Returns the value as JSON for a comparison: with sorted keys, and with each number as
+    it was written."""
     if isinstance(value, dict):
         parts = sorted(f"{json.dumps(k)}:{same(v)}" for k, v in value.items())
         return "{" + ",".join(parts) + "}"
@@ -45,7 +48,8 @@ def same(value):
 
 
 def spaced(value):
-    """The same with OPA's spaces between the parts."""
+    """Returns the value as JSON with OPA's spaces after `,` and `:`. The keys keep their
+    order, and each number stays as it was written."""
     if isinstance(value, dict):
         return "{" + ", ".join(f"{json.dumps(k)}: {spaced(v)}" for k, v in value.items()) + "}"
     if isinstance(value, list):
@@ -54,8 +58,9 @@ def spaced(value):
 
 
 def ask(folder, query, *options):
-    """What `opa eval` prints, and the text of it. No answer needs much
-    memory or time."""
+    """Returns the JSON that `opa eval` prints. If the output isn't JSON, returns an error with
+    the first 200 characters of the output. OPA gets at most about 16 GB of memory and
+    120 seconds."""
     command = [OPA, "eval", "--format", "json", "--disable-indexing", *options, query]
     limited = ["sh", "-c", 'ulimit -v 16000000 2>/dev/null; exec timeout 120 "$@"', "sh"]
     done = subprocess.run(
@@ -69,8 +74,9 @@ def ask(folder, query, *options):
 
 
 def calls(folder, some):
-    """OPA's answers to these calls, `None` where it has none. OPA refuses a
-    policy as a whole, so one that it refuses is asked in two halves."""
+    """Returns a pair for each call: whether OPA has an answer, and the answer or `None`. An
+    error in one call fails the whole policy, so this function then asks for each half of
+    the calls separately."""
     policy = "package t\n" + "".join(f"c{at} := {call}\n" for at, call in enumerate(some))
     (folder / "t.rego").write_text(policy)
     answer = ask(folder, "data.t", "-d", "t.rego")
@@ -84,7 +90,7 @@ def calls(folder, some):
 
 
 def recording(folder, path, write):
-    # Not `splitlines`: a call may hold one of the characters it parts at.
+    # `splitlines` also splits at characters such as U+2028, which a call may contain.
     lines = path.read_text().rstrip("\n").split("\n")
     known = [read(line) for line in lines]
     found = calls(folder, [call["call"] for call in known])
@@ -105,8 +111,9 @@ def recording(folder, path, write):
 
 
 def policy(folder, text, *options):
-    """What OPA gives for `data.t.p`, or its first error's code, and what it
-    prints. Its index stays on: which rules print hangs on it."""
+    """Returns OPA's value of `data.t.p`, "undefined", or the code of the first error, and with
+    it the output of `print`. Unlike `ask`, this function leaves OPA's rule indexing on,
+    because the indexing affects which rules print."""
     (folder / "t.rego").write_text(f"package t\n{text}")
     (folder / "input.json").write_text(INPUT)
     command = [OPA, "eval", "--format", "json", "-d", "t.rego", "-i", "input.json"]
@@ -130,14 +137,16 @@ KEY = """{"kty": "EC", "crv": "P-256",
 
 
 def signing(text):
-    """`acme.next(x)` as a signature of `x`, which differs with each call. The key is
-    that of RFC 7515, appendix A.3."""
+    """Replaces each `acme.next(x)`, a function that OPA doesn't have, with a call that signs
+    a token containing `x`. An ES256 signature also differs with each call. The key is that
+    of RFC 7515, appendix A.3."""
     sign = r'io.jwt.encode_sign({"alg": "ES256"}, {"a": \1}, data.key)'
     return re.sub(r"acme\.next\(([^()]*)\)", sign, text)
 
 
 def repeated(folder, path, write):
-    """The answers to policies with a call that gives something else each time."""
+    """Compares or writes the answers to policies with a call whose result differs each
+    time. Returns the number of differences, or 0 if it writes them."""
     lines = path.read_text().rstrip("\n").split("\n")
     wrong = 0
     (folder / "key.json").write_text(f'{{"key": {KEY}}}')
@@ -159,7 +168,8 @@ def repeated(folder, path, write):
 
 
 def policies(folder, path, write):
-    """The answers to whole policies, by default and in strict mode."""
+    """Compares or writes the answers to whole policies, both by default and with
+    `--strict-builtin-errors`. Returns the number of differences, or 0 if it writes them."""
     lines = path.read_text().rstrip("\n").split("\n")
     wrong = 0
     for at, line in enumerate(lines):
@@ -184,7 +194,9 @@ def policies(folder, path, write):
 
 
 def locations(folder, path, write):
-    """Where the first error of each policy is in strict mode: `t.rego:3:1`."""
+    """Compares or writes the code and the place, such as `t.rego:3:1`, of the first error of
+    each policy with `--strict-builtin-errors`. Returns the number of differences, or 0 if it
+    writes them."""
     lines = path.read_text().rstrip("\n").split("\n")
     wrong = 0
     (folder / "input.json").write_text(INPUT)
@@ -215,7 +227,8 @@ def locations(folder, path, write):
 
 
 def case(folder, one):
-    """OPA's answer to a case, in the case's own words."""
+    """Returns OPA's answer to a case in the form that `cases` compares: the code or message
+    of the first error, or the bindings of all results as JSON."""
     options = []
     for at, module in enumerate(one.get("modules") or []):
         (folder / f"m{at}.rego").write_text(module)
@@ -248,7 +261,8 @@ def cases(folder, path):
 
 
 def metadata(path, write):
-    """The one answer that is a file of its own, to the policy beside it."""
+    """Compares or writes `metadata.json`, which has OPA's answer to the policy
+    `metadata.rego`. Returns 1 if the answer differs, or 0 if it's the same or written."""
     asked = ask(path.parent, "data.calls", "-d", path.with_suffix(".rego").name)
     answer = asked["result"][0]["expressions"][0]["value"]
     wrong = same(answer) != same(read(path.read_text()))

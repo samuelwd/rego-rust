@@ -1,14 +1,15 @@
-//! Statements that OPA takes although something in them never gets a value.
+//! Lowers statements that OPA accepts although one of their variables never
+//! gets a value.
 //!
-//! A statement with a comprehension that reads a variable of the same body is
-//! one (`reorderBodyForSafety` in `v1/ast/compile.go`). In `y == [1 | x]` nothing
-//! gives `y` a value as far as the order goes: a statement that reads `y` is
-//! refused. But the evaluation makes both sides equal, so `y` has one, which the
-//! head of the rule may use.
+//! OPA accepts such a statement if it contains a comprehension that reads a
+//! variable of the same body (`reorderBodyForSafety` in `v1/ast/compile.go`).
+//! For example, in `x := 1; y == [1 | x]`, ordinary statement ordering gives
+//! `y` no value. Evaluation binds `y` to `[1]`. The rule head and other
+//! statements that qualify for early lowering can read that value.
 //!
-//! Such a statement is taken only when no other can give `y` its value. In
-//! `not y == [1 | x]; y = input.y` the `not` waits for `y`, as every statement
-//! does.
+//! Such a statement is lowered early only if no other statement can give `y` a
+//! value. In `not y == [1 | x]; y = input.y`, the `not` waits for the value of
+//! `y`, as every statement does.
 
 use super::exact::{ANY, denied, is_equal};
 use super::expand::Piece;
@@ -18,46 +19,51 @@ use crate::plan::{Expr, Pattern, Step};
 use crate::value::{Repr, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Where in a statement a variable stands.
+/// The kind of place in which a statement contains a variable.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
-    /// Where an equation gives it a value.
+    /// A place in which an equation can give the variable a value.
     Open,
-    /// In a set or an object's key, which is equal to nothing without it.
+    /// In a set or an object key. An equation can't give the variable a value
+    /// there, so without one the sides aren't equal.
     Fixed,
-    /// In the key of a reference, which goes through every key.
+    /// In the key of a reference, which iterates over all keys.
     Key,
-    /// At the start of a reference, or as an argument.
+    /// At the start of a reference, or as an argument of the statement's own
+    /// call.
     Read,
-    /// In a call within the statement, which OPA makes a statement before it.
+    /// In a call inside the statement. OPA moves this call to a statement of
+    /// its own, before this one.
     Before,
 }
 
-/// When a statement that lacks something is taken: what gives a value comes
-/// before what only tests one.
+/// The order in which statements with a missing variable are tried. A statement
+/// that gives a variable a value comes before one that only tests a value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Turn {
-    /// An equation, which makes its sides equal.
+    /// An equation that makes its two sides equal.
     Equation,
-    /// An array, an object or a set. The references in it go through their keys,
-    /// as in `[input.xs[k], [1 | x]]`.
+    /// An array, an object, or a set. The references in it iterate over their
+    /// keys, as in `[input.xs[k], [1 | x]]`.
     Holds,
-    /// Any other: a `not`, and a comparison that never holds.
+    /// Any other statement, such as a `not`, or an equation that can never be
+    /// true.
     Test,
 }
 
-/// What a statement holds.
+/// The variables that a statement contains.
 #[derive(Default)]
 struct Seen {
-    /// What its comprehensions read from around them.
+    /// The variables of the surrounding bodies that its comprehensions read.
     closures: BTreeSet<Var>,
-    /// Its other variables, with `ANY` for each `_`.
+    /// All other variables and their places, with `ANY` for each `_`.
     vars: Vec<(Var, Place)>,
 }
 
 enum Shape<'t> {
     Equation(&'t Term, &'t Term),
-    /// An array, an object or a set as a statement, which always holds.
+    /// An array, an object, or a set used as a statement. The statement holds
+    /// whenever the collection is defined.
     Holds(&'t Term),
     Other,
 }
@@ -75,8 +81,8 @@ impl Seen {
                 };
                 match &reference.0 {
                     Head::Term(head @ Term::Var(_)) => self.see(head, inside),
-                    // OPA gives what else a reference starts with a statement
-                    // of its own.
+                    // If a reference starts with anything else, such as a call,
+                    // OPA moves that to a statement of its own.
                     Head::Term(head) => self.see(head, Place::Before),
                     Head::Input | Head::Data => {}
                 }
@@ -97,12 +103,15 @@ impl Seen {
                     self.closures.extend(&body.outer);
                 }
             }
-            // A call over its parts.
+            // OPA treats a template string as a call with its parts as
+            // arguments.
             Term::Template(_) => {}
         });
     }
 
-    /// A side of an equation. A call there is of the statement itself.
+    /// Adds the variables of one side of an equation. If the side is a call,
+    /// OPA doesn't move it to another statement, so its arguments are
+    /// `Place::Read`.
     fn side(&mut self, term: &Term) {
         match term {
             Term::Call(_, args, _) => args.iter().for_each(|arg| self.see(arg, Place::Read)),
@@ -119,9 +128,11 @@ fn fixed(at: Place) -> Place {
 }
 
 impl Lower<'_> {
-    /// Lowers a statement all of whose variables get a value. In
-    /// `[{"name": n}] = [{k: v | some k, v in x}]`, `n` has one that no other
-    /// statement may read, as OPA sees it.
+    /// Lowers a statement if all its variables get a value. In `[{"name": n}] =
+    /// [{k: v | some k, v in x}]`, evaluation gives `n` a value, but OPA's
+    /// ordering doesn't. OPA accepts this statement only if the comprehension
+    /// reads a variable of this body. `n` is then hidden from the other
+    /// statements.
     pub(super) fn strict(&mut self, piece: &Piece, out: &mut Vec<Step>) -> Res<()> {
         let mut lacking = BTreeSet::new();
         let mut seen = Seen::default();
@@ -131,7 +142,8 @@ impl Lower<'_> {
                 seen.side(a);
                 seen.side(b);
                 let given = self.given(&piece.stmt.kind);
-                // One in the key of a reference goes through every key.
+                // A variable in the key of a reference gets its value from the
+                // iteration over the keys.
                 let keys = |var: &Var| seen.vars.contains(&(*var, Place::Key));
                 let known = |var: &Var| *var == ANY || self.is_bound(*var) || given.contains(var);
                 lacking.retain(|var| !known(var) && !keys(var));
@@ -148,15 +160,16 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// Those of the variables that get their value in this body.
+    /// Returns the variables that get their value in this body, and not in a
+    /// surrounding one.
     fn of_this_body(&self, vars: &BTreeSet<Var>) -> Vec<Var> {
         let around = &self.trail[..self.around.min(self.trail.len())];
         let own = vars.iter().filter(|var| !around.contains(var));
         own.copied().collect()
     }
 
-    /// Leaves the variables with the value that they have, which the other
-    /// statements may not read.
+    /// Hides the variables from the other statements. Evaluation still has
+    /// their values.
     fn hide(&mut self, vars: &BTreeSet<Var>) {
         for var in vars {
             self.bound[*var as usize] = false;
@@ -168,12 +181,15 @@ impl Lower<'_> {
         self.trail.retain(|var| !vars.contains(var));
     }
 
-    /// Whether evaluation has a value for a variable, though the order has not.
+    /// Whether the variable is hidden: evaluation has a value for it, but OPA's
+    /// ordering doesn't.
     pub(super) fn has_value(&self, var: Var) -> bool {
         self.hidden[var as usize]
     }
 
-    /// Lowers a statement that lacks what no other gives, if OPA takes it.
+    /// Tries to lower a statement with a variable that ordinary ordering left
+    /// unbound. Returns `Fail::Unsafe` if the statement must wait or doesn't
+    /// belong to `turn`. Propagates final errors as `Fail::Hard`.
     pub(super) fn early(&mut self, piece: &Piece, turn: Turn, out: &mut Vec<Step>) -> Res<()> {
         let refused = || Err(Fail::Unsafe("_".into()));
         let (negated, kind) = match &piece.stmt.kind {
@@ -183,7 +199,9 @@ impl Lower<'_> {
         let mut seen = Seen::default();
         let shape = match kind {
             Kind::Term(Term::Call(callee, args, _)) if is_equal(*callee) && args.len() == 2 => {
-                // OPA has both sides as arguments of one call.
+                // In OPA, `==` is a call with both sides as its arguments. A
+                // call in one of them is therefore moved before the statement,
+                // unlike in `Seen::side`.
                 args.iter().for_each(|arg| seen.see(arg, Place::Open));
                 Shape::Equation(&args[0], &args[1])
             }
@@ -228,7 +246,8 @@ impl Lower<'_> {
             Shape::Holds(_) if !negated => Turn::Holds,
             Shape::Equation(..) | Shape::Holds(_) | Shape::Other => Turn::Test,
         };
-        // What a function or a reference would have to do without a value is refused.
+        // A function or a reference can't be evaluated without the values that
+        // it reads.
         let read = any(Place::Read) || any(Place::Before);
         if its != turn || read {
             return refused();
@@ -240,13 +259,15 @@ impl Lower<'_> {
             Shape::Holds(term) => self.attempt(out, |l, out| {
                 l.with_changes(piece, out, |l, out| l.holds(term, negated, out))
             }),
-            // All that it lacks has a value.
+            // Every variable that the statement reads has a value, although
+            // some are hidden.
             Shape::Other if seen.vars.is_empty() => self.loosely(out, |l, out| l.stmt(piece, out)),
             Shape::Other => refused(),
         }
     }
 
-    /// Runs `lower` with what has a value though the order has not.
+    /// Runs `lower` with `loose` set, so that the statement can read hidden
+    /// variables.
     fn loosely(
         &mut self,
         out: &mut Vec<Step>,
@@ -258,7 +279,7 @@ impl Lower<'_> {
         done
     }
 
-    /// Lowers under the statement's `with`s.
+    /// Lowers a statement with its `with` modifiers.
     fn with_changes(
         &mut self,
         piece: &Piece,
@@ -299,7 +320,8 @@ impl Lower<'_> {
         let fails = seen.vars.iter().any(|(_, at)| *at == Place::Fixed);
         let mut names = BTreeMap::new();
         if negated {
-            // What it gives a value ends with it.
+            // Values that a negated statement gives to variables exist only
+            // inside the `not`, so these variables get names of their own.
             let mut times: BTreeMap<Var, usize> = BTreeMap::new();
             for (var, _) in seen.vars.iter().filter(|(var, _)| *var != ANY) {
                 *times.entry(*var).or_default() += 1;
@@ -317,7 +339,8 @@ impl Lower<'_> {
             (false, false) => l.equate(piece.exact, a, b, out),
             (false, true) => l.unequal(a, b, out),
             (true, _) => {
-                // As in `not_expr`: what is in the sides stands before the `not`.
+                // As in `not_expr`, the calls and references in the sides are
+                // evaluated before the `not`.
                 let mut kind = Kind::Unify(a.clone(), b.clone());
                 let lifting = std::mem::replace(&mut l.lifting, true);
                 let parts = l.parts(&mut kind, out);
@@ -339,7 +362,8 @@ impl Lower<'_> {
             self.unbind_to(mark);
             return Ok(());
         }
-        // What goes through keys has a value for all.
+        // A variable in the key of a reference gets a value that all statements
+        // can read, so it isn't hidden.
         let keys = |var: &Var| seen.vars.contains(&(*var, Place::Key));
         let mut hide: BTreeSet<Var> = self.trail[mark..].iter().copied().collect();
         if fails {
@@ -359,8 +383,9 @@ impl Lower<'_> {
         }
     }
 
-    /// `{y} = [1 | x]`, where `y` has no value: the sides are evaluated, and
-    /// are not equal.
+    /// Lowers an equation such as `{y} = [1 | x]`, where `y` has no value and
+    /// is in a set or an object key. Both sides are evaluated, and then the
+    /// statement fails, because the sides aren't equal.
     fn unequal(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         let lacks = |l: &Self, term: &Term, at: Option<Place>| {
             let mut seen = Seen::default();
@@ -371,7 +396,8 @@ impl Lower<'_> {
             })
         };
         let sides = [(a, b), (b, a)];
-        // `z == {y}` has an answer, with a value that no variable can have.
+        // `z == {y}` is true in OPA, with a value for `z` that a `Value` can't
+        // represent.
         for (one, other) in sides {
             if lacks(self, one, Some(Place::Fixed)) && lacks(self, other, None) {
                 return Err(Fail::Unsafe("_".into()));
@@ -384,7 +410,9 @@ impl Lower<'_> {
                 seen.side(side);
                 let vars = seen.vars.iter().filter(|(var, _)| *var != ANY);
                 open.extend(vars.map(|(var, _)| *var));
-                // One with a value from a part beside it is known in time.
+                // If such a variable is also in an open place of the same side,
+                // it can get its value there first, and the sides could be
+                // equal.
                 let twice = |var: &Var| {
                     let at = |place| seen.vars.contains(&(*var, place));
                     at(Place::Fixed) && at(Place::Open)
@@ -398,7 +426,8 @@ impl Lower<'_> {
                 out.push(Step::Defined(value));
             }
         }
-        // They have one for the steps behind this, which are never reached.
+        // The steps after `Step::Fail` never run, but the variables in them
+        // need a value.
         for var in open {
             if !self.is_bound(var) {
                 self.bind(var)?;
@@ -411,8 +440,8 @@ impl Lower<'_> {
     }
 }
 
-/// The term with other names for variables outside its comprehensions, none of
-/// which reads them.
+/// Returns the term with its variables replaced as in `names`. Comprehensions
+/// stay as they are, because none of them reads these variables.
 fn renamed(term: &Term, names: &BTreeMap<Var, Term>) -> Term {
     if names.is_empty() {
         return term.clone();
@@ -426,7 +455,10 @@ fn renamed(term: &Term, names: &BTreeMap<Var, Term>) -> Term {
             let pair = |(key, value): &(Term, Term)| (renamed(key, names), renamed(value, names));
             Term::Object(entries.iter().map(pair).collect())
         }
-        // Those that lack something in a reference or a call are refused.
+        // References, calls, and comprehensions stay as they are. `early` has
+        // already refused a missing variable in a call or at the start of a
+        // reference. A missing variable in the key of a reference gets its
+        // value from the iteration over the keys.
         term => term.clone(),
     })
 }

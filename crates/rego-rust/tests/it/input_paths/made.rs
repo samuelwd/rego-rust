@@ -1,16 +1,19 @@
-//! Made-up policies, held to what `Engine::input_paths` says of them.
+//! Tests `Engine::input_paths` with generated policies.
 //!
-//! The input is changed wherever no path leads, and the answer has to stay as it
-//! was. This knows nothing of how the paths are found or the input is read. To
-//! see that it notices a path that is missing, it takes paths away as well.
-//! `REGO_RUST_RUNS` sets how many policies are made.
+//! Each policy whose paths are known is evaluated with an input, and again
+//! after random changes outside the reported paths. The results must be the
+//! same. The code that makes the changes shares nothing with the code that
+//! finds the paths or reads the input. To check that the test detects a missing
+//! path, it also removes one path from the list, which must change some of the
+//! results. `REGO_RUST_RUNS` sets the number of generated policies.
 
 use rego_rust::{Engine, Options, Value, json};
 use std::collections::BTreeSet;
 
 type Paths = BTreeSet<Vec<Value>>;
 
-/// A small random generator (xorshift): the same seed gives the same policies.
+/// A small random number generator (xorshift). The same seed gives the same
+/// policies.
 struct Draw(u64);
 
 impl Draw {
@@ -29,13 +32,14 @@ impl Draw {
         list[self.below(list.len())]
     }
 
-    /// Whether something happens that does so once in so many times.
+    /// Returns `true` once in `times` calls on average.
     fn once_in(&mut self, times: usize) -> bool {
         self.below(times) == 0
     }
 }
 
-/// The data. Most of the scalars that are made up stand in it.
+/// The data of every evaluation. It contains most of the scalars that the
+/// generator uses.
 const GIVEN: &str = r#"{"given": {
     "pair": ["a", 1],
     "pairs": [["a", 1], ["b", 2], [0, 3], [1, 4], [true, 5]],
@@ -43,24 +47,25 @@ const GIVEN: &str = r#"{"given": {
 }}"#;
 
 const KEYS: [&str; 4] = ["a", "b", "c", "d"];
-/// How many rules each package has. A rule reads only those after it.
+/// The number of rules, and of functions, in each package. Within a package,
+/// each of them only reads those after it.
 const RULES: usize = 4;
 
-/// The same without a loop in it, where Rego takes none.
+/// Replaces the iterations in the text, for places where Rego allows none.
 fn single(text: &str) -> String {
     text.replace("[_]", "[0]")
 }
 
-/// Writes one policy.
+/// Generates one policy.
 struct Maker {
     draw: Draw,
-    /// The package and rule being written.
+    /// The package and the number of the rule that is being written.
     package: &'static str,
     rule: usize,
-    /// The variables that have a value there.
+    /// The variables that have a value at the current position.
     vars: Vec<String>,
     named: usize,
-    /// How often something is written that hides what is read, once in so many.
+    /// One in `wild` uses of the input is one whose path can't be determined.
     wild: usize,
 }
 
@@ -93,7 +98,9 @@ impl Maker {
         path
     }
 
-    /// What a later rule or function gives.
+    /// Returns a reference to a later rule or function. If there is none,
+    /// returns a reference to package `o`, or to the input if this rule is in
+    /// package `o`.
     fn other(&mut self, depth: usize) -> String {
         let later = self.rule + 1 + self.draw.below(RULES);
         let below = match self.draw.once_in(8) {
@@ -101,7 +108,8 @@ impl Maker {
             false => String::new(),
         };
         if later >= RULES {
-            // Package `o` has the last word: it reads nothing of `t`.
+            // The rules of package `o` don't read those of package `t`, so
+            // there is no recursion.
             return match (self.package, self.draw.below(3)) {
                 ("o", _) => self.input(),
                 (_, 0) => format!("data.o[{}]", self.input()),
@@ -209,7 +217,8 @@ impl Maker {
             }
             12 => self.replaced(),
             13 => {
-                // The input is part of what something else is matched with.
+                // The input is part of a pattern or key that is matched against
+                // `data`.
                 let var = self.fresh();
                 self.vars.push(var.clone());
                 let input = single(&self.input());
@@ -225,7 +234,8 @@ impl Maker {
         }
     }
 
-    /// A `with`, which has nothing of what its statement gives.
+    /// Returns a `with` modifier. It can't use the variables of its own
+    /// statement.
     fn with(&mut self) -> String {
         let value = single(&self.term(0));
         let later = self.rule + 1;
@@ -236,7 +246,8 @@ impl Maker {
         }
     }
 
-    /// A call of a function that has another, or a value, in its place.
+    /// Returns a call of a function that a `with` replaces with a value or
+    /// another function.
     fn replaced(&mut self) -> String {
         let (argument, value) = (self.input(), single(&self.term(0)));
         let later = self.rule + 1;
@@ -259,7 +270,8 @@ impl Maker {
         let mut out = Vec::new();
         let before = self.vars.len();
         for _ in 0..=self.draw.below(2) {
-            // What a `with` puts in place can't use what its statement gives.
+            // The `with` modifier can't use the variables of its own statement,
+            // so it's written first.
             let with = match self.draw.once_in(6) {
                 true => self.with(),
                 false => String::new(),
@@ -271,7 +283,7 @@ impl Maker {
                 || statement.contains(") or ");
             out.push(if bare { statement } else { statement + &with });
         }
-        // A variable has to be used.
+        // Rego refuses a variable that is never used.
         let new = &self.vars[before.min(self.vars.len())..];
         if !new.is_empty() {
             out.push(format!("[{}] != 0", new.join(", ")));
@@ -366,7 +378,7 @@ fn made(draw: &mut Draw) -> Value {
     json::parse(&text).expect("it is JSON")
 }
 
-/// What is at a path, if anything is.
+/// Returns the value at a path, or `None` if there is none.
 fn at<'v>(value: &'v Value, path: &[Value]) -> Option<&'v Value> {
     path.iter().try_fold(value, |value, key| {
         if let Some(mut entries) = value.entries() {
@@ -377,7 +389,7 @@ fn at<'v>(value: &'v Value, path: &[Value]) -> Option<&'v Value> {
     })
 }
 
-/// The value with everything changed that none of the paths leads to.
+/// Returns the value with random changes outside the paths.
 fn changed(draw: &mut Draw, value: &Value, paths: &[&[Value]]) -> Value {
     if paths.iter().any(|path| path.is_empty()) {
         return value.clone();
@@ -416,7 +428,8 @@ fn changed(draw: &mut Draw, value: &Value, paths: &[&[Value]]) -> Value {
         }
         return Value::array(kept);
     }
-    // Nothing is where the paths lead to, and nothing may be there afterwards.
+    // The value has none of the paths, so the changed value can't have any of
+    // them either.
     loop {
         let other = made(draw);
         if paths.iter().all(|path| at(&other, &path[..1]).is_none()) {
@@ -446,7 +459,8 @@ impl Case {
         let text = [maker.package("t"), maker.package("o")];
         let query = maker.query();
         let modules = [("t.rego", &*text[0]), ("o.rego", &*text[1])];
-        // Some have types that can't match, or a variable that has no value.
+        // Some policies don't load, because of types that can't match or a
+        // variable without a value.
         let engine = Engine::load(&modules).ok()?;
         let prepared = engine.query(&query).ok()?;
         Some(Case {
@@ -463,7 +477,8 @@ impl Case {
         format!("{results:?}")
     }
 
-    /// An input, and one changed outside the paths, with two answers.
+    /// Evaluates the policy with an input, and with a copy that is changed
+    /// outside the paths. Returns a description if the results differ.
     fn differs(&self, draw: &mut Draw, paths: &Paths) -> Option<String> {
         let text = made_object(draw, 2, 3);
         let input = json::parse(&text).expect("it is JSON");
@@ -506,7 +521,8 @@ fn nothing_outside_the_paths_is_ever_read() {
                 panic!("seed {seed}: an unreported path is read\n{found}");
             }
         }
-        // Without one of the paths it has to be noticed, now and then.
+        // If a path is missing from the list, some of the evaluations have to
+        // differ.
         if let Some(path) = paths.iter().nth(draw.below(paths.len().max(1))) {
             let mut fewer = paths.clone();
             fewer.remove(path);

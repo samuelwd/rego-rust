@@ -1,8 +1,8 @@
-//! Tokens into a module: packages, imports, rules and statements. `and`, `or`
-//! and `not` are in `parser/logic.rs`, terms in `parser/terms.rs`.
+//! Parses tokens into a module: its package, imports, rules, and statements. `and`, `or`,
+//! and `not` are in `parser/logic.rs`, and terms are in `parser/terms.rs`.
 //!
-//! Rego v1's grammar, as OPA 1.22.2 reads it, with the keywords that
-//! `import rego.v2` and `future.keywords.{and,or,not}` add.
+//! The grammar is that of Rego v1 in OPA 1.22.2, with the keywords that `import rego.v2` and
+//! `future.keywords.{and,or,not}` add.
 //! <https://www.openpolicyagent.org/docs/policy-language>
 
 mod logic;
@@ -17,19 +17,20 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, LoadError>;
 
-/// How deep terms and bodies may nest, a chain such as `a + b + c` included.
+/// The maximum depth of a term, including bodies inside comprehensions. Operators in a
+/// chain such as `a + b + c` add to the depth. Each `and` or `or` chain has this limit too.
 pub const MAX_DEPTH: u16 = 250;
 
-/// How many keys a path may have.
+/// The maximum number of keys in a path.
 pub const MAX_KEYS: usize = 500;
 
-/// Words that name nothing on their own.
+/// Words that can't be used as a name on their own.
 const KEYWORDS: [&str; 17] = [
     "as", "contains", "data", "default", "else", "every", "false", "if", "import", "in", "input",
     "not", "null", "package", "some", "true", "with",
 ];
 
-/// The keywords a module turned on by importing them.
+/// The keywords that a module enabled through imports.
 #[derive(Clone, Copy, Default)]
 struct Extra {
     and: bool,
@@ -40,38 +41,40 @@ struct Extra {
 pub struct Parser {
     file: Arc<str>,
     tokens: Arc<[Token]>,
-    /// What the tokens are, for an error at their end.
+    /// What the tokens form, such as `policy`, for an error message at their end.
     whole: &'static str,
     at: usize,
     extra: Extra,
-    /// How many terms the parser may still try. Reading some forms takes
-    /// trying one and going back, which nested could take exponential time.
+    /// How many more terms the parser can try. For some forms, the parser tries one reading
+    /// and goes back if it fails. If such forms are nested, that could take exponential
+    /// time without this limit.
     tries: usize,
-    /// How many terms and statements are open around this one.
+    /// How many terms and statements enclose the current one.
     open: u16,
     watch: Watch,
 }
 
-/// A whole module.
+/// Parses the text of a module.
 pub fn module(file: &str, text: &str) -> Result<Module> {
     let file: Arc<str> = file.into();
     let tokens = lexer::tokens(&file, text, &Watch::default())?.into();
     module_of(file, tokens)
 }
 
-/// The module that these tokens of the file are.
+/// Parses the tokens of a module.
 pub fn module_of(file: Arc<str>, tokens: Arc<[Token]>) -> Result<Module> {
     Parser::new(file, tokens).module()
 }
 
-/// The path that a module's package is written with, `data` included.
+/// Parses the package at the start of a module, and returns its path as written. The path
+/// starts with `data` only if the module says so.
 pub fn package(file: &str, text: &str) -> Result<Vec<Value>> {
     let file: Arc<str> = file.into();
     let tokens = lexer::tokens(&file, text, &Watch::default())?.into();
     Parser::new(file, tokens).package()
 }
 
-/// A query: a body with nothing around it.
+/// Parses a query, which is a body without braces.
 pub fn query(text: &str, stop: &Stop) -> Result<Vec<Stmt>> {
     let file: Arc<str> = "query".into();
     let watch = Watch::new(stop);
@@ -84,8 +87,9 @@ pub fn query(text: &str, stop: &Stop) -> Result<Vec<Stmt>> {
     Ok(body)
 }
 
-/// Whether this name with arguments after it reads as a call of it, in every
-/// module.
+/// Returns whether the name followed by `(...)` is parsed as a call of a function with this
+/// name in every module, whatever keywords the module imports. Always `false` if the first
+/// word of the name is a keyword, `and`, `or`, or `_`.
 pub fn calls(name: &str) -> bool {
     let first = name.split('.').next().unwrap_or_default();
     if KEYWORDS.contains(&first) || matches!(first, "and" | "or" | "_") {
@@ -116,7 +120,7 @@ impl Parser {
     }
 
     fn token(&self) -> &Token {
-        // The last token is End, and `next` never goes past it.
+        // This can't be out of bounds: the last token is `End`, and `next` never goes past it.
         &self.tokens[self.at]
     }
 
@@ -139,8 +143,9 @@ impl Parser {
         Err(LoadError::new(LoadCode::Parse, &self.here(), message))
     }
 
-    /// What OPA's parser takes and this one doesn't. It is no fault of the text,
-    /// so `rego.parse_module` says more than that there is no tree.
+    /// Returns an error for something that OPA's parser accepts and this one doesn't. Its
+    /// code is `Unsupported` and not `Parse`, so that `rego.parse_module` ends the evaluation
+    /// instead of treating the text as invalid.
     fn gap<T>(&self, message: impl Into<String>) -> Result<T> {
         Err(LoadError::new(LoadCode::Unsupported, &self.here(), message))
     }
@@ -149,8 +154,8 @@ impl Parser {
         matches!(&self.token().tok, Tok::Sym(s) if *s == symbol)
     }
 
-    /// Whether the token is this symbol with no white space before it: `[`
-    /// after a space starts an array, not a key.
+    /// Returns whether the token is this symbol and has no white space before it. For
+    /// example, `[` after a space starts an array and not a key.
     fn is_joined(&self, symbol: &str) -> bool {
         self.is(symbol) && !self.token().spaced
     }
@@ -180,7 +185,7 @@ impl Parser {
         }
     }
 
-    /// The error of a token that nothing here can start or continue with.
+    /// Returns the error for a token that isn't valid at this place.
     fn unexpected<T>(&self) -> Result<T> {
         let found = self.describe();
         let found = match self.token().tok {
@@ -197,8 +202,9 @@ impl Parser {
         self.unexpected()
     }
 
-    /// Whether the token is this word as a keyword. A word a `.`, `[` or `(`
-    /// follows at once is a name: `if.foo`, `contains("a", "b")`.
+    /// Returns whether the token is this word, used as a keyword. A word directly followed by
+    /// `.` or `[` is a name, as in `if.foo`. So is `contains` directly followed by `(`, as in
+    /// `contains("a", "b")`.
     fn is_word(&self, word: &str) -> bool {
         let Tok::Ident(name) = &self.token().tok else {
             return false;
@@ -229,7 +235,7 @@ impl Parser {
         self.error(format!("expected a name but found {}", self.describe()))
     }
 
-    /// The name after a `.`, which nothing may keep apart from it.
+    /// Reads the name after a `.`. There can't be white space between the two.
     fn joined_name(&mut self) -> Result<Name> {
         if self.token().spaced {
             return self.error("expected a name right after the `.`");
@@ -237,7 +243,7 @@ impl Parser {
         self.name()
     }
 
-    /// Whether a word is a keyword of this module, and so no name of its own.
+    /// Returns whether a word is a keyword in this module, and so can't be used as a name.
     fn is_keyword(&self, word: &str) -> bool {
         match word {
             "and" => self.extra.and,
@@ -247,7 +253,7 @@ impl Parser {
         }
     }
 
-    /// Whether the token starts a new line after the one before it.
+    /// Returns whether the token is on a later line than the end of the previous token.
     fn on_new_line(&self) -> bool {
         self.at == 0 || self.token().row > self.tokens[self.at - 1].end_row
     }
@@ -295,7 +301,7 @@ impl Parser {
         Ok(())
     }
 
-    /// A path of constant parts: `a.b["c"]`.
+    /// Reads a path of constant keys, such as `a.b["c"]`.
     fn path(&mut self) -> Result<Vec<Value>> {
         let mut path = vec![Value::string(self.name()?)];
         loop {
@@ -317,8 +323,9 @@ impl Parser {
         }
     }
 
-    /// `import data.a.b as c`. The keywords' own imports, in `Err`, leave
-    /// nothing but what they turn on and their name.
+    /// Reads an import, such as `import data.a.b as c`. Keyword imports return their location
+    /// and final name in the inner `Err`. They enable any additional keywords, such as `and`
+    /// in `future.keywords.and`. Rego v1 keywords such as `in` are already enabled.
     /// <https://www.openpolicyagent.org/docs/policy-reference/keywords/import>
     fn import(&mut self) -> Result<std::result::Result<Import, (Location, Name)>> {
         let location = self.here();
@@ -411,7 +418,8 @@ impl Parser {
             None
         };
         if let Some(message) = refused {
-            // OPA's parser takes `input` and `data`, and its compiler doesn't.
+            // In OPA, the parser accepts `input` and `data` as names, and the compiler
+            // refuses them.
             let code = match self.is_keyword(&name) {
                 true => LoadCode::Parse,
                 false => LoadCode::Compile,
@@ -421,7 +429,7 @@ impl Parser {
         let mut args = None;
         if self.is_joined("(") {
             self.next();
-            // Without arguments, `f()` is the rule `f`.
+            // `f()`, without arguments, is the same as the rule `f`.
             args = Some(self.list(")")?).filter(|args| !args.is_empty());
             if self.is_word("contains") {
                 return self.error("a function cannot be a set: unexpected contains keyword");
@@ -472,8 +480,8 @@ impl Parser {
         } else if value.is_none() && args.is_some() {
             return self.gap("a function must have a value or a body: `:=` or `if` expected");
         } else if value.is_none() && member.is_none() {
-            // `input.f` on a line of its own is a condition left outside the
-            // body above it, and no rule.
+            // A condition written after the end of a body, such as `x.f` on its own line,
+            // must not be taken for a rule without a value or body.
             return self
                 .error("rule must have a value or a body: `:=`, `contains` or `if` expected");
         }
@@ -490,7 +498,7 @@ impl Parser {
         })
     }
 
-    /// The `else`s of a rule, each after a body.
+    /// Reads the `else`s of a rule.
     fn elses(&mut self) -> Result<Vec<Else>> {
         let mut elses = Vec::new();
         loop {
@@ -515,7 +523,7 @@ impl Parser {
                 });
                 return Ok(elses);
             }
-            // Here braces are always a body.
+            // After `else ... if`, braces are always a body, unlike in `if_body`.
             let body = if self.is("{") {
                 self.braced()?
             } else {
@@ -529,9 +537,9 @@ impl Parser {
         }
     }
 
-    /// What follows `if`: one statement, or a body in braces. Braces that can
-    /// be read as a term are one, as `{x | ...}` and `{"a": x}` are, but for a
-    /// set: `{x}` is a body.
+    /// Reads what follows `if`: one statement, or a body in braces. Braces that can be read
+    /// as a term are a term, such as `{x | ...}` and `{"a": x}`. The exception is a set:
+    /// `{x}` is a body.
     fn if_body(&mut self) -> Result<Vec<Stmt>> {
         let braces = self.is("{");
         let back = self.at;
@@ -556,8 +564,9 @@ impl Parser {
         Ok(body)
     }
 
-    /// Statements up to the symbol that closes them, or to the end. A `;`
-    /// stands between two, and never after the last.
+    /// Reads statements up to the symbol `close`, which isn't consumed, or up to the end of
+    /// the tokens. Statements are separated by `;` or a new line. A `;` after the last
+    /// statement is an error.
     fn body(&mut self, close: Option<&str>) -> Result<Vec<Stmt>> {
         let closed = |parser: &Self| match close {
             Some(symbol) => parser.is(symbol),
@@ -581,7 +590,7 @@ impl Parser {
         }
     }
 
-    /// One statement and its `with`s.
+    /// Reads one statement and its `with` modifiers.
     fn statement(&mut self) -> Result<Stmt> {
         let location = self.here();
         let mut statement = if self.take_word("some") {
@@ -593,12 +602,12 @@ impl Parser {
             self.or_chain(first)?
         };
         self.attach(&mut statement)?;
-        // Whoever reads this one as an operand marks it.
+        // The caller sets `operand` if it reads this statement as an operand.
         statement.operand = false;
         Ok(statement)
     }
 
-    /// Gives a statement the `with`s that follow it.
+    /// Reads the `with` modifiers that follow a statement, and adds them to it.
     fn attach(&mut self, statement: &mut Stmt) -> Result<()> {
         if !self.is_word("with") {
             return Ok(());
@@ -622,8 +631,8 @@ impl Parser {
         Ok(with)
     }
 
-    /// Runs one more level of the grammar, within the depth limit and with
-    /// stack enough for it.
+    /// Runs `read` one nesting level deeper. Checks the depth limit, and allocates more stack
+    /// if necessary.
     fn nested<T>(&mut self, read: fn(&mut Self) -> Result<T>) -> Result<T> {
         self.spend()?;
         if self.open >= 2 * MAX_DEPTH {
@@ -635,7 +644,7 @@ impl Parser {
         out
     }
 
-    /// `some x, y`, `some x in xs` or `some k, v in xs`.
+    /// Reads what follows `some`, as in `some x, y`, `some x in xs`, or `some k, v in xs`.
     /// <https://www.openpolicyagent.org/docs/policy-reference/keywords/some>
     fn some(&mut self) -> Result<StmtKind> {
         let mut terms = vec![self.above_in()?];
@@ -661,7 +670,8 @@ impl Parser {
         Ok(StmtKind::Some(names))
     }
 
-    /// `every x in xs { ... }` or `every k, v in xs { ... }`.
+    /// Reads what follows `every`, as in `every x in xs { ... }` or
+    /// `every k, v in xs { ... }`.
     /// <https://www.openpolicyagent.org/docs/policy-reference/keywords/every>
     fn every(&mut self) -> Result<StmtKind> {
         let first = self.primary()?;
@@ -674,13 +684,14 @@ impl Parser {
             return self.error("expected `in` after the variables of `every`");
         }
         let domain = self.above_in()?;
-        let body = self.braced()?;
+        let body = self.nested(Self::braced)?;
         Ok(StmtKind::Every(key, value, domain, body))
     }
 }
 
-/// Whether OPA may take what was refused: reading it in another way as well
-/// would only hide that.
+/// Returns whether the error comes from a limit or gap of this engine, so that OPA might
+/// accept the text. The parser then returns the error at once: if it tried another reading of
+/// the text, it would hide the error.
 fn is_ours(error: &LoadError) -> bool {
     matches!(error.code, LoadCode::TooLarge | LoadCode::Unsupported)
 }

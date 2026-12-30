@@ -1,5 +1,6 @@
-//! Loops that are looked up in a table. Made-up ones are held against the
-//! plain loop and OPA in `rego-rust-bench`; here is what a host relies on.
+//! Tests of loops that the engine answers from a lookup table.
+//! `rego-rust-bench` compares generated loops with the plain loop and with OPA.
+//! These tests cover what a host relies on.
 
 use rego_rust::{Engine, Options, Value, json};
 
@@ -47,7 +48,7 @@ fn other_data_never_meets_the_table_of_the_data_before() {
     for _ in 0..20 {
         let want = r#"["new-1", "new-51", "new-101", "new-151"]"#;
         assert_eq!(ask(&engine, "roles", &new), want);
-        // A `with` puts other data in the place of a list that has a table.
+        // A `with` replaces a list that has a table.
         assert_eq!(ask(&engine, "guest", &new), r#"["guest"]"#);
         assert_eq!(ask(&engine, "part", &new), r#"["new-1"]"#);
     }
@@ -167,8 +168,8 @@ fn a_body_of_very_many_statements_loads_soon() {
     assert!(took < 20, "{took} s");
 }
 
-/// `[1.0]` finds an item of an array and `[1e0]` does not, though the numbers
-/// are equal: a table for the one never answers for the other.
+/// `[1.0]` finds an item of an array and `[1e0]` doesn't, although the numbers
+/// are equal. A table for one of them must not be used for the other.
 #[test]
 fn keys_that_are_equal_numbers_share_no_table() {
     let policy = r#"

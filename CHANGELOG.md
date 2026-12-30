@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version can contain breaking API changes.
 
+## 0.2.1
+
+- Fixes a stack overflow, which ends the process, when a policy has about 1,000 or more nested `every` bodies. `Engine::load` returns `policy_too_large`.
+- `time.parse_ns` refuses these times, as OPA does. It returned a time:
+  - An hour above 12 with a 12-hour layout: `13:04PM`
+  - A day of the year that the year doesn't have: `2021-366`
+  - A day of the year that isn't the given month and day
+- `Engine::query` loads a query with a nested body that declares a name of the query again, as OPA does: `x := 1; y := [x | x := 2]`. It returned `arg x redeclared`.
+- `strings.render_template` reads hexadecimal numbers of any length, and names with the letters of Go's version of Unicode. A text with an invalid escape makes the call fail, instead of ending the evaluation with `eval_internal_error`.
+- `rego-rust-server` uses audit-log 0.2.1. A local syslog socket that fails partway through a batch no longer loses records of the audit log.
+
 ## 0.2.0
 
 - The `fips` feature uses a FIPS 140-3 validated module, the OpenSSL FIPS Provider, for all cryptography. See [FIPS mode](docs/fips.md).

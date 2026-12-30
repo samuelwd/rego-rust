@@ -2,10 +2,11 @@
 //! language: characters, `.`, `[a-z]`, and `+` or `*` after one of these.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/regex>
 //!
-//! OPA asks yashtewari/glob-intersection v0.2.0. The answers here are its
-//! own, those included that a full intersection would settle otherwise. It
-//! tries every way two stars may share a text, which can take exponential
-//! time; here each pair of places is settled once.
+//! OPA uses yashtewari/glob-intersection v0.2.0. This module gives the same
+//! answers, including those that differ from a full intersection. OPA's library
+//! tries every way in which two starred tokens can share a text, which can take
+//! exponential time. Here, `flagged` computes each pair of remaining token
+//! ranges only once.
 
 use super::{Context, Failure, Out, text};
 use crate::value::Value;
@@ -22,7 +23,7 @@ enum Flag {
 enum Kind {
     Char(u32),
     Dot,
-    /// Ranges of characters, sorted and apart from one another.
+    /// Sorted ranges of characters that neither overlap nor touch.
     Set(Vec<(u32, u32)>),
 }
 
@@ -34,7 +35,7 @@ struct Token {
 pub fn matches(context: &mut Context, args: &[Value]) -> Out {
     let (left, right) = (text(args, 0)?, text(args, 1)?);
     context.tick((left.len() + right.len()) as u64)?;
-    // The characters, their tokens and the fewer ones that these come to.
+    // The memory for the characters, their tokens, and the simplified tokens.
     let each = size_of::<char>() + 2 * size_of::<Token>();
     context.room((left.len() + right.len()).saturating_mul(each))?;
     let globs = [
@@ -49,7 +50,7 @@ pub fn matches(context: &mut Context, args: &[Value]) -> Out {
     Ok(search.not_empty()?.into())
 }
 
-/// One character, and whether a `\` stood before it.
+/// Reads one character, and returns whether a `\` escaped it.
 fn character(input: &[char], at: &mut usize) -> Result<Option<(char, bool)>, String> {
     let Some(first) = input.get(*at) else {
         return Ok(None);
@@ -93,10 +94,10 @@ fn tokens(pattern: &str) -> Result<Vec<Token>, String> {
     Ok(out)
 }
 
-/// What follows a `[`, up to its `]`.
+/// Reads a set after its `[`, up to and including the `]`.
 fn set(input: &[char], at: &mut usize) -> Result<Kind, String> {
     let mut ranges: Vec<(u32, u32)> = Vec::new();
-    // The character a `-` would start a range at.
+    // The character that starts the range if a `-` follows.
     let mut previous = None;
     while let Some(read) = character(input, at)? {
         match read {
@@ -136,7 +137,7 @@ fn set(input: &[char], at: &mut usize) -> Result<Kind, String> {
     Err("found [ without matching ]".into())
 }
 
-/// Two flagged tokens of one kind side by side are one.
+/// Joins adjacent tokens of the same kind if both have a flag.
 fn simplified(tokens: Vec<Token>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     for token in tokens {
@@ -179,7 +180,8 @@ fn meet(a: &Token, b: &Token) -> bool {
     }
 }
 
-/// The rest of one pattern: which of the two it is, from where to where.
+/// The remaining tokens of one pattern: `glob` is the pattern's index, and
+/// `from..to` is the range of its tokens.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Rest {
     glob: usize,
@@ -230,7 +232,8 @@ impl<'a> Search<'a, '_> {
             }
             start += 1;
         }
-        // One token stays, so that neither rest is empty for that alone.
+        // Keep the last matching pair of tokens in the prefix so that
+        // trimming alone never leaves a pattern empty.
         start = start.saturating_sub(1);
         let mut cut = 0;
         while left.len() > start + cut
@@ -252,7 +255,7 @@ impl<'a> Search<'a, '_> {
         self.normal(left, right)
     }
 
-    /// Whether some text matches both rests.
+    /// Returns whether some text matches the remaining tokens of both patterns.
     fn normal(&mut self, a: Rest, b: Rest) -> Result<bool, Failure> {
         let mut i = 0;
         while i < a.len() && i < b.len() {
@@ -268,7 +271,7 @@ impl<'a> Search<'a, '_> {
         Ok(i == a.len() && i == b.len())
     }
 
-    /// The same when one of them starts with a flag.
+    /// Like `normal`, if at least one of the two starts with a flagged token.
     fn flagged(&mut self, a: Rest, b: Rest) -> Result<bool, Failure> {
         if let Some(known) = self.settled.get(&(a, b)) {
             return Ok(*known);

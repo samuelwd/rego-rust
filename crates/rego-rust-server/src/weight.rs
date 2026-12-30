@@ -1,18 +1,18 @@
-//! How much memory data takes, for `--data-bytes`. The text of JSON or YAML says little
-//! about that: `[],` takes 40 times its length.
+//! Estimates how much memory data takes, for `--data-bytes`. The length of JSON or YAML
+//! text is a poor estimate: `[],` takes 40 times its length.
 
 use rego_rust::{Value, json};
 
-/// What an array has for each item, and an object for each member.
+/// The bytes that an array uses for each item, and an object for each member.
 const ITEM: usize = 24;
 const MEMBER: usize = 2 * ITEM;
-/// What the engine keeps of an array or an object beside its list, and what it keeps of
-/// a text or a large number beside the characters.
+/// The bytes that the engine uses for an array or object besides its list, and for a
+/// string or large number besides its characters.
 const CONTAINER: usize = 80;
 const TEXT: usize = 16;
 const NUMBER: usize = 80;
 
-/// What an allocation takes of the heap.
+/// Returns the bytes that an allocation takes on the heap.
 fn heap(bytes: usize) -> usize {
     match bytes {
         0 => 0,
@@ -20,7 +20,8 @@ fn heap(bytes: usize) -> usize {
     }
 }
 
-/// About how much memory a value takes, together with its place in what holds it.
+/// Estimates how many bytes of memory a value takes, including its entry in the containing
+/// list.
 pub(crate) fn of(value: &Value) -> usize {
     ITEM + below(value)
 }
@@ -48,14 +49,15 @@ fn below(value: &Value) -> usize {
     }
 }
 
-/// About how much memory a value takes at a path that wasn't there.
+/// Estimates how many bytes of memory a value takes when it's added at a path that doesn't
+/// exist yet.
 pub(crate) fn at(path: &[String], value: usize) -> usize {
     let name = |name: &String| MEMBER + heap(TEXT + name.len()) + heap(CONTAINER) + 32;
     path.iter().map(name).fold(value, usize::saturating_add)
 }
 
-/// The same value in no more memory than it needs. A list that was read has room for up to
-/// twice its items, and for all members that were written twice.
+/// Returns the same value without unused capacity. A parsed list can have room for up to
+/// twice its items, and an object also for members that the text repeats.
 pub(crate) fn packed(value: &Value) -> Value {
     if let Some(items) = value.items() {
         Value::array(items.iter().map(packed).collect())

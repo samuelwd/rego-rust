@@ -1,5 +1,6 @@
-//! The FIPS build without its module. OpenSSL reads its configuration once for a
-//! process, so each case has a process of its own.
+//! Tests of the FIPS build in processes without a usable module, or with
+//! another provider or random number generator. OpenSSL reads its configuration
+//! once for each process, so each case runs in a process of its own.
 //!
 //! `scripts/fips-env.sh` writes the configurations and runs these tests.
 #![cfg(feature = "fips")]
@@ -23,7 +24,7 @@ const BROKEN: &[(&str, &str)] = &[("t.rego", "no policy")];
 
 type Way = fn(&[(&str, &str)]) -> Result<Engine, LoadError>;
 
-/// Every way to make an engine.
+/// Every function that creates an engine.
 const WAYS: [Way; 4] = [
     Engine::load,
     |modules| Engine::load_with_host(modules, Host::default()),
@@ -31,14 +32,15 @@ const WAYS: [Way; 4] = [
     |modules| Engine::load_unindexed_with_host(modules, Host::default()),
 ];
 
-/// The configurations' folder.
+/// Returns the folder of the OpenSSL configurations.
 fn folder() -> PathBuf {
     let folder = std::env::var_os("REGO_RUST_FIPS");
     let folder = folder.expect("run the tests of the FIPS build with scripts/fips-env.sh");
     PathBuf::from(folder)
 }
 
-/// Builds one of the C files in `module`, for the processes of one test.
+/// Compiles a C file of the folder `module` into a library for the processes of
+/// a test.
 fn library(source: &str, name: &str) -> PathBuf {
     let library = folder().join(format!("{name}.so"));
     let made = Command::new("cc")
@@ -54,18 +56,20 @@ fn library(source: &str, name: &str) -> PathBuf {
     library
 }
 
-/// Runs one of the tests below in a process with this configuration. `lose` is
-/// what the library does there.
+/// Runs one of the ignored tests below in a new process with this OpenSSL
+/// configuration. The process loads `library`, and `lose` selects what the
+/// library does.
 #[track_caller]
 fn alone(test: &str, configuration: &str, says: &str, (lose, library): (&str, &Path)) {
     let out = Command::new(std::env::current_exe().expect("the test knows its file"))
         .args(["--exact", test, "--ignored", "--nocapture"])
-        // An absolute path stands for itself.
+        // If `configuration` is an absolute path, `join` returns it unchanged.
         .env("OPENSSL_CONF", folder().join(configuration))
         .env("LD_PRELOAD", library)
         .env("LOSE", lose)
         .env("SAYS", says)
-        // What `second.c` has, where the configuration names it.
+        // Selects the algorithms of `second.c`, in a configuration that loads
+        // that provider.
         .env("SECOND", says)
         .output()
         .expect("the test runs itself");
@@ -96,12 +100,14 @@ fn without_the_module_nothing_loads() {
 #[ignore = "run by another test, in a process of its own"]
 fn nothing_loads() {
     let says = std::env::var("SAYS").expect("run by another test");
-    // What only makes keys makes these.
+    // `generate` stands for a provider that only generates Ed25519 keys.
     let says = says.replace("generate", "ED25519");
     let left = left();
-    // Twice: a first try must not leave the process in a state that passes.
+    // Load twice: a failed check must not change the state so that the next one
+    // passes.
     for way in WAYS.into_iter().chain(WAYS) {
-        // Before the policy is read.
+        // The check comes before the policy is parsed, so an invalid policy
+        // gives the same error.
         for modules in [PLAIN, BROKEN, &[]] {
             left.put();
             let error = way(modules).expect_err("it is refused");
@@ -113,7 +119,8 @@ fn nothing_loads() {
     }
 }
 
-/// OpenSSL's own provider may be there too, when the default property keeps it out.
+/// The second configuration also loads OpenSSL's `default` provider, which
+/// can't answer while the default property is set.
 #[test]
 fn a_process_that_stops_using_the_module_stops_every_operation() {
     let library = library("lose", "property");
@@ -127,7 +134,8 @@ fn a_process_that_stops_using_the_module_stops_every_operation() {
     }
 }
 
-/// `RAND_priv_bytes` asks neither the default property nor the module here.
+/// Neither the default property nor the module controls the generator of
+/// `RAND_priv_bytes` in these processes.
 #[test]
 fn random_bytes_come_from_the_module_whatever_the_host_does() {
     let library = library("lose", "random");
@@ -143,7 +151,7 @@ fn random_bytes_come_from_the_module_whatever_the_host_does() {
     }
 }
 
-/// What `second.c` can have.
+/// The algorithms that `second.c` can have.
 const KINDS: [&str; 12] = [
     "SHA1",
     "SHA256",
@@ -169,7 +177,8 @@ fn a_second_provider_that_says_it_is_approved_is_refused() {
         for name in KINDS.into_iter().chain(["generate"]) {
             alone("nothing_loads", configuration, name);
         }
-        // Without the keys nobody asks it, and every answer is the module's.
+        // OpenSSL doesn't use the signatures of a provider that doesn't have
+        // the kind of key, so every result comes from the module.
         alone(
             "signatures_alone_are_not_asked",
             configuration,
@@ -184,8 +193,8 @@ fn a_second_provider_that_says_it_is_approved_is_refused() {
     }
 }
 
-/// What a program gets that does without the check. It shows that the check is
-/// needed: a key that the module holds does not keep its MAC or its signature there.
+/// Shows why the checks are needed. Without them, OpenSSL uses the second
+/// provider for a MAC or a signature, even if the module holds the key.
 #[test]
 #[ignore = "run by another test, in a process of its own"]
 fn the_second_would_answer() {
@@ -232,7 +241,7 @@ fn the_second_would_answer() {
             context.derive_to_vec(&mut out).expect("a secret");
             assert_eq!(out, sevens);
         }
-        // It makes a key with nothing in it.
+        // This provider generates an empty key.
         _ => assert!(
             PKey::generate_ed25519()
                 .and_then(|key| key.raw_private_key())
@@ -241,7 +250,7 @@ fn the_second_would_answer() {
     }
 }
 
-/// What a host's own call of OpenSSL can leave on the thread.
+/// Returns an error that a program's own OpenSSL call can leave on the thread.
 fn left() -> ErrorStack {
     let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("a curve");
     let mut context = BigNumContext::new().expect("a context");
@@ -251,8 +260,8 @@ fn left() -> ErrorStack {
     left
 }
 
-/// What the host's own calls of OpenSSL left behind on the thread is not taken for
-/// an answer to ours.
+/// Errors that the program's own OpenSSL calls left on the thread don't affect
+/// the checks or the results.
 #[test]
 fn errors_that_the_host_left_change_nothing() {
     let left = left();
@@ -291,8 +300,8 @@ fn signatures_alone_are_not_asked() {
     }
 }
 
-/// The second provider comes after the policy was loaded, with one kind of key.
-/// What uses that kind stops, and only that.
+/// The program loads the second provider, with one kind of algorithm, after the
+/// policy. Only the operations that use this kind stop.
 #[test]
 #[ignore = "run by another test, in a process of its own"]
 fn one_kind_stops() {
@@ -343,7 +352,8 @@ fn one_kind_stops() {
     assert!(error.message.contains(&kind), "{error}");
 }
 
-/// An engine with a rule for this call, and a query for it and for its `not`.
+/// Returns an engine with one rule for this call and one for its `not`, and a
+/// query for each rule.
 fn ready(call: &str) -> (Engine, [Query; 2]) {
     let policy = format!("package t\np := {call}\nq if not {call}");
     let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
@@ -354,7 +364,8 @@ fn ready(call: &str) -> (Engine, [Query; 2]) {
     (engine, queries)
 }
 
-/// The UUIDs of a hundred evaluations that also compare two texts.
+/// Returns the UUIDs of 100 evaluations, each of which also calls
+/// `crypto.hmac.equal`.
 fn uuids() -> Vec<String> {
     let policy = "package t\np := uuid.rfc4122(\"a\") if crypto.hmac.equal(\"a\", \"a\")";
     let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
@@ -394,7 +405,7 @@ fn no_generator_but_the_modules() {
     assert_eq!(asked(), second);
 }
 
-/// Each function that asks the module for something, and `uuid.rfc4122`.
+/// Returns calls of functions that use the module.
 fn calls() -> Vec<String> {
     let secret = "a-made-up-secret";
     let config = format!(
@@ -416,7 +427,8 @@ fn calls() -> Vec<String> {
          {\"kty\": \"oct\", \"k\": \"YS1tYWRlLXVwLXNlY3JldA\"})"
             .to_string(),
     ];
-    // The private key 1, whose point is the curve's own, and RFC 8032's first one.
+    // The P-256 private key 1, whose public key is the base point, and the
+    // first Ed25519 key of RFC 8032.
     let ec = r#"{"kty": "EC", "crv": "P-256", "x": "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY",
         "y": "T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU", "d": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"}"#;
     let ed = r#"{"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
@@ -425,10 +437,11 @@ fn calls() -> Vec<String> {
         let header = format!("{{\"alg\": \"{alg}\"}}");
         calls.push(format!("io.jwt.encode_sign({header}, {{}}, {key})"));
     }
-    // A private key on P-384, whose point is worked out.
+    // A P-384 private key without its public key, which the module derives.
     let pem = "LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1ENENBUUVFTUFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFhQUhCZ1VyZ1FRQUlnPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo=";
     calls.push(format!("crypto.parse_private_keys(\"{pem}\")"));
-    // One right signature by each kind of key, and one chain for each.
+    // The first valid signature or certificate chain with each name in the
+    // recording.
     let recorded = include_str!("it/recorded/signatures.jsonl");
     let mut seen = Vec::new();
     for line in recorded.lines() {
@@ -465,7 +478,7 @@ fn everything_stops() {
     };
     assert!(evaluate(true).all(|(_, result)| result.is_ok()));
 
-    // `lose.c` takes the default property away.
+    // Calling `getppid` makes `lose.c` disable the default property.
     assert!(std::os::unix::process::parent_id() > 0);
     for strict in [false, true] {
         for (call, result) in evaluate(strict) {
@@ -480,8 +493,8 @@ fn everything_stops() {
     assert_eq!(error.code, LoadCode::Fips);
 }
 
-/// The check asks OpenSSL for things that it refuses. That must hold for many
-/// threads at once.
+/// The checks request algorithms that OpenSSL refuses. This has to work in many
+/// threads at the same time.
 #[test]
 fn many_threads_ask_at_once() {
     let policy =

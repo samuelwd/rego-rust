@@ -1,9 +1,9 @@
-//! Functions that the host adds.
+//! Tests of functions that the host adds.
 //!
-//! OPA's command line can't add one, so its own answers are those it gives with
-//! a built-in in the function's place: `recorded/custom.jsonl` holds them, and
-//! here the function does what the built-in does. For the rest the reference is
-//! OPA's source (`Function1` and `memoize` in `v1/rego/rego.go`,
+//! OPA's command line can't add a function, so OPA's results come from policies
+//! that use a built-in function instead (`recorded/custom.jsonl`), and the
+//! function here does the same as that built-in. For everything else, the
+//! reference is OPA's source (`Function1` and `memoize` in `v1/rego/rego.go`,
 //! `v1/topdown/builtins.go`; Apache 2.0) and its documentation:
 //! <https://www.openpolicyagent.org/docs/extensions>.
 
@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 type Given = Result<Option<Value>, FunctionError>;
 
-/// Does what `to_number` does with these texts.
+/// Does the same as `to_number` for the texts of these tests.
 fn number() -> Function {
     Function::new("acme.number", [Type::String], Type::Number, |args| {
         let text = args[0].as_str().unwrap_or_default();
@@ -28,7 +28,8 @@ fn number() -> Function {
     })
 }
 
-/// A function of any arguments that counts its calls.
+/// Returns a function that takes `parameters` arguments of any type, and a
+/// counter of its calls.
 fn counted(
     name: &str,
     parameters: usize,
@@ -54,8 +55,8 @@ fn run(engine: &Engine, input: &str, options: &Options) -> Result<Vec<Bindings>,
     engine.eval(&query, &empty(), Some(&input), options)
 }
 
-/// What `p` comes to, `undefined`, or the error's code, with the index and
-/// without it.
+/// Returns the value of `p`, `undefined`, or the code of the error. Checks that
+/// the result is the same with and without the index.
 #[track_caller]
 fn answer(policy: &str, functions: &[Function], input: &str, options: &Options) -> String {
     let policy = format!("package t\n{policy}");
@@ -91,7 +92,8 @@ fn a_function_is_where_a_built_in_can_be() {
                 Ok(value) => json::to_json(&value),
                 Err(_) => text(key).into(),
             };
-            // OPA's index passes over this rule, and its error in strict mode.
+            // OPA's index skips this rule, so OPA doesn't report its error in
+            // strict mode.
             if strict && policy.contains("input.nope ==") {
                 assert_eq!((&*ours, &*theirs), ("eval_builtin_error", "undefined"));
                 continue;
@@ -118,13 +120,13 @@ fn a_query_may_call_one() {
     assert_eq!(all.expect("it evaluates")[0]["x"], Value::from(1));
     let error = engine.query(r#"acme.number("3", 1, 2)"#).unwrap_err();
     assert_eq!(error.code, LoadCode::Type);
-    // Only the engine that has it knows it.
+    // Only an engine that was loaded with the function has it.
     let without = Engine::load(&[]).expect("it loads");
     let error = without.query(r#"acme.number("3")"#).unwrap_err();
     assert!(error.message.contains("undefined function acme.number"));
 }
 
-/// Names of the policy hide a function, as they do a built-in.
+/// A name in the policy hides a function, as it hides a built-in function.
 #[test]
 fn a_rule_hides_a_function() {
     let policy = "package t\nacme := 1\np := acme.number(\"3\")";
@@ -132,8 +134,8 @@ fn a_rule_hides_a_function() {
     assert!(error.message.contains("undefined function"), "{error}");
 }
 
-/// As `Memoize` in OPA: by the arguments as they are written, and what one call
-/// gave holds wherever the evaluation asks again.
+/// Like `Memoize` in OPA. Results are cached by the arguments as they are
+/// written, and hold for the whole evaluation.
 #[test]
 fn a_call_with_the_same_arguments_runs_once() {
     let policy = "a := acme.f(1)
@@ -166,7 +168,7 @@ fn a_nondeterministic_function_runs_each_time() {
     let policy = format!("package t\n{policy}");
     let engine = Engine::load_with_host(&[("t.rego", &policy)], host([next])).expect("it loads");
     let all = run(&engine, "{}", &Options::default()).expect("it evaluates");
-    // A rule keeps its value.
+    // A rule is evaluated once and keeps its value.
     assert_eq!(all[0]["x"].to_string(), "[0, 1, 2, 2]");
 }
 
@@ -195,7 +197,8 @@ fn an_error_that_halts_ends_every_evaluation() {
             assert_eq!(got, "eval_builtin_error", "{policy}");
         }
     }
-    // What each kind of index would pass over, the call before it unheard.
+    // For each kind of index, the index could skip these rules, but the call
+    // before the condition must still happen.
     for (condition, other) in [
         ("input.b == \"r\"", "input.b == \"a#\""),
         ("input.b == 0", "input.b == #"),
@@ -233,7 +236,8 @@ fn an_error_that_halts_ends_every_evaluation() {
             let input = r#"{"b": true, "l": ["x", "y"], "s": "xyz"}"#;
             let got = answer(&policy, &functions, input, &Options::default());
             assert_eq!(got, "eval_builtin_error", "{policy}");
-            // They do pass over it when it comes too late to be heard.
+            // The index does skip the rules if the call comes after the
+            // condition, because OPA doesn't make the call either.
             let halts = one(&format!("{condition}; acme.halt(1)"));
             let policy = format!("{asks}\n{halts}{others}");
             let got = answer(&policy, &functions, input, &Options::default());
@@ -241,7 +245,8 @@ fn an_error_that_halts_ends_every_evaluation() {
             assert_eq!(got, nothing, "{policy}");
         }
     }
-    // By its arguments, a function's rule is passed over before its body.
+    // A function's rule can be skipped because of its arguments, before its
+    // body is evaluated.
     let rules = (1..9).map(|at| format!("f({at}, x) if {{ acme.halt(1); x == {at} }}\n"));
     let rules = rules.collect::<String>();
     for (call, want) in [("f(3, 9)", "eval_builtin_error"), ("f(9, 9)", "true")] {
@@ -257,8 +262,8 @@ fn an_error_that_halts_ends_every_evaluation() {
     assert_eq!(error.message, "acme.halt: no");
 }
 
-/// The index and the lookups pass over rules and members. None of what they
-/// pass over may be a call that ends the evaluation where OPA would make it.
+/// The index and the lookup tables skip rules and members. They must not skip a
+/// call that would end the evaluation in OPA.
 #[test]
 fn no_shortcut_hides_a_call() {
     let (f, calls) = counted("acme.f", 1, |args| {
@@ -325,7 +330,8 @@ fn types_are_held() {
     ];
     let strict = Options::default().with_strict(true);
     let lax = Options::default();
-    // An argument whose type only the evaluation knows, as with a built-in.
+    // The type of this argument is only known during the evaluation, as can
+    // happen with a built-in function.
     let given = r#"{"x": 1}"#;
     assert_eq!(
         answer("p := acme.number(input.x)", &functions, given, &lax),
@@ -343,7 +349,7 @@ fn types_are_held() {
         answer("p := acme.set({1})", &functions, "{}", &strict),
         "[1]"
     );
-    // A result that breaks its word is a fault of the program's.
+    // A result of the wrong type is an error in the host's program.
     assert_eq!(
         answer("p if not acme.text()", &functions, "{}", &lax),
         "eval_internal_error"
@@ -357,7 +363,9 @@ fn types_are_held() {
     );
 }
 
-/// A function could read such a string as none at all.
+/// For a string that isn't valid UTF-8, `as_str` returns `None`, as if there
+/// were no string. The evaluation must therefore end before such a string
+/// reaches a function of the host.
 #[test]
 fn a_string_that_is_not_text_never_reaches_a_function() {
     let (f, calls) = counted("acme.f", 1, |_| Ok(None));
@@ -391,7 +399,8 @@ fn results_are_held_to_the_limits() {
         "depth_exceeded"
     );
 
-    // The parts are shared, so the value is far larger than what it takes.
+    // The parts are shared, so the value is far larger than the memory it
+    // takes.
     let long = |doubled: usize| {
         let make = move |_: &[Value]| {
             let text = Value::from("a".repeat(1000));
@@ -416,7 +425,8 @@ fn results_are_held_to_the_limits() {
     );
 }
 
-/// The fewest steps and the least size an evaluation ends with.
+/// Returns the smallest limits on steps and size with which the evaluation
+/// succeeds.
 fn least(policy: &str, function: &Function, input: &str) -> (u64, u64) {
     let policy = format!("package t\n{policy}");
     let modules = [("t.rego", policy.as_str())];
@@ -461,7 +471,7 @@ fn a_call_counts_by_its_arguments_and_its_result() {
         least(policy, &none, &of(16)),
         least(policy, &none, &of(160_016)),
     );
-    // One step for 16 bytes, and nothing made.
+    // One step for every 16 bytes, and no additional size.
     assert_eq!(large.0 - small.0, 10_000);
     assert_eq!(large.1, small.1);
     let (small, large) = (
@@ -470,7 +480,7 @@ fn a_call_counts_by_its_arguments_and_its_result() {
     );
     assert_eq!(large.0 - small.0, 2 * 10_000);
     assert!((159_000..161_000).contains(&(large.1 - small.1)));
-    // What is kept for a call counts, whatever it gives.
+    // The cache entry of a call counts, even if the call has no value.
     let many = "p := count([x | some x in numbers.range(1, 1000); not acme.f(x)])";
     let without = "p := count([x | some x in numbers.range(1, 1000); not false])";
     assert!(least(many, &none, "{}").1 > least(without, &none, "{}").1 + 100_000);
@@ -546,7 +556,7 @@ fn a_function_that_no_policy_could_call_is_refused() {
     }
 }
 
-/// An evaluation that ends in a panic of the function's leaves the engine whole.
+/// If a function panics during an evaluation, the engine still works afterward.
 #[test]
 fn an_engine_can_be_used_after_a_panic() {
     fn safe<T: Send + Sync + std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}

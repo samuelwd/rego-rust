@@ -19,7 +19,8 @@ spec:
       volumeMounts:
         - name: socket
           mountPath: /run/rego
-          # Lets it connect, but not replace the socket.
+          # With this, the application can connect to the socket, but can't
+          # replace it.
           readOnly: true
   volumes:
     - name: socket

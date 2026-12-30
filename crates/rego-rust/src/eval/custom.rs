@@ -1,4 +1,4 @@
-//! Calls of the functions that the host adds.
+//! Calls of the functions that the host provides.
 
 use super::memo::Memo;
 use super::{LIST, Machine, Res, held};
@@ -7,24 +7,26 @@ use crate::error::{EvalCode, Fault};
 use crate::ir::Custom;
 use crate::value::Value;
 
-/// What the calls so far gave.
+/// The results of earlier calls.
 pub type Answers = Memo<Answer>;
 
 #[derive(Clone)]
 pub enum Answer {
     Value(Value),
     Undefined,
-    /// An error, and whether it ends the evaluation when it is not strict.
+    /// An error message, and whether the error ends the evaluation even without
+    /// strict mode.
     Error(String, bool),
 }
 
 impl Machine<'_> {
-    /// Calls a function of the host's. It costs by all that is in the arguments
-    /// and in the result: a function can go through both, and what it makes was
-    /// counted nowhere else.
+    /// Calls a host function or reuses a cached answer. Reading the arguments
+    /// costs steps. A newly returned value costs steps and memory for its full
+    /// contents because the evaluator hasn't counted the nested values yet.
     #[cold]
     pub(super) fn custom(&mut self, custom: Custom, args: &[Value]) -> Res<Option<Value>> {
-        // Of the program, and not of the machine, which is changed below.
+        // Borrows from the program and not from the machine, which is changed
+        // below.
         let program = self.program;
         let internal = |why: &str| Err(Fault::new(EvalCode::Internal, why));
         let Some(function) = program.cache.host.functions.get(usize::from(custom.id)) else {
@@ -49,7 +51,8 @@ impl Machine<'_> {
             let message = format!("{name}: operand {} must be {wanted} but got {got}", at + 1);
             return Err(Fault::new(EvalCode::Type, message));
         }
-        // OPA goes by the arguments' text, and so `1` and `1.0` are two.
+        // OPA compares the arguments by their text, so `1` and `1.0` are
+        // different here.
         let new = || Box::new(Answers::new(true));
         let which = usize::from(custom.id);
         let mut place = None;
@@ -77,7 +80,8 @@ impl Machine<'_> {
                     return Err(Fault::new(EvalCode::Internal, message));
                 }
                 let value = self.made(value)?;
-                // What `made` counts is the value without those in it.
+                // `made` only counts the value itself, without the values in
+                // it.
                 let below = value.size().saturating_sub(held(&value));
                 self.context.grow(below)?;
                 self.context.tick(value.size() / 16)?;
@@ -92,7 +96,7 @@ impl Machine<'_> {
         self.answered(name, answer)
     }
 
-    /// What a call comes to.
+    /// Returns the result of a call.
     fn answered(&self, name: &str, answer: Answer) -> Res<Option<Value>> {
         match answer {
             Answer::Value(value) => Ok(Some(value)),

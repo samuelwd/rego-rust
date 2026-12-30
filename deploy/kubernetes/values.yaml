@@ -1,4 +1,4 @@
-# The values that rego-rust-server.yaml is rendered with, by deploy/render.sh.
+# deploy/render.sh renders rego-rust-server.yaml with these values.
 image:
   repository: registry.example.com/rego-rust-server
 policies:

@@ -1,7 +1,8 @@
-//! Strings that are not UTF-8. `recorded/raw.jsonl` holds OPA's answers for
-//! the built-ins; here is what must hold whichever they are: no such string is
-//! taken for another, for text or for no string, and a built-in that does not
-//! read them ends the evaluation.
+//! Tests of strings that aren't valid UTF-8. `recorded/raw.jsonl` has OPA's
+//! results for the built-in functions. These tests check what must always hold:
+//! such a string is never confused with another string, with valid text, or
+//! with a value that isn't a string, and a built-in function that doesn't
+//! support it ends the evaluation.
 
 use super::{empty, evaluated, p};
 use rego_rust::{Engine, EvalCode, Options, Value, ValueRef, json};
@@ -15,7 +16,8 @@ fn object(entries: &[(&str, Value)]) -> Value {
     Value::object(entries.collect())
 }
 
-/// What `p` ends with, given this input.
+/// Returns the code of the error that ends the evaluation of `p` with this
+/// input, or `None` if there is none.
 #[track_caller]
 fn code(rule: &str, input: &Value) -> Option<EvalCode> {
     let policy = format!("package t\n{rule}");
@@ -60,7 +62,7 @@ fn strings_stand_in_the_order_of_their_bytes() {
     let listed: Vec<_> = set.items().expect("a set").iter().collect();
     let wanted: Vec<_> = ordered.iter().map(|b| raw(b)).collect();
     assert_eq!(listed, wanted.iter().collect::<Vec<_>>());
-    // Every member is found, whichever its kind.
+    // Every member is found, whether or not it is valid UTF-8.
     let entries = ordered
         .iter()
         .zip(0_i64..)
@@ -124,7 +126,8 @@ fn what_reads_no_such_string_ends_the_evaluation() {
     }
 }
 
-/// However a value is made, the gate sees the string in it.
+/// The check for such strings must find them in every value, however the value
+/// was created.
 #[test]
 fn no_way_of_making_a_value_hides_such_a_string() {
     let bad = raw(b"a\xff");
@@ -264,14 +267,15 @@ fn what_leaves_the_engine_is_text() {
         (raw(b"k\xfe"), raw(b"\xe2\x82")),
         (raw(b"k\xff"), 1.into()),
     ]);
-    // Go writes both, though they are one key now.
+    // Go writes both entries, although their keys are now equal.
     let text = "{\"k\u{fffd}\":\"\u{fffd}\u{fffd}\",\"k\u{fffd}\":1}";
     assert_eq!(json::to_json(&value), text);
     // Rego's notation shows the bytes.
     assert_eq!(p("p := base64.decode(\"/w==\")"), r#""\xff""#);
 }
 
-/// What holds of any two strings. The fuzz target `builtins` asks the same.
+/// Tests properties of pairs of generated strings. The fuzz target `builtins`
+/// checks most of them too.
 #[test]
 fn any_two_strings_keep_their_bytes() {
     let policy = r#"package t
@@ -321,7 +325,8 @@ p if {
     }
 }
 
-/// However little of the stack the steps before it have left.
+/// The loops before the call make it run at different depths of the stack, to
+/// test that the space that is left doesn't matter.
 #[test]
 fn a_value_that_nests_deep_has_room_with_such_a_string_in_it() {
     let nest = |level: fn(Value) -> Value| (0..990).fold(raw(b"\xff"), |below, _| level(below));

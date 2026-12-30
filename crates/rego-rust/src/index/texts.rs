@@ -1,15 +1,16 @@
-//! Many constant texts looked for in one text at once: those it starts or
-//! ends with, and those within it.
+//! Searches one text for many constant texts at once: those that it starts with, ends
+//! with, or contains.
 
 use super::{Hits, Rules, Stop};
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
 use std::collections::BTreeMap;
 
-/// Texts that another may start with, or, each written backwards, end with.
+/// A set of prefixes, or of suffixes, which are stored reversed.
 ///
-/// They are sorted, and each knows the longest other one that it starts with
-/// itself. All that a text starts with are on the way up from the last one
-/// that sorts no later than it does.
+/// The list is sorted, and each entry links to the longest other entry that is a prefix
+/// of it (`above`). To find all prefixes of a text, take the last entry that sorts
+/// before the text or is equal to it, and follow its links. Every prefix of the text is
+/// on that chain.
 #[derive(Debug, Default)]
 pub struct Affixes {
     list: Vec<Affix>,
@@ -62,13 +63,13 @@ impl Affixes {
         self.list.is_empty()
     }
 
-    /// Steps to count for one lookup.
+    /// Returns the number of steps to count for one lookup.
     pub fn cost(&self, text: &str) -> u64 {
         text.len().min(self.longest) as u64 / 16
     }
 
     pub fn find<'i>(&'i self, text: &str, hits: &mut Hits<'i>) -> Result<(), Stop> {
-        // Nothing past the longest matters, however long the text is.
+        // Only as many bytes as the longest entry has can matter, even in a long text.
         let bytes = text.as_bytes();
         let near = bytes.len().min(self.longest);
         let turned: Vec<u8>;
@@ -99,23 +100,23 @@ impl Affixes {
     }
 }
 
-/// How many distinct texts make one pass over a long text worth it: with
-/// fewer, looking for each by itself is as quick.
+/// The number of distinct texts from which one pass over a long text is worth its cost.
+/// With fewer texts, searching for each one separately is as fast.
 const MANY: usize = 32;
 
-/// Texts that may be anywhere within another.
+/// A set of texts to search for anywhere in another text.
 #[derive(Debug)]
 pub struct Inner {
     search: AhoCorasick,
-    /// By the number the search gives each text.
+    /// The rules of each text, by the text's pattern number in `search`.
     rules: Vec<Rules>,
 }
 
 impl Inner {
-    /// None when the texts are more than the search takes.
+    /// Returns `None` if the texts are too many or too long for the search library.
     pub fn new(texts: BTreeMap<Box<str>, Rules>) -> Option<Inner> {
-        // This kind takes a few bytes for each byte of the texts. The faster
-        // one takes up to a thousand.
+        // This kind of automaton takes a few bytes for each byte of the texts. The
+        // faster kind takes up to a thousand.
         let search = AhoCorasick::builder()
             .kind(Some(AhoCorasickKind::ContiguousNFA))
             .build(texts.keys().map(|text| text.as_bytes()))
@@ -126,15 +127,16 @@ impl Inner {
         })
     }
 
-    /// Whether one pass over the text beats looking for each text in it.
+    /// Returns whether one pass over the text is faster than searching for each constant
+    /// text separately.
     pub fn pays(&self, text: &str) -> bool {
         self.rules.len() >= MANY || text.len() <= 64 * self.rules.len()
     }
 
     pub fn find<'i>(&'i self, text: &str, hits: &mut Hits<'i>) -> Result<(), Stop> {
         for found in self.search.find_overlapping_iter(text) {
-            // A text found twice counts twice against the room there is, so a
-            // text made of repeats ends the search early.
+            // Every occurrence counts against the room in `hits`, so a text that repeats
+            // the same constant many times ends the search early.
             hits.add(&self.rules[found.pattern().as_usize()])?;
         }
         Ok(())

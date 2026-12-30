@@ -1,4 +1,5 @@
-//! What a client that doesn't wait for its answer leaves behind.
+//! What happens to the evaluations of a client that disconnects before its
+//! response.
 
 use std::io::Write as _;
 use std::time::Duration;
@@ -7,7 +8,8 @@ use crate::support::{
     JSON, OPA_LOG, PATIENT, PRINTS, SLOW, Server, folder, folder_with, message, until, with_n,
 };
 
-/// One that nothing interrupts, for a long text.
+/// Evaluates a regular expression that can't be interrupted, and that takes long
+/// for a long text.
 const SEARCH: &str = r#"package app
 
 default allow := false
@@ -22,7 +24,7 @@ found := is_found if {
 
 const THREADS: [&str; 2] = ["--threads", "2"];
 
-/// The time that an evaluation has is far longer than this waits.
+/// The evaluation's own time limit is far longer than this test waits.
 #[test]
 fn an_evaluation_ends_when_its_client_has_gone() {
     let server = Server::start(
@@ -42,7 +44,8 @@ fn an_evaluation_ends_when_its_client_has_gone() {
     server.wait_until_begun(2);
     drop(clients);
     assert_eq!(server.decide(&with_n(1)).status, 200);
-    // The log has these too, though nobody has got them.
+    // The log also contains the cancelled decisions, although no client received
+    // them.
     let lines = server.decisions(3);
     let ended = lines.iter().filter(|line| line.contains("cancelled"));
     assert_eq!(ended.count(), 2, "{lines:?}");
@@ -52,7 +55,8 @@ fn an_evaluation_ends_when_its_client_has_gone() {
     );
 }
 
-/// Calls that nobody waits for any more count for the client that has left them.
+/// Calls that continue after their client disconnects still count toward that
+/// client's limit.
 #[test]
 fn a_client_does_not_fill_the_engine_with_calls() {
     let (one, other) = (
@@ -66,7 +70,8 @@ fn a_client_does_not_fill_the_engine_with_calls() {
         &folder_with(SEARCH),
         &[&PATIENT[..], &THREADS, &tokens, &[PRINTS]].concat(),
     );
-    // A search remembers what it has seen, so the text never repeats itself.
+    // The text is pseudorandom, because the search caches states and would be
+    // fast on a repetitive text.
     let mut last = 7_u32;
     let bits: String = (0..1 << 20)
         .map(|_| {
@@ -80,7 +85,7 @@ fn a_client_does_not_fill_the_engine_with_calls() {
         let headers = [JSON, ("Authorization", &*authorization)];
         server.post("/v1/data/app/found", &headers, body(length).as_bytes())
     };
-    // The pattern is compiled, and kept.
+    // The first call compiles the pattern, which is then cached.
     assert_eq!(ask(one, 20_000).status, 200);
     let authorization = format!("Bearer {one}");
     let headers = [JSON, ("Authorization", &*authorization)];
@@ -91,12 +96,12 @@ fn a_client_does_not_fill_the_engine_with_calls() {
         body(1 << 20).as_bytes(),
     );
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    // The first evaluation was the one above.
+    // The call above was the first evaluation.
     for call in 2..16.max(cores * 4) + 6 {
         let mut client = server.connect();
         client.write_all(&long).expect("a request");
         server.wait_until_begun(call);
-        // From the message to the search it takes no time.
+        // The search starts right after the message is printed.
         std::thread::sleep(Duration::from_millis(50));
     }
     let busy = until("its share", || {

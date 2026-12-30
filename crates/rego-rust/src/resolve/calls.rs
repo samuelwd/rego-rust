@@ -1,4 +1,4 @@
-//! The functions that calls name, and what `with` replaces.
+//! Resolves the functions that are called, and the targets and values of `with`.
 
 use super::names::{self, Reach};
 use super::{Domain, Resolver, Result, fail};
@@ -13,11 +13,11 @@ use crate::value::{Repr, Value};
 use std::collections::HashSet;
 
 impl Resolver<'_> {
-    /// The function a call names, and how many arguments it takes.
+    /// Returns the function with this name, and its number of parameters.
     ///
-    /// A variable, a rule or an import hides the built-in functions that begin
-    /// with its name, those behind the operators among them: `startswith :=
-    /// false` leaves no `startswith("a", "a")`, and `lt := 1` no `1 < 2`.
+    /// A variable, rule, or import hides every built-in function whose name starts with the
+    /// same part. This includes the functions of operators. After `startswith := false`, the
+    /// call `startswith("a", "a")` is an error, and after `lt := 1`, so is `1 < 2`.
     pub(super) fn callee(&self, name: &[Name], at: &Location) -> Result<(Callee, usize)> {
         let undefined = |name: String| {
             let message = format!("undefined function {name}");
@@ -64,8 +64,8 @@ impl Resolver<'_> {
         undefined(name)
     }
 
-    /// Refuses `=` and `:=` where a rule or a variable has taken the name of
-    /// the function behind them.
+    /// Refuses `=` or `:=` if a rule, import, or variable has the name of the operator's
+    /// function (`eq` or `assign`).
     pub(super) fn is_free(&self, name: &str, at: &Location) -> Result<()> {
         let name: Name = name.into();
         if self.find(&name).is_some() || self.global(&name).is_some() {
@@ -75,8 +75,9 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    /// Refuses a built-in that isn't among those the host allows, which OPA then
-    /// doesn't know either. A function that the host adds is always allowed.
+    /// Refuses a built-in function that `Host::allowed_builtins` doesn't have,
+    /// with the error that OPA returns for an unknown function. Functions that
+    /// the program added are always allowed.
     pub(super) fn is_allowed(&self, name: &str, at: &Location) -> Result<()> {
         if self.symbols.host.allows(name) || function::find(self.added(), name).is_some() {
             return Ok(());
@@ -85,8 +86,9 @@ impl Resolver<'_> {
         Err(LoadError::new(LoadCode::Type, at, message))
     }
 
-    /// The call of `print` that a statement is, or that it is a plain `not` of. As
-    /// in OPA, the `not` and any `with` of it go: it always holds.
+    /// Returns the location and arguments of a built-in `print` call, either on its own or
+    /// under Rego v1 `not`. As in OPA, that `not` and any `with` have no effect. The statement
+    /// always holds.
     pub(super) fn print<'t>(&self, stmt: &'t ast::Stmt) -> Option<(&'t Location, &'t [ast::Term])> {
         match &stmt.kind {
             StmtKind::Term(term) => match &term.kind {
@@ -107,8 +109,9 @@ impl Resolver<'_> {
         }
     }
 
-    /// Each argument of `print` as the set of its values. The statements above have
-    /// to give it all it reads.
+    /// Resolves the arguments of `print`, each as the set of its values. Fails if an argument
+    /// has a `_` outside a nested body, or a variable that can't have a value there
+    /// (`is_from_before`).
     pub(super) fn printed(&mut self, args: &[ast::Term], at: &Location) -> Result<Kind> {
         for arg in args {
             let mut used = Vec::new();
@@ -122,9 +125,9 @@ impl Resolver<'_> {
         Ok(Kind::Print(sets.collect::<Result<_>>()?))
     }
 
-    /// Notes the variables that a call of `print` uses, also where the call is left
-    /// out: as in OPA, that may be the one use of a variable that a bare `some` or an
-    /// `every` has. Refuses one that the body declares further down.
+    /// Records the variables that a call of `print` uses, even if the call is then removed. As
+    /// in OPA, this can be the only use of a variable that `some` or `every` declares. Fails if
+    /// a later statement of the body declares one of the variables.
     pub(super) fn used_by_print(&mut self, args: &[ast::Term], at: &Location) -> Result<()> {
         let mut direct = Vec::new();
         args.iter()
@@ -144,7 +147,7 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    /// The domain of an `every`.
+    /// Resolves the domain of an `every`.
     pub(super) fn domain(&mut self, term: &ast::Term) -> Result<Term> {
         let inner = Domain {
             from: self.scopes.len(),
@@ -159,11 +162,11 @@ impl Resolver<'_> {
         term
     }
 
-    /// Whether the name is a variable from outside the domain of the `every` this is
-    /// in, and not an argument of the rule. OPA doesn't let `print` have one in a
-    /// comprehension of the domain, unless a statement above it there reads it
-    /// (`rewritePrintCalls` in `v1/ast/compile.go` goes through the body of an
-    /// `every`, and comes to the domain by itself).
+    /// Returns whether the name is a variable from outside the domain of the current `every`,
+    /// and isn't an argument of the rule or already read in the current comprehension. In a
+    /// comprehension of the domain, OPA refuses such a variable in a call of `print`
+    /// (`rewritePrintCalls` in `v1/ast/compile.go` processes the domain separately from the
+    /// statements before the `every`).
     fn is_from_before(&self, name: &Name) -> bool {
         let (Some(domain), Some((scope, var))) = (&self.domain, self.find(name)) else {
             return false;
@@ -171,7 +174,7 @@ impl Resolver<'_> {
         (1..domain.from).contains(&scope) && !domain.read.contains(&var)
     }
 
-    /// `with target as value`.
+    /// Resolves `with target as value`.
     /// <https://www.openpolicyagent.org/docs/policy-reference/keywords/with>
     pub(super) fn with(&mut self, (target, value): &(ast::Term, ast::Term)) -> Result<With> {
         let at = &target.location;
@@ -179,7 +182,7 @@ impl Resolver<'_> {
             Some(name) if !matches!(&*name[0], "input") => name,
             _ => Vec::new(),
         };
-        // A function of the policy or a built-in, replaced by another or a value.
+        // The target is a function, which is replaced by another function or a value.
         if !name.is_empty()
             && let Some(callee) = self.function(&name)
         {
@@ -259,7 +262,7 @@ impl Resolver<'_> {
         })
     }
 
-    /// Refuses a built-in the host has not turned on.
+    /// Refuses a built-in function that the host hasn't enabled.
     fn refuse_off(&self, name: &str, at: &Location) -> Result<()> {
         match builtins::off(name, &self.symbols.host) {
             Some(why) => refuse(name, why, at),
@@ -272,7 +275,7 @@ impl Resolver<'_> {
     }
 }
 
-/// Refuses a built-in OPA has and this engine lacks.
+/// Refuses a built-in function of OPA that this engine doesn't support.
 fn refuse_unsupported(name: &str, at: &Location) -> Result<()> {
     match builtins::unsupported(name) {
         Some(why) => refuse(name, why, at),

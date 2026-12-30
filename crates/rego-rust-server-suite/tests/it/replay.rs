@@ -1,5 +1,5 @@
-//! A server for one case. It knows what the case will send and plays back
-//! what was recorded, with a fault if one is planted.
+//! A server for one case. It expects exactly the requests of the case and plays
+//! back the recorded answers, with a fault if one is planted.
 
 use rego_rust_server_suite::case::{Answer, Case, Folder, Step};
 use rego_rust_server_suite::run::{Judged, Options, Servers, run};
@@ -18,27 +18,29 @@ pub enum Fault {
     HeaderExtra,
     BodyChanged,
     BodyMissing,
-    /// Fewer bytes than announced, then the end of the connection.
+    /// Fewer bytes than announced, and then the connection ends.
     BodyCut,
-    /// Bytes after the answer.
+    /// Extra bytes after the answer.
     TooMuch,
-    /// The end of the connection instead of an answer.
+    /// The connection ends without an answer.
     NoAnswer,
-    /// Nothing, on a connection that stays open.
+    /// No answer, on a connection that stays open.
     Silence,
     /// A compressed body with a wrong checksum.
     BadGzip,
-    /// The answers of a pipeline in the opposite order.
+    /// The answers to pipelined requests in the opposite order.
     WrongOrder,
-    /// Closes what should stay open, and the other way round.
+    /// The server closes a connection that should stay open, or keeps one open
+    /// that it should close.
     WrongEnd,
-    /// Not a fault: the texts that a server may word in its own way.
+    /// Not a fault: other wording in the texts that a server may word
+    /// differently.
     OtherWording,
 }
 
-/// Runs one case against a server that has the fault in the answer at
-/// `place`, counted over the whole case. Returns `None` when that answer has
-/// nothing for the fault to change.
+/// Runs one case against a server that has the fault in the answer at `place`,
+/// counted over the whole case. Returns `None` if the fault can't change that
+/// answer.
 pub fn play<T>(
     case: &Case,
     fault: Option<(usize, Fault)>,
@@ -89,7 +91,8 @@ fn both<T>(
     thread::scope(|scope| {
         let server = scope.spawn(|| serve(&listener, served, &host, fault));
         let judged = run(&areas, &servers, options);
-        // A server that still waits for connections has them, and they end.
+        // If the server still waits for connections, these connections let its
+        // thread end.
         while !server.is_finished() {
             drop(TcpStream::connect(&host));
             thread::sleep(Duration::from_millis(1));
@@ -114,8 +117,9 @@ fn applies(step: &Step, answer: &Answer, fault: Fault) -> bool {
         Fault::BodyMissing | Fault::BodyCut => body(answer, fault).is_some(),
         Fault::BadGzip => answer.headers.contains_key("content-encoding"),
         Fault::WrongOrder => step.raw.is_some() && step.answers.first() != step.answers.last(),
-        // What follows the last answer of a closed connection isn't read, and a
-        // body without a length has no end but the connection's.
+        // The client doesn't read past the last answer on a connection that
+        // closes. A body that has no length and isn't sent in chunks ends only
+        // when the connection does.
         Fault::TooMuch => {
             step.raw
                 .as_ref()
@@ -146,7 +150,8 @@ fn serve(listener: &TcpListener, case: &Case, host: &str, fault: Option<(usize, 
         };
         if let Some(raw) = &step.raw {
             let mut stream = listener.accept().unwrap().0;
-            // One that closes may do so before it has read everything.
+            // The client may close the connection before the server has read
+            // everything.
             if !expect(&mut stream, &raw.bytes(host)) {
                 return;
             }
@@ -171,7 +176,7 @@ fn serve(listener: &TcpListener, case: &Case, host: &str, fault: Option<(usize, 
                 return;
             }
             if (raw.closes == Some(true)) == wrong || faults.contains(&Some(Fault::Silence)) {
-                // Open until the other side closes it.
+                // The connection stays open until the client closes it.
                 let _ = stream.read(&mut [0]);
             }
             continue;
@@ -193,7 +198,8 @@ fn serve(listener: &TcpListener, case: &Case, host: &str, fault: Option<(usize, 
                             if !expect(&mut stream, wanted) {
                                 return;
                             }
-                            // One wrong answer among all of them is enough.
+                            // One wrong answer among all of them must be enough
+                            // to fail the case.
                             let wrong = number == at.connections / 2 && time == at.times / 2;
                             let _ = stream.write_all(if wrong { answered } else { &good });
                             if wrong && matches!(fault, Some(Fault::NoAnswer | Fault::BodyCut)) {
@@ -211,7 +217,7 @@ fn serve(listener: &TcpListener, case: &Case, host: &str, fault: Option<(usize, 
         }
         let _ = stream.write_all(&answered);
         if fault == Some(Fault::Silence) {
-            // Open until the other side closes it.
+            // The connection stays open until the client closes it.
             let _ = stream.read(&mut [0]);
         }
         if matches!(
@@ -226,7 +232,8 @@ fn serve(listener: &TcpListener, case: &Case, host: &str, fault: Option<(usize, 
     }
 }
 
-/// Reads exactly what the case sends. `false` when the client went away.
+/// Reads exactly the bytes that the case sends. Returns `false` if the client
+/// closed the connection.
 fn expect(stream: &mut TcpStream, wanted: &[u8]) -> bool {
     let mut got = vec![0; wanted.len()];
     if stream.read_exact(&mut got).is_err() {
@@ -236,7 +243,8 @@ fn expect(stream: &mut TcpStream, wanted: &[u8]) -> bool {
     true
 }
 
-/// The body to send, before compression. `None` when there's none.
+/// Returns the body to send, before compression, or `None` if the answer has no
+/// body.
 fn body(answer: &Answer, fault: Fault) -> Option<Vec<u8>> {
     if answer.any_body {
         return Some(b"anything".to_vec());
@@ -270,7 +278,8 @@ fn body(answer: &Answer, fault: Fault) -> Option<Vec<u8>> {
     Some(body)
 }
 
-/// A value that the recorded one allows, with something in each open place.
+/// Returns a value that matches the recorded one, with a value in each place
+/// that may vary.
 fn filled(value: &Value, other_wording: bool) -> Value {
     match value {
         Value::Object(open) if open.contains_key("$kind") => {

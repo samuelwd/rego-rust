@@ -1,5 +1,6 @@
-//! Our own cases, in OPA's format: `cases/ours`. They run here so that the
-//! branch checks have them, and in the conformance runner beside OPA's.
+//! This project's own cases, in the format of OPA's cases: `cases/ours`. They
+//! run here as part of the branch checks, and also in the conformance runner
+//! together with OPA's cases.
 
 mod groups;
 mod joins;
@@ -29,8 +30,9 @@ fn every_case_of_ours_passes() {
     }
 }
 
-/// The check compiles the fuzz targets and doesn't run them, and a target whose
-/// policy no longer loads stops before its first input.
+/// Checks that the policies in the fuzz targets load. The branch checks only
+/// compile these targets. With a policy that doesn't load, a target would stop
+/// before its first input.
 #[test]
 fn the_policies_of_the_fuzz_targets_load() {
     let target = include_str!("../../../../fuzz/fuzz_targets/builtins.rs");

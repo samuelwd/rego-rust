@@ -1,7 +1,8 @@
 #![no_main]
-//! AWS signing: a method, an address, a header's name and value, a body, a
-//! region and a session token, parted by zero bytes. The secret is made up,
-//! and must be in no answer.
+//! Tests AWS signing with a method, a URL, a header's name and value, a body, a
+//! region, and a session token, separated by zero bytes. The secret is made up,
+//! and must not be in any result except that of `conf`, which defines it.
+//! Inputs that contain the start of the secret aren't checked for this.
 #[path = "common.rs"]
 mod common;
 use libfuzzer_sys::fuzz_target;

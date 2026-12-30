@@ -1,11 +1,12 @@
-//! Changes a part of a value, at a path. What holds the part is copied one
-//! level at a time when somebody else shares it, and changed in place when
-//! nobody does. All other parts stay the same ones, with their lookup tables.
+//! Changes a part of a value at a path. A container on the path is changed in
+//! place if nothing else shares it, and otherwise copied, one level at a time.
+//! All other parts stay shared and keep their lookup tables.
 //!
-//! What a path leads to and what is refused is OPA's Data API's
-//! (<https://www.openpolicyagent.org/docs/rest-api#data-api>), as OPA 1.22.2's
-//! server answers: `PUT` is `set_path`, `DELETE` is `remove_path` and `PATCH`
-//! is `apply_patch`.
+//! Paths and errors follow OPA's Data API
+//! (<https://www.openpolicyagent.org/docs/rest-api#data-api>), as the server of
+//! OPA 1.22.2 answers: `PUT` is `set_path`, `DELETE` is `remove_path`, and
+//! `PATCH` is `apply_patch`. `docs/differences.md`, "Changing data", lists what
+//! differs.
 
 use super::{Above, Container, ENTRY, MEMBER, Repr, Value, index, sized};
 use crate::error::{ChangeCode, ChangeError};
@@ -14,29 +15,31 @@ use crate::lookup::Lookups;
 use crate::stack::with_room;
 use std::sync::Arc;
 
-/// How many operations a patch may have.
+/// The most operations in a patch.
 const MOST_OPERATIONS: usize = 100_000;
-/// How many members the operations of one patch may copy, move and look at
-/// together. To add an item at the front of an array moves all others, and a
-/// patch of a few megabytes could do that a hundred thousand times.
+/// The most members that all operations of one patch together may copy, move,
+/// and look at. Adding an item at the front of an array moves all other items,
+/// and a patch of a few megabytes could do that a hundred thousand times.
 const MOST_MEMBERS: u64 = 100_000_000;
-/// As how many members a key of a path counts. Each is searched for among those
-/// of its container, and on the way back the container is measured again.
+/// How many members each key of a path counts as. The key is searched for in
+/// its container, and the container's facts are updated afterward.
 const LEVEL: u64 = 32;
-/// How many characters of a path an error shows.
+/// The most characters of a path that an error shows, counted before `~` and
+/// `/` are escaped.
 const MOST_SHOWN: usize = 200;
 
-/// What to do at the end of a path, as RFC 6902 has it.
+/// The change to make at the end of a path, as in RFC 6902.
 enum Change {
     Add(Value),
     Replace(Value),
     Remove,
 }
 
-/// The same in the container that holds it, where it can no longer fail.
+/// A change to one container, by the index of the member. A `Change` becomes an
+/// `Edit` after all checks, so an `Edit` can't fail.
 enum Edit {
     Set(usize, Value),
-    /// With the key, in an object.
+    /// The index, the key if the container is an object, and the value.
     Insert(usize, Option<Value>, Value),
     Remove(usize),
 }
@@ -52,7 +55,9 @@ fn not_found<T>(path: &[Value]) -> Result<T, ChangeError> {
     refuse(ChangeCode::NotFound, message)
 }
 
-/// A path as RFC 6901 writes it, or how it begins.
+/// Returns a path for an error message, in the notation of RFC 6901, cut after
+/// `MOST_SHOWN` characters. The empty path is `the root`, and a key that has no
+/// text is shown as its type.
 fn shown(path: &[Value]) -> String {
     if path.is_empty() {
         return "the root".into();
@@ -62,7 +67,7 @@ fn shown(path: &[Value]) -> String {
     for key in path {
         let key = match text(key) {
             Some(text) => text,
-            // Whatever it is, it can be large.
+            // Such a key can be large, so only its type is shown.
             None => format!("({})", key.type_name()),
         };
         out.push('/');
@@ -105,8 +110,9 @@ impl Value {
     ///
     /// Returns a [`ChangeError`], and doesn't change the value, if:
     ///
-    /// - A parent isn't an object ([`ChangeCode::Conflict`]). To add or replace
-    ///   an array item, use [`Value::apply_patch`].
+    /// - The deepest existing parent reached by the path isn't an object
+    ///   ([`ChangeCode::Conflict`]). The path can cross an array, but to add or
+    ///   replace an array item, use [`Value::apply_patch`].
     /// - The root would not be an object, or a new key isn't a string or a number
     ///   ([`ChangeCode::InvalidPatch`])
     /// - The result would be nested deeper than 1,000 levels
@@ -147,7 +153,8 @@ impl Value {
             );
             return refuse(ChangeCode::Conflict, message);
         };
-        // Never empty, as the path's own key is no parent.
+        // `missing` always has at least the last key, because `walk` only got
+        // its parents.
         let Some((key, below)) = missing.split_first() else {
             return not_found(&path);
         };
@@ -173,9 +180,10 @@ impl Value {
     ///
     /// # Errors
     ///
-    /// Returns a [`ChangeError`], and doesn't change the value, if there is no
-    /// value at the path ([`ChangeCode::NotFound`]) or the path is empty
-    /// ([`ChangeCode::InvalidPatch`]).
+    /// Returns a [`ChangeError`] without changing the value if the path has
+    /// more than 1,000 keys ([`ChangeCode::Depth`]), is empty
+    /// ([`ChangeCode::InvalidPatch`]), or doesn't lead to an existing value
+    /// ([`ChangeCode::NotFound`]).
     ///
     /// # Examples
     ///
@@ -250,7 +258,8 @@ impl Value {
             let message = format!("a patch can have up to {MOST_OPERATIONS} operations");
             return refuse(ChangeCode::Size, message);
         }
-        // What fails half way leaves nothing behind.
+        // The operations change a clone, so if one fails, the value stays as it
+        // was.
         let mut next = self.clone();
         let mut members = 0;
         for (at, operation) in operations.list.iter().enumerate() {
@@ -282,8 +291,8 @@ impl Value {
         Ok(())
     }
 
-    /// Goes down a path as far as it exists: the places in the containers, and
-    /// the value there.
+    /// Follows a path as far as it exists. Returns the index in each container
+    /// on the way, and the value that was reached.
     fn walk(&self, path: &[Value]) -> (Vec<usize>, &Value) {
         let mut value = self;
         let mut places = Vec::with_capacity(path.len());
@@ -303,8 +312,8 @@ impl Value {
         (places, value)
     }
 
-    /// One change at a path whose parents all exist. It adds to `members` how many
-    /// it copied, moved and looked at.
+    /// Makes one change at a path whose parents must exist. Adds to `members`
+    /// how many members were copied, moved, and looked at.
     fn change(&mut self, path: &[Value], change: Change, members: &mut u64) -> Changed {
         let Some((key, parents)) = path.split_last() else {
             return match change {
@@ -328,7 +337,9 @@ impl Value {
             },
             Repr::Array(items) => {
                 let count = items.list.len();
-                // OPA knows the end by this text alone: `+3` is not it.
+                // OPA only accepts `-` or the exact decimal length as the end
+                // of an array. `+3` doesn't mean the end of an array of three
+                // items.
                 let text = text(key);
                 let end = text.as_deref().is_some_and(|text| {
                     text == "-" || text.len() < 20 && text == count.to_string()
@@ -345,14 +356,14 @@ impl Value {
                     (None, _) => return not_found(path),
                 }
             }
-            // A set has no paths into it, as JSON data has no sets.
+            // JSON data has no sets, so no path leads into a set.
             _ => return not_found(path),
         };
         self.edit(&places, edit, members);
         Ok(())
     }
 
-    /// Makes an edit in the container at these places, which `walk` gave.
+    /// Makes an edit in the container at `places`, which `walk` returned.
     fn edit(&mut self, places: &[usize], edit: Edit, members: &mut u64) {
         match &mut self.0 {
             Repr::Array(items) => own(items, members).edit(places, edit, members),
@@ -362,7 +373,8 @@ impl Value {
     }
 }
 
-/// The container itself when nobody shares it, and a copy when somebody does.
+/// Returns the container to change: the container itself if nothing shares it,
+/// or otherwise a copy.
 fn own<'c, M: Member>(
     shared: &'c mut Arc<Container<M>>,
     members: &mut u64,
@@ -373,7 +385,8 @@ fn own<'c, M: Member>(
     Arc::make_mut(shared)
 }
 
-/// The path's keys. No value nests deeper than a path may be long.
+/// Converts the keys of a path. Returns an error for more keys than the levels
+/// that a value may have.
 fn keys<K: Into<Value>>(path: impl IntoIterator<Item = K>) -> Result<Vec<Value>, ChangeError> {
     let most = usize::from(MAX_VALUE_DEPTH);
     let path: Vec<Value> = path.into_iter().take(most + 1).map(Into::into).collect();
@@ -383,7 +396,7 @@ fn keys<K: Into<Value>>(path: impl IntoIterator<Item = K>) -> Result<Vec<Value>,
     Ok(path)
 }
 
-/// Whether the value may stand at the path without nesting too deep.
+/// Returns an error if the value would be nested too deep at this path.
 fn fits(path: &[Value], value: &Value) -> Changed {
     let most = usize::from(MAX_VALUE_DEPTH);
     if path.len() + usize::from(value.depth()) > most {
@@ -393,8 +406,8 @@ fn fits(path: &[Value], value: &Value) -> Changed {
     Ok(())
 }
 
-/// A key as OPA's store has it, which knows texts alone. `None` for what it
-/// refuses to have in a path.
+/// Returns a key as text, since OPA's store only has string keys. Returns
+/// `None` for a key that OPA doesn't accept in a path.
 fn text(key: &Value) -> Option<String> {
     match key {
         Value(Repr::String(text, _)) => Some(text.to_string()),
@@ -403,7 +416,7 @@ fn text(key: &Value) -> Option<String> {
     }
 }
 
-/// The key of a new entry.
+/// Returns the key for a new entry. A number becomes a string.
 fn new_key(key: &Value) -> Result<Value, ChangeError> {
     match key {
         Value(Repr::String(..) | Repr::Bytes(_)) => Ok(key.clone()),
@@ -416,8 +429,9 @@ fn new_key(key: &Value) -> Result<Value, ChangeError> {
     }
 }
 
-/// Where a key is among an object's entries, or where it would be put. As in
-/// `Value::step` with the data given, a number finds its text first.
+/// Finds the index of a key in an object's entries, or the index at which to
+/// insert it. As in `Value::step` with original data, a number first matches a
+/// string key with its text.
 fn find(entries: &[(Value, Value)], key: &Value) -> Result<usize, usize> {
     let among = |key: &Value| entries.binary_search_by(|(k, _)| k.cmp(key));
     let Value(Repr::Number(number)) = key else {
@@ -426,12 +440,12 @@ fn find(entries: &[(Value, Value)], key: &Value) -> Result<usize, usize> {
     among(&number.to_string().into()).or_else(|new| among(key).map_err(|_| new))
 }
 
-/// The place in an array that a key names, as in `Value::step`.
+/// Returns the array index that a key stands for, as in `Value::step`.
 fn place(key: &Value) -> Option<usize> {
     index(&text(key)?)
 }
 
-/// One operation of a patch.
+/// Reads one operation of a patch.
 fn read(operation: &Value) -> Result<(Vec<Value>, Change), ChangeError> {
     let field = |name: &str| match operation.get_str(name) {
         Some(value) => Ok(value),
@@ -456,8 +470,9 @@ fn read(operation: &Value) -> Result<(Vec<Value>, Change), ChangeError> {
     Ok((keys(pointer(path)?)?, change))
 }
 
-/// The keys of a JSON Pointer (RFC 6901). One that OPA's server reads otherwise
-/// than the RFC is refused: it drops slashes at both ends, and decodes `%41`.
+/// Returns the keys of a JSON Pointer (RFC 6901). Rejects a pointer that OPA's
+/// server reads differently than the RFC: the server drops slashes at both
+/// ends, and decodes `%41`.
 fn pointer(path: &str) -> Result<Vec<String>, ChangeError> {
     if path.is_empty() {
         return Ok(Vec::new());
@@ -478,18 +493,19 @@ fn pointer(path: &str) -> Result<Vec<String>, ChangeError> {
         return wrong("can have \"~\" only in \"~0\" and \"~1\"");
     }
     let key = |part: &str| part.replace("~1", "/").replace("~0", "~");
-    // One more than a path may have, so that `keys` refuses it.
+    // One key more than a path may have, so that `keys` rejects a longer path.
     let most = usize::from(MAX_VALUE_DEPTH) + 1;
     Ok(rest.split('/').take(most).map(key).collect())
 }
 
-/// What a container holds in one place.
+/// A member of a container: an item, or an entry.
 pub(crate) trait Member: Clone {
-    /// What its place adds to the size of the container.
+    /// How many bytes its place adds to the size of the container.
     const PLACE: u64;
     fn new(key: Option<Value>, value: Value) -> Self;
     fn value(&mut self) -> &mut Value;
-    /// What the container notes of it, as `above` does.
+    /// Returns the facts that the container stores about this member, as
+    /// `above` does.
     fn noted(&self) -> Above;
 }
 
@@ -525,8 +541,8 @@ impl Member for (Value, Value) {
     }
 }
 
-/// What `Arc::make_mut` makes of a container that is shared: the same members,
-/// with room for one more, and no tables.
+/// Copies a shared container for `Arc::make_mut`: the same members, with space
+/// for one more, and no lookup tables.
 impl<M: Clone> Clone for Container<M> {
     fn clone(&self) -> Container<M> {
         let mut list = Vec::with_capacity(self.list.len() + 1);
@@ -542,9 +558,10 @@ impl<M: Clone> Clone for Container<M> {
 }
 
 impl<M: Member> Container<M> {
-    /// Makes an edit in this container, or in the one that the places lead to.
+    /// Makes an edit in this container, or in the container that `places` leads
+    /// to.
     fn edit(&mut self, places: &[usize], edit: Edit, members: &mut u64) {
-        // They are of the members as they were, and of what is below them.
+        // The lookup tables describe the old members and the values in them.
         self.lookups = Lookups::default();
         let nothing = Above {
             depth: 0,
@@ -581,9 +598,10 @@ impl<M: Member> Container<M> {
         *members += self.renote(before, &gone, &come);
     }
 
-    /// Notes anew what is known of all members, of which there were `before`. It
-    /// looks at the others only when what has gone may have been what counted, and
-    /// tells at how many.
+    /// Updates the facts about the container after an edit. `before` is the
+    /// number of members before the edit. Looks at the other members only if
+    /// the removed one may have determined a fact, or if the size was at its
+    /// maximum. Returns how many it looked at, counting repeated looks.
     fn renote(&mut self, before: usize, gone: &Above, come: &Above) -> u64 {
         let mut looked = 0;
         let mut look = |member: &M| {
@@ -591,7 +609,8 @@ impl<M: Member> Container<M> {
             member.noted()
         };
         let members = if self.size == u64::MAX {
-            // The sum went past what fits, and says no more what was in it.
+            // A size at the maximum no longer tells the sum, so all members are
+            // added again.
             let sizes = self.list.iter().map(|member| look(member).size);
             sizes.fold(0, u64::saturating_add)
         } else {
@@ -623,7 +642,7 @@ impl<M: Member> Container<M> {
 mod tests {
     use super::*;
 
-    /// The same members in a container made afresh.
+    /// Returns the same value with its outermost container built again.
     fn afresh(value: &Value) -> Value {
         match &value.0 {
             Repr::Array(items) => Value::array(items.list.clone()),
@@ -633,12 +652,13 @@ mod tests {
         }
     }
 
-    /// Compares what each container has noted with what one made afresh notes.
+    /// Compares the facts that each container stores with those of a newly
+    /// built one.
     #[track_caller]
     fn check(value: &Value) {
         let fresh = afresh(value);
         assert_eq!(value.noted(), fresh.noted(), "{value}");
-        // In the same order, each key once.
+        // The members are in the same order, without duplicate keys.
         assert_eq!(value.to_string(), fresh.to_string());
         value.items().unwrap_or_default().iter().for_each(check);
         for (_, below) in value.pairs().unwrap_or_default() {
@@ -654,7 +674,8 @@ mod tests {
         }
     }
 
-    /// A made-up value of every kind, with keys of every kind.
+    /// Returns a generated value of any kind. Objects can have keys of any
+    /// simple kind.
     fn made(draw: &mut impl FnMut(usize) -> usize, depth: usize) -> Value {
         let count = draw(5);
         match draw(if depth == 0 { 4 } else { 10 }) {
@@ -674,7 +695,7 @@ mod tests {
         }
     }
 
-    /// A path that mostly leads somewhere.
+    /// Returns a path that usually exists in the value.
     fn path(draw: &mut impl FnMut(usize) -> usize, value: &Value) -> Vec<Value> {
         let mut path = Vec::new();
         while draw(5) > 0 {
@@ -699,7 +720,8 @@ mod tests {
         for _ in 0..4_000 {
             let mut value = made(&mut draw, 4);
             for _ in 0..8 {
-                // Half of the changes are made in place, half in a copy.
+                // In about half of the changes the value is shared, so the
+                // change has to copy.
                 let shared = (draw(2) == 0).then(|| (value.clone(), value.to_string()));
                 let before = value.to_string();
                 let (path, new) = (path(&mut draw, &value), made(&mut draw, 2));
@@ -784,13 +806,14 @@ mod tests {
             check(&value);
             members
         };
-        // Two containers copied: the object with one entry, and the list.
+        // Two containers are copied: the object with one entry, and the list.
         assert_eq!(count("/l/0", Change::Replace(1.into()), true), 1001);
         assert_eq!(count("/l/0", Change::Replace(1.into()), false), 0);
         assert_eq!(count("/l/0", Change::Add(1.into()), false), 1000);
         assert_eq!(count("/l/-", Change::Add(1.into()), false), 0);
         assert_eq!(count("/l/1", Change::Remove, false), 1001);
-        // The deepest is gone: the list is looked through, and then the object.
+        // The deepest item is removed, so the list and then the object are
+        // looked through.
         assert_eq!(count("/l/999", Change::Replace(1.into()), false), 1002);
         assert_eq!(count("/l/999", Change::Replace(deep()), false), 0);
     }
@@ -806,7 +829,8 @@ mod tests {
                 Value::set(vec![1.into(), Value::object(Vec::new())]),
             ),
         ]);
-        // As a reference finds them: a number the text first, a text no number.
+        // As in a reference, a number matches a string key first, but a string
+        // never matches a number key.
         value.set_path([1], "one".into()).expect("a number");
         value.set_path([2], "two".into()).expect("a number");
         value.set_path([3], "three".into()).expect("a number");

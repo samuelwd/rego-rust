@@ -3,7 +3,8 @@
 #
 #   sh crates/rego-rust-bench/joins.sh [seed] [rules]
 #
-# OPA is the program OPA names, or the one `differential.sh` left in `.local`.
+# OPA is the program OPA names, or the one that `differential.sh` left in
+# `.local`.
 set -eu
 cd "$(dirname "$0")/../.."
 PATH="$HOME/.cargo/bin:$PATH"

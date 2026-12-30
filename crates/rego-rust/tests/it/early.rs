@@ -1,24 +1,26 @@
-//! Statements that OPA takes although a variable in them never gets a value
-//! (`src/lower/early.rs`).
+//! Tests of statements that OPA accepts although one of their variables never
+//! gets a value (`src/lower/early.rs`).
 
 use super::*;
 
 const INPUT: &str = r#"{"x": {"name": "bob"}, "y": {"name": "bob", "z": {"k": 1}}, "xs": [{"name": "a"}, {"name": "b"}]}"#;
 
-/// A comprehension gives the variable its value.
+/// If a comprehension in a statement reads a variable of the same body, OPA
+/// accepts the statement even if another of its variables has no value yet. An
+/// equation can then give that variable its value.
 #[test]
 fn a_statement_is_taken_for_what_its_comprehensions_read() {
     agree("", "{}", INPUT, HOLDS);
 }
 
-/// A statement waits for another that gives its variable a value, wherever that
-/// one is written.
+/// A statement waits for another statement that gives its variable a value, in
+/// whatever order the two are written.
 #[test]
 fn a_statement_waits_for_the_value_of_its_variable() {
     agree("", "{}", INPUT, WAITS);
 }
 
-/// OPA refuses each of them too.
+/// OPA refuses these policies too.
 #[test]
 fn what_nothing_gives_a_value_is_unsafe() {
     for policy in UNSAFE {
@@ -30,7 +32,7 @@ fn what_nothing_gives_a_value_is_unsafe() {
     }
 }
 
-/// OPA loads these (docs/differences.md).
+/// OPA loads these policies (docs/differences.md).
 #[test]
 fn what_would_be_evaluated_without_a_value_is_refused() {
     for policy in REFUSED_HERE {
@@ -42,8 +44,8 @@ fn what_would_be_evaluated_without_a_value_is_refused() {
     }
 }
 
-/// The references in an array go through their keys, so a test comes after it,
-/// whichever is written first.
+/// The references in an array iterate over their keys and give `k` a value, so
+/// the `not` comes after the array in whatever order the two are written.
 #[test]
 fn a_test_waits_for_the_keys_of_an_array_that_lacks_something() {
     let array = "[z, input.xs[k], [1 | x]]";
@@ -62,7 +64,8 @@ fn a_test_waits_for_the_keys_of_an_array_that_lacks_something() {
     }
 }
 
-/// A key in a pattern goes through every key, and so has a value.
+/// A variable in the key of a reference gets its value from the iteration over
+/// the keys.
 #[test]
 fn a_pattern_may_have_a_reference_with_an_open_key() {
     let rule = r#"p := [a | x := 1; {"name": input.names[a]} = {k: v | some k, v in input.x}]"#;
@@ -70,7 +73,8 @@ fn a_pattern_may_have_a_reference_with_an_open_key() {
     agree("", "{}", input, &[(rule, "[1]")]);
 }
 
-/// A named variable of a query is a part of its answer.
+/// The named variables of a query are part of its result, so each needs a
+/// value.
 #[test]
 fn a_query_gives_each_of_its_variables_a_value() {
     let engine = Engine::load(&[]).expect("nothing to load");
@@ -87,7 +91,8 @@ fn a_query_gives_each_of_its_variables_a_value() {
         .expect("both have one");
 }
 
-/// Each body around it lowers the innermost one again.
+/// Every surrounding body lowers the innermost body again, so the tries
+/// multiply.
 #[test]
 fn what_a_nested_statement_changes_counts() {
     let mut body = format!("input.a{}", " with data.z.y.x.w as 1".repeat(1500));
@@ -98,7 +103,8 @@ fn what_a_nested_statement_changes_counts() {
     assert!(error.contains("policy_too_large"), "{error}");
 }
 
-/// What is lowered once never takes too long to order.
+/// A policy whose statements and terms are lowered only once never exceeds the
+/// limit on tries.
 #[test]
 fn a_large_policy_is_ordered() {
     let items = "data.q, ".repeat(900_000);
@@ -106,8 +112,8 @@ fn a_large_policy_is_ordered() {
     Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
 }
 
-/// Such a variable has no value for another part of the same side, but the sides
-/// can be equal.
+/// An equation can give `y` a value outside of the set `{y}`, and then compare
+/// the sets. A comparison or a negated equation can't give `y` a value.
 #[test]
 fn a_variable_in_a_set_and_beside_it_is_unsafe() {
     let equation = r#"{"a": y, "b": {y}} = {"a": 1, "b": {1 | x}}"#;
@@ -131,7 +137,8 @@ fn a_variable_in_a_set_and_beside_it_is_unsafe() {
     }
 }
 
-/// `a` has a value from the key, whatever else the pattern has it for.
+/// The iteration over the key gives `a` its value, although the pattern also
+/// contains `a` as a value.
 #[test]
 fn a_variable_of_a_pattern_may_stand_in_a_key_as_well() {
     let pair = r#"{k: v | some k, v in {"name": 0, "z": "a"}}"#;
@@ -149,7 +156,8 @@ fn a_variable_of_a_pattern_may_stand_in_a_key_as_well() {
     }
 }
 
-/// `_` is a variable too, and nothing may get a value below `not`.
+/// Each `_` is a variable of its own, and a negated statement can't give it a
+/// value.
 #[test]
 fn an_underscore_has_no_value_in_a_negated_statement() {
     for statement in ["not input.x = _", "not count(input.x, _)"] {
@@ -163,7 +171,8 @@ fn an_underscore_has_no_value_in_a_negated_statement() {
     agree("", "{}", INPUT, &[(pattern, "true")]);
 }
 
-/// A body within another is lowered again, each time from the start.
+/// A nested body is lowered more than once. Each time has to give the same
+/// steps.
 #[test]
 fn a_body_that_is_lowered_twice_is_the_same_each_time() {
     let rule = "p := a if { [a, [y | x := 1; y == [x | x]]] = b; b = [2, [[1]]] }";

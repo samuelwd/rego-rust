@@ -1,4 +1,4 @@
-# The settings of the folder beside this file.
+# The settings for the server of the folder `configured`, beside this file.
 default_decision: app/decision
 decision_logs:
   console: true

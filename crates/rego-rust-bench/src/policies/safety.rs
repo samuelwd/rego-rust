@@ -1,6 +1,7 @@
-//! Bodies over a few names, which some statement gives a value or none does:
-//! what OPA refuses as unsafe must not load, and what it takes in another order
-//! must have its answers.
+//! Bodies that use a few names, which may or may not get a value from some
+//! statement. If OPA refuses a body as unsafe, our engine must not load it. If
+//! OPA accepts the statements in another order, our engine must give the same
+//! answers.
 
 use super::Case;
 use crate::calls::Draw;
@@ -88,7 +89,7 @@ fn statement(draw: &mut Draw, depth: usize) -> String {
             let lists = ["input.l", "input.o", r#"[["a", 1], ["b", 2]]"#, &one];
             format!("some {what} in {}", draw.of(&lists))
         }
-        // `not true` alone is left out.
+        // `not true` alone is never made.
         76..79 if one != "true" => format!("not {one}"),
         79..83 => format!("not {one} {} {other}", draw.of(&["=", "=="])),
         83..88 if depth < 2 => {

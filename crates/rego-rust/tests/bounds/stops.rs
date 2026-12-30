@@ -1,13 +1,14 @@
-//! How long an evaluation goes on after it is told to stop.
+//! Tests how long an evaluation continues after its deadline.
 //!
-//! Each function gets the same arguments as in the test of its bounds, with the
-//! limits that an evaluation has by default, so that a call can go on for long.
-//! It is told to stop at several times. What comes after that is measured until
-//! `Engine::eval` returns: the rest of the work between two looks at the time, and
-//! the giving back of what was made.
+//! Each function gets arguments of the same kinds as in the test of its bounds,
+//! with a size limit of 128 MiB (`BOUNDS_SIZE` sets another) and an
+//! evaluation's other default limits, so that a call can take long. Each call
+//! runs with later and later deadlines, until it ends before one. The test
+//! measures the time from the deadline until `Engine::eval` returns: the work
+//! up to the next check of the time, and freeing the memory.
 //!
-//! `BOUNDS_REPORT=1` prints the longest of each function, `BOUNDS_ONLY`,
-//! `BOUNDS_CALLS` and `BOUNDS_LENGTH` are those of the other test.
+//! `BOUNDS_REPORT=1` prints the longest time of each function. `BOUNDS_ONLY`,
+//! `BOUNDS_CALLS`, and `BOUNDS_LENGTH` work as in the other test.
 
 use super::shapes::{Shapes, shapes};
 use super::{DEBUG, LENGTH, MUCH, asked_for, chosen, functions, written};
@@ -17,24 +18,28 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The most that an evaluation may go on for: twice the longest that was seen,
-/// which gives back the 100 MB that a call has made.
+/// The longest that an evaluation may continue: twice the longest time that was
+/// measured, for a call that had to free 100 MB.
 const LONGEST: Duration = Duration::from_secs(if DEBUG { 4 } else { 1 });
 
-/// From here on a call is measured again, for the least of its times.
+/// A call that exceeds its deadline by more than this, and by more than any
+/// call before it, is measured again. The shortest time counts.
 const AGAIN: Duration = Duration::from_millis(25);
 
-/// How many calls each function gets.
+/// About how many combinations of arguments each function gets, in addition to
+/// the calls that vary one argument at a time.
 const CALLS: u64 = if DEBUG { 20 } else { 200 };
 
-/// When a call is told to stop, in milliseconds.
+/// The deadlines of each call, in milliseconds.
 const TIMES: [u64; 4] = [10, 60, 250, 1000];
 
-/// How many calls may still run that this test has left behind, for each function. An
-/// engine limits them too, but each evaluation here has an engine of its own.
+/// How many abandoned calls of one function may still be running when the next
+/// call starts. An engine limits them too, but each evaluation here has its own
+/// engine.
 const LEFT: usize = 2;
 
-/// How long the evaluation went on after it was told, if it had not ended.
+/// Returns how long the evaluation continued after the deadline, or `None` if
+/// it ended before.
 fn over(policy: &str, input: &Value, after: Duration, calls: &LongCalls) -> Option<Duration> {
     let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
     let query = engine.query("data.t.p = x").expect("the query loads");
@@ -47,12 +52,14 @@ fn over(policy: &str, input: &Value, after: Duration, calls: &LongCalls) -> Opti
         .with_limits(limits)
         .with_long_calls(calls.clone())
         .with_deadline(end);
-    // It may be over just before, or come to a limit first. What counts is when.
+    // The evaluation can also end before the deadline or at a limit. Only the
+    // time matters.
     let _ = engine.eval(&query, &Value::null(), Some(input), &options);
     Instant::now().checked_duration_since(end)
 }
 
-/// What a function takes too long for, and the longest it took.
+/// Returns the longest time that a call of the function continued after its
+/// deadline, and that call.
 fn of(line: &str) -> (Duration, String) {
     let mut words = line.split(' ');
     let name = words.next().unwrap_or_default();
@@ -72,7 +79,8 @@ fn of(line: &str) -> (Duration, String) {
             let Some(mut over_by) = over(&policy, &input, after, &calls) else {
                 break;
             };
-            // Other work on the machine can hold up one run, and not each.
+            // Other work on the machine can delay one run, but rarely all of
+            // them.
             for _ in 0..3 {
                 if over_by > AGAIN && over_by > most.0 {
                     let again = over(&policy, &input, after, &calls).unwrap_or_default();

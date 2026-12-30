@@ -1,11 +1,12 @@
-//! `json.match_schema` and `json.verify_schema`: JSON Schema of drafts 4, 6
-//! and 7, as OPA's copy of `gojsonschema` has it, whose errors are values.
+//! `json.match_schema` and `json.verify_schema`: JSON Schema drafts 4, 6, and 7,
+//! as in OPA's copy of `gojsonschema`. Validation errors are part of the result.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/object>
 //! <https://json-schema.org/draft-07/json-schema-validation>
 //!
-//! A `$ref` reaches the schema itself and the three drafts' own schemas. OPA
-//! would fetch any other from the network, or read it from a file; here it is
-//! an error, in the words OPA has where its settings allow no host.
+//! A `$ref` can refer to the schema itself and to the three drafts' own schemas.
+//! OPA can fetch any other schema from the network, or read it from a file. Here,
+//! such a reference is an error, with the message that OPA gives if its settings
+//! allow no host.
 
 mod compile;
 mod decimal;
@@ -30,7 +31,8 @@ pub static TABLE: &[Builtin] = table! {
     "json.verify_schema" 1 verify;
 };
 
-/// The JSON a string holds, with any number in it, or an object or an array as JSON has it.
+/// Returns the JSON document that a string contains, with numbers of any size, or an object
+/// or array converted to valid JSON.
 fn document(context: &mut Context, value: &Value) -> Result<Value, Failure> {
     if let Some(text) = value.as_str() {
         let read = read_document(context, text)?;
@@ -64,7 +66,7 @@ fn is_json(context: &mut Context, value: &Value) -> Result<bool, Failure> {
     Ok(true)
 }
 
-/// What a list or an object takes beside its members.
+/// The size in bytes of a list or an object without its members.
 const LIST: u64 = 96;
 
 fn as_json(context: &mut Context, value: &Value) -> Out {
@@ -124,7 +126,8 @@ pub fn matches(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(vec![valid, Value::array(problems.collect())]))
 }
 
-/// The compiled schema, kept for the evaluations after this one.
+/// Reuses a cached schema if available. Otherwise, compiles the schema and
+/// caches it if it fits the cache's entry size limit.
 fn kept(context: &mut Context, schema: &Value) -> Result<Arc<Schema>, Failure> {
     let cache = context.cache.clone();
     context.tick(schema.reading())?;

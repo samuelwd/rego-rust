@@ -1,9 +1,10 @@
-//! Arguments made to cost much: long ones, long ones within others, parts that
-//! are held many times, and what each language a function reads makes dear.
+//! Arguments that are expensive for a function: long values, long values inside
+//! others, parts that occur many times, and expensive constructs of each
+//! language that a function parses.
 
 use rego_rust::{Value, json};
 
-/// Arguments with a name each. The first of a kind is small and ordinary.
+/// Named argument values. Small examples come first where the kind has any.
 pub type Shapes = Vec<(String, Value)>;
 
 fn read(text: &str) -> Value {
@@ -22,7 +23,8 @@ fn numbered(count: usize, text: impl Fn(usize) -> String) -> String {
     (0..count).map(text).collect()
 }
 
-/// Texts of `n` bytes, or as many as it takes of what a language repeats.
+/// Returns texts of a kind. Most are about `n` bytes long and repeat a piece of
+/// the language.
 fn texts(kind: &str, n: usize) -> Vec<(String, String)> {
     let many = |unit: &str| unit.repeat(n / unit.len());
     let around = |open: &str, unit: &str, close: &str| format!("{open}{}{close}", many(unit));
@@ -147,7 +149,8 @@ fn texts(kind: &str, n: usize) -> Vec<(String, String)> {
             ("tail", ".*[^A-Z]|[A-Z]".into()),
             ("groups", "(.*)(.*)(.*)(.*)(.*)x".into()),
             ("counted", "(a{1,30}){1,30}".into()),
-            // Their number and not their length is what costs, so it doesn't follow `n`.
+            // The cost depends on the number of groups and not on the length,
+            // so the number doesn't depend on `n`.
             ("a thousand groups", format!("{}z", "(a)?".repeat(1_000))),
             ("many groups", format!("{}z", "(a)?".repeat(20_000))),
             ("repeated groups", format!("{}z", "(a){0,1000}".repeat(9))),
@@ -190,7 +193,8 @@ fn texts(kind: &str, n: usize) -> Vec<(String, String)> {
                     numbered(n / 14, |i| format!("c{i}: {{<<: *a}}\n"))
                 ),
             ),
-            // What a reader holds of a list until its end.
+            // The parser holds everything in a list in brackets until the list
+            // ends.
             ("anchored pairs", around("[", "&a a: &a a,", "]")),
             ("anchored maps", around("[", "&a {a},", "]")),
             ("anchored items", around("[", "&a a,", "]")),
@@ -389,7 +393,7 @@ fn texts(kind: &str, n: usize) -> Vec<(String, String)> {
         ],
         _ => vec![],
     };
-    // What is small stands first.
+    // The small texts come first.
     out.extend(more.into_iter().map(|(name, text)| (name.into(), text)));
     out.sort_by_key(|(_, text)| text.is_empty() || text.len() > 60);
     out
@@ -417,14 +421,15 @@ fn numbers(n: usize) -> Shapes {
     out
 }
 
-/// Two of the one below in each, so that little memory holds much.
+/// Returns nested lists. Each list has the next one twice, so a large value
+/// takes little memory.
 fn doubled(levels: usize) -> Value {
     let twice = |below: Value, _| Value::array(vec![below.clone(), below]);
     (0..levels).fold(Value::array(vec!["abcdefgh".into()]), twice)
 }
 
-/// An object whose key is a list with such an object, each of which doubles the
-/// escapes of the text it is written as.
+/// Returns an object whose key is a list with such an object, and so on. A key
+/// is written as text, so every level doubles the escapes of the levels inside.
 fn keyed(levels: usize) -> Value {
     (0..levels).fold("a\"".into(), |below, _| {
         Value::object(vec![(Value::array(vec![below]), 1.into())])
@@ -567,7 +572,8 @@ fn objects(n: usize) -> Shapes {
     .collect()
 }
 
-/// Objects and lists of a form that one function reads.
+/// Returns arguments in formats used by particular built-in functions, such
+/// as graphs, time values, and lists of paths.
 fn special(kind: &str, n: usize) -> Shapes {
     let long = |unit: &str| Value::from(unit.repeat(n / unit.len()));
     let number = |i: usize| Value::from(i64::try_from(i).unwrap_or(0));
@@ -786,7 +792,8 @@ fn special(kind: &str, n: usize) -> Shapes {
     }
 }
 
-/// JSON schemas that are small and ask for much.
+/// Returns JSON schemas that cause much work. Some are small, and some grow
+/// with `n`.
 fn schemas(n: usize) -> Shapes {
     let texts = [
         ("small", r#"{"type": "string"}"#.to_owned()),
@@ -852,7 +859,7 @@ fn schemas(n: usize) -> Shapes {
         .collect()
 }
 
-/// The arguments of a kind, about `n` bytes each.
+/// Returns the arguments of a kind. `n` sets the size of the long ones.
 pub fn shapes(kind: &str, n: usize) -> Shapes {
     let lists = |make: fn(Vec<Value>) -> Value| -> Shapes {
         members(n)

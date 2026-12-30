@@ -1,4 +1,5 @@
-//! What a program that runs policies may give them beyond data and input.
+//! What the host program can give to policies in addition to data and input: network
+//! access, runtime information, custom functions, and a receiver for `print`.
 
 use crate::error::Location;
 use crate::function::Function;
@@ -88,7 +89,8 @@ impl Host {
         self
     }
 
-    /// Whether policies may call the built-in function.
+    /// Returns whether `allowed_builtins` permits this name. Other reasons why a function can be
+    /// unavailable, such as a disabled Cargo feature, are checked elsewhere.
     pub(crate) fn allows(&self, name: &str) -> bool {
         let allowed = self.allowed_builtins.as_ref();
         allowed.is_none_or(|allowed| allowed.contains(name))

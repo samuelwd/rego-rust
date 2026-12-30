@@ -1,22 +1,22 @@
-//! The policy with every name looked up: variables are numbers, references
-//! start at `input`, `data` or a term, and calls name their function.
+//! The policy after name resolution. Variables are numbers, references start at `input`,
+//! `data`, or a term, and calls identify their function.
 
 use crate::builtins::{self, Builtin};
 use crate::error::{At, Location};
 use crate::value::Value;
 use std::rc::Rc;
 
-/// A variable of one rule. Two variables with one name in two scopes have two
-/// numbers.
+/// The number of a variable in a rule. Variables that have the same name but are in
+/// different scopes have different numbers.
 pub type Var = u32;
-/// A function of the policy, by its place in the program.
+/// The position of a policy's function in the program.
 pub type FuncId = usize;
 
 #[derive(Clone, Debug)]
 pub enum Term {
     Const(Value),
     Var(Var),
-    /// `_`, each its own.
+    /// `_`. Each occurrence is a variable of its own.
     Wildcard,
     Ref(Box<(Head, Vec<Term>)>),
     Call(Callee, Vec<Term>, At),
@@ -26,7 +26,7 @@ pub enum Term {
     ArrayCompr(Rc<Term>, Body),
     SetCompr(Rc<Term>, Body),
     ObjectCompr(Rc<(Term, Term)>, Body),
-    /// Each part as the terms that one evaluation of it gives.
+    /// A template string, as its literal and evaluated parts.
     Template(Vec<Part>),
 }
 
@@ -47,25 +47,26 @@ pub enum Head {
 pub enum Callee {
     Builtin(&'static Builtin),
     Func(FuncId),
-    /// One that the host adds.
+    /// A function that the host adds.
     Custom(Custom),
 }
 
 /// A function that the host adds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Custom {
-    /// Its place among the host's, which are in the order of their names.
+    /// The function's position among the host's functions, which are sorted by name.
     pub id: u16,
     pub arity: u16,
-    /// Its place among the built-ins' names: how many come before its own.
+    /// How many built-in names and the name `data` sort before this function's name.
     pub after: u16,
-    /// Whether two calls with the same arguments may give two values.
+    /// Whether two calls with the same arguments can return different values.
     pub varies: bool,
 }
 
 impl Callee {
-    /// Whether two calls with the same arguments may give two values in one
-    /// evaluation. Of a function of the policy its group says so.
+    /// Returns whether two calls with the same arguments can return different values in
+    /// one evaluation. For a function of the policy, this returns `false`:
+    /// `Group::varies` in the plan has the answer.
     pub fn varies(self) -> bool {
         match self {
             Callee::Builtin(builtin) => builtins::varies(builtin.name),
@@ -75,16 +76,16 @@ impl Callee {
     }
 }
 
-/// Statements with a scope of their own. A copy of a term shares the bodies in it:
-/// each body around them is copied to be lowered.
+/// Statements with a scope of their own. `stmts` is reference-counted, because lowering
+/// copies each body: a copy of a term then shares the bodies nested in it.
 #[derive(Clone, Debug)]
 pub struct Body {
     pub stmts: Rc<Vec<Stmt>>,
-    /// The variables of the scopes around that this one uses. They must have
-    /// values before it runs.
+    /// The variables of enclosing scopes that this body uses. They must have values
+    /// before the body runs.
     pub outer: Vec<Var>,
-    /// Where an error of what the body makes is: two values for one key, or for one
-    /// part of a text.
+    /// The location for an error in what the body makes, such as two values for one key
+    /// of an object, or for one part of a template string.
     pub at: At,
 }
 
@@ -98,10 +99,11 @@ pub struct Stmt {
 #[derive(Clone, Debug)]
 pub enum Kind {
     Term(Term),
-    /// `a = b`: either side may give the other's variables their values.
+    /// `a = b`. Variables on either side can get their values from the other side.
     Unify(Term, Term),
-    /// `a := b`: only the left side gets values. What the right one reads must
-    /// have a value without it.
+    /// `a := b`. Only variables on the left side get values from the other side. A
+    /// variable that the right side reads must get its value elsewhere, unless it
+    /// iterates over keys, as `i` does in `a := input.items[i]`.
     Assign(Term, Term),
     Every {
         key: Option<Var>,
@@ -109,11 +111,12 @@ pub enum Kind {
         domain: Term,
         body: Body,
     },
-    /// Rego v1's `not`: the calls inside its expression run outside it.
+    /// The `not` of Rego v1, which negates one expression. Calls nested in the
+    /// expression are evaluated before the `not`, outside of it.
     NotExpr(Box<Stmt>),
-    /// `not` of a body, all of it negated (`future.keywords.not`).
+    /// The `not` of `future.keywords.not`, which negates a whole body.
     NotBody(Body),
-    /// `print`, each of whose arguments is a comprehension of a set.
+    /// A call of `print`. Each argument is a set comprehension.
     Print(Vec<(Term, Body)>),
     And(Body, Body),
     Or(Body, Body),
@@ -138,16 +141,16 @@ pub enum Replacement {
     Call(Callee),
 }
 
-/// A rule: its head, its body and its `else`s.
+/// A rule: its head, its body, and its `else`s.
 #[derive(Clone, Debug)]
 pub struct Rule {
     pub location: Location,
-    /// The head's keys from its first that is no constant on.
+    /// The keys of the head, starting with the first key that isn't a constant.
     pub tail: Vec<Term>,
-    /// The member of a partial set.
+    /// The member that the rule adds, if it defines a partial set.
     pub member: Option<Term>,
     pub args: Vec<Term>,
-    /// The body, then each `else`'s, in order.
+    /// The rule's body, followed by its `else`s in order.
     pub branches: Vec<Branch>,
 }
 

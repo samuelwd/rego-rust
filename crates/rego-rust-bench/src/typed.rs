@@ -1,13 +1,14 @@
-//! Made-up policies for the type checker. Most of what one says has the types
-//! it needs, and now and then something has another.
+//! Made-up policies for the type checker. Most expressions have the type that
+//! their place needs, and a few have another type.
 //!
-//! A policy is built from the types down: each expression is asked for as one of
-//! a type, from the variables, rules, functions and built-ins that have it. One
-//! in some twenty gets another type, so of the policies about half are refused.
+//! A policy is built from the types down: each expression is made for a type,
+//! from the variables, rules, functions, and built-in functions of that type.
+//! About one expression in twenty gets another type, so about half of the
+//! policies are refused.
 
 use crate::calls::Draw;
 
-/// The types that things are asked for as.
+/// The types for which expressions are made.
 #[derive(Clone, Debug, PartialEq)]
 enum Type {
     Any,
@@ -16,14 +17,14 @@ enum Type {
     Number,
     Text,
     Array(Box<Type>),
-    /// An array of just these.
+    /// An array of exactly these items.
     Row(Vec<Type>),
     Set(Box<Type>),
-    /// Keys that are known.
+    /// An object whose keys are known.
     Record(Vec<(&'static str, Type)>),
-    /// Keys that aren't.
+    /// An object whose keys are not known.
     Map(Box<Type>, Box<Type>),
-    /// One that is not kept track of.
+    /// A type that is not tracked.
     Unsure,
 }
 
@@ -31,25 +32,28 @@ const NAMES: [&str; 4] = ["a", "b", "c", "d"];
 
 struct Maker<'d> {
     draw: &'d mut Draw,
-    /// How often in a hundred times something gets another type.
+    /// How often an expression gets another type, in percent.
     wrong: usize,
-    /// The rules and variables that may be named, with their types.
+    /// The rules and variables that may be used, with their types.
     named: Vec<(String, Type)>,
     functions: Vec<(String, Vec<Type>, Type)>,
     next: usize,
-    /// Whether variables get their values by `=`, in any order.
+    /// Whether variables get their values by `=`, so that statements may be in
+    /// any order.
     loose: bool,
-    /// Whether nothing may go through a list by `_`, as after a `not`.
+    /// Whether `_` in a reference is forbidden, as after a `not`.
     still: bool,
-    /// Whether it is in the body of an `every`. There OPA takes any function for
-    /// another, and ends when it calls one with too many arguments.
+    /// Whether the statement is in the body of an `every`. There OPA accepts
+    /// any function as the replacement of another in a `with`, and gives no
+    /// answer to compare if a call then has too many arguments. So no `with` in
+    /// an `every` replaces a function.
     within: bool,
-    /// The variables that `some` and `every` declare, which have to be used.
+    /// The variables that `some` and `every` declare. Each must be used.
     declared: Vec<String>,
     query: bool,
 }
 
-/// A policy of the package `made`, and queries about it.
+/// Returns a policy of the package `made`, and queries about it.
 pub fn made(draw: &mut Draw) -> (String, Vec<String>) {
     let wrong = [0, 1, 3, 6, 12][draw.below(5)];
     let mut maker = Maker {
@@ -71,7 +75,7 @@ pub fn made(draw: &mut Draw) -> (String, Vec<String>) {
     for _ in 0..1 + maker.draw.below(5) {
         let more = maker.rule();
         if maker.chance(20) {
-            // Rules may stand before what they read.
+            // A rule may come before the rules that it reads.
             let at = lines
                 .iter()
                 .position(|l| !l.starts_with("package") && !l.starts_with("import"));
@@ -82,7 +86,7 @@ pub fn made(draw: &mut Draw) -> (String, Vec<String>) {
     }
     let policy = maker.finished(lines.join("\n") + "\n");
     maker.query = true;
-    // A query names all by its whole path.
+    // A query uses the full path of each name.
     let whole = |name: &str| match name.starts_with("data.") {
         true => name.to_owned(),
         false => format!("data.made.{name}"),
@@ -100,7 +104,8 @@ pub fn made(draw: &mut Draw) -> (String, Vec<String>) {
     (policy, queries.collect())
 }
 
-/// Where a name stands in a text, and not a longer one.
+/// Returns the positions of a name in a text, without those where the name is
+/// the start of a longer one.
 fn places(text: &str, name: &str) -> Vec<usize> {
     let found = text.match_indices(name).map(|(at, _)| at);
     let ends = |at: &usize| !text[at + name.len()..].starts_with(|c: char| c.is_ascii_digit());
@@ -112,7 +117,8 @@ impl Maker<'_> {
         self.draw.below(100) < of_100
     }
 
-    /// The text with `_` for each declared variable that nothing uses.
+    /// Returns the text with `_` in place of each declared variable that
+    /// nothing uses.
     fn finished(&mut self, mut text: String) -> String {
         for name in std::mem::take(&mut self.declared) {
             if let [at] = places(&text, &name)[..] {
@@ -165,7 +171,7 @@ impl Maker<'_> {
         }
     }
 
-    /// Something that goes through what it finds.
+    /// Returns a type of values that can be iterated over.
     fn some_list(&mut self) -> Type {
         let of = Box::new(self.some_type(1));
         match self.draw.below(5) {
@@ -176,7 +182,7 @@ impl Maker<'_> {
         }
     }
 
-    /// An expression of a type, or at times of another.
+    /// Returns an expression of the given type, or sometimes of another type.
     fn expr(&mut self, of: &Type, depth: usize) -> String {
         if self.draw.below(1000) < self.wrong * 10 {
             let other = self.some_type(1);
@@ -214,7 +220,7 @@ impl Maker<'_> {
         }
     }
 
-    /// A variable or a rule, or something in one, of this type.
+    /// Returns a variable, a rule, or a part of one, that has this type.
     fn reference(&mut self, of: &Type) -> Option<String> {
         let mut found: Vec<String> = Vec::new();
         for (name, has) in &self.named {
@@ -254,7 +260,7 @@ impl Maker<'_> {
         Some(found.swap_remove(self.draw.below(found.len())))
     }
 
-    /// A call that gives this type.
+    /// Returns a call whose result has this type.
     fn call(&mut self, of: &Type, depth: usize) -> Option<String> {
         let own: Vec<_> = self
             .functions
@@ -365,7 +371,7 @@ impl Maker<'_> {
         text
     }
 
-    /// The type as it is written out.
+    /// Returns a literal of this type.
     fn written(&mut self, of: &Type, depth: usize) -> String {
         let several = |s: &mut Self, one: &Type| {
             let count = s.draw.below(3);
@@ -419,21 +425,21 @@ impl Maker<'_> {
         format!("{left} {sign} {}", self.expr(&of, depth))
     }
 
-    /// A new variable, which may be named from now on.
+    /// Returns a new variable, which may be used from now on.
     fn variable(&mut self, of: Type) -> String {
         let name = self.fresh("v");
         self.named.push((name.clone(), of));
         name
     }
 
-    /// One that a `some` or an `every` declares.
+    /// Returns a new variable that a `some` or an `every` declares.
     fn declare(&mut self, of: Type) -> String {
         let name = self.variable(of);
         self.declared.push(name.clone());
         name
     }
 
-    /// A pattern that takes a value of this type apart.
+    /// Returns a pattern that destructures a value of this type.
     fn pattern(&mut self, of: &Type) -> String {
         match of {
             Type::Row(all) => {
@@ -463,7 +469,8 @@ impl Maker<'_> {
     }
 
     fn statement(&mut self, depth: usize) -> String {
-        // What it changes has its value before the statement.
+        // The `with` is made first, so that its value can't use a variable of
+        // the statement.
         let with = self.chance(8).then(|| self.with());
         let text = self.plain(depth);
         match with {
@@ -477,8 +484,9 @@ impl Maker<'_> {
         let still = std::mem::replace(&mut self.still, true);
         let value = self.expr(&value, 1);
         self.still = still;
-        // In a query's inner bodies, OPA has no end where what stands for a
-        // document reads that document.
+        // In OPA, an inner body of a query might never end if the replacement
+        // of a document reads that document. So in queries, no replacement
+        // reads documents of the package.
         let value = match self.query && value.contains("data.made.") {
             true => "null".into(),
             false => value,
@@ -585,11 +593,13 @@ impl Maker<'_> {
                 };
                 self.named.truncate(known);
                 self.still = still;
-                // OPA drops `not true` where it is all of a body.
+                // OPA drops `not true` if it is the only statement of a body,
+                // so `not false` is used instead.
                 let what = if what == "true" { "false" } else { &what };
                 format!("not {what}")
             }
-            // A reference that a variable goes through, and gets its type from.
+            // A reference with a variable as its key. The variable gets its
+            // type from the reference.
             12 | 13 => {
                 let Some((name, of)) = self.any_list() else {
                     return self.compare(depth);
@@ -679,7 +689,8 @@ impl Maker<'_> {
                 self.named
                     .push((first, Type::Map(Box::new(key), Box::new(of))));
             }
-            // Objects written entry by entry, some way down.
+            // Objects whose entries are defined one by one, some of them
+            // several levels deep.
             6 => {
                 let of = self.some_type(1);
                 let sign = if self.chance(85) { ":=" } else { "contains" };
@@ -764,7 +775,7 @@ impl Maker<'_> {
     }
 }
 
-/// The types of the keys and of what they find.
+/// Returns the types of the keys and of the values of a type.
 fn parts(of: &Type) -> (Type, Type) {
     match of {
         Type::Array(one) => (Type::Number, (**one).clone()),

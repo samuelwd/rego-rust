@@ -1,6 +1,6 @@
-//! That a build's cryptography is the one the standards describe: by published
-//! examples, and against `aws-lc-rs`, which the tests have whatever the build
-//! uses. Signatures by many kinds of keys are in `signatures.rs`.
+//! Compares the cryptography of each build with published examples and with
+//! `aws-lc-rs`, which the tests can always use. `signatures.rs` has the
+//! signatures with many kinds of keys.
 
 use super::certificates::{seq, tlv};
 use super::empty;
@@ -15,7 +15,8 @@ use rego_rust::{Engine, EvalCode, Options, Value, json};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-/// The value of an expression, or nothing. `input` is this text.
+/// Returns the value of an expression, or `None` if it's undefined. `input` is
+/// a string.
 fn value(expression: &str, input: &str) -> Option<Value> {
     let policy = format!("package t\np := {expression}");
     let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
@@ -38,7 +39,8 @@ fn pem(label: &str, der: &[u8]) -> String {
     format!("-----BEGIN {label}-----\n{text}\n-----END {label}-----\n")
 }
 
-/// FIPS 180-4's example, RFC 2202 (test 1) and RFC 4231 (tests 1 and 6).
+/// The example of FIPS 180-4, test 1 of RFC 2202, and tests 1 and 6 of RFC
+/// 4231.
 #[test]
 fn digests_and_macs_are_the_published_ones() {
     let short = format!("hex.decode(\"{}\")", "0b".repeat(20));
@@ -145,7 +147,7 @@ fn a_uuid_is_drawn_anew_for_each_name_and_each_evaluation() {
     }
 }
 
-/// Signs with a key as a JWK, and gives the token's text and its signature.
+/// Signs with a JSON Web Key, and returns the signed text and the signature.
 fn signed(alg: &str, jwk: &str) -> (String, Vec<u8>) {
     let call = format!("io.jwt.encode_sign_raw(`{{\"alg\": \"{alg}\"}}`, `{{\"a\": 1}}`, `{jwk}`)");
     let token = value(&call, "").expect("the key signs");
@@ -192,7 +194,9 @@ fn what_an_ec_or_ed25519_key_signs_is_a_signature_of_its_own() {
         ),
     ];
     for (alg, name, size, by, check) in curves {
-        // Each half of a signature may begin with zeros, one time in 256.
+        // A half of a signature starts with a zero byte once in about 256
+        // times, and with P-521 about every second time. Signing several times
+        // makes it likelier that the test covers this.
         for _ in 0..20 {
             let pair = EcdsaKeyPair::generate(by).expect("a key is made");
             let d: EcPrivateKeyBin<'_> = pair.private_key().as_be_bytes().expect("a number");
@@ -218,7 +222,7 @@ fn what_an_ec_or_ed25519_key_signs_is_a_signature_of_its_own() {
             url(&[seed; 32])
         );
         let (message, signature) = signed("EdDSA", &jwk);
-        // There is one signature of a text by a key.
+        // Ed25519 is deterministic: a key has one signature for each text.
         assert_eq!(signature, pair.sign(message.as_bytes()).as_ref());
     }
 }
@@ -247,7 +251,7 @@ fn what_an_rsa_key_signs_is_a_signature_of_its_own() {
     }
 }
 
-/// SEC 1's form of a private key, with this for its point.
+/// Encodes a private key as in SEC 1, with `point` as its public key.
 fn sec1(curve: &[u8], d: &[u8], point: &[u8]) -> String {
     let parts: [&[u8]; 4] = [
         &[2, 1, 1],
@@ -258,7 +262,8 @@ fn sec1(curve: &[u8], d: &[u8], point: &[u8]) -> String {
     STANDARD.encode(pem("EC PRIVATE KEY", &seq(&parts)))
 }
 
-/// `X` and `Y` of the key in this text, or nothing when it is no key.
+/// Returns `X` and `Y` of the key in this text, or `None` if the key is
+/// invalid.
 fn point_of(text: &str) -> Option<Value> {
     let call = "[key.X, key.Y] if key := crypto.parse_private_keys(input)[0]";
     value(call, text)
@@ -276,7 +281,7 @@ type EcCurve = (
     &'static str,
 );
 
-/// Each curve's identifier, and its order.
+/// The object identifier, the signing algorithm, and the order of each curve.
 const CURVES: [EcCurve; 3] = [
     (
         &[0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7],
@@ -297,7 +302,8 @@ const CURVES: [EcCurve; 3] = [
     ),
 ];
 
-/// It is worked out when the key is read, whatever point the file has.
+/// The public key is derived from the private number, even if the file contains
+/// another point.
 #[test]
 fn the_public_half_of_a_private_key_is_derived() {
     for (curve, by, _) in CURVES {
@@ -327,7 +333,8 @@ fn a_private_number_out_of_range_is_no_key() {
         for none in [BigUint::ZERO, order.clone(), &order + &one] {
             assert_eq!(read(&none), None, "{none}");
         }
-        // The base point and the one opposite: the same `x`.
+        // The keys 1 and `order - 1` have the base point and its negative, with
+        // the same `x`.
         let (first, last) = (
             read(&one).expect("a key"),
             read(&(&order - &one)).expect("a key"),
@@ -338,7 +345,7 @@ fn a_private_number_out_of_range_is_no_key() {
     }
 }
 
-/// OPA has an answer for an X25519 key, which FIPS mode refuses.
+/// OPA reads an X25519 key, and FIPS mode refuses it.
 #[test]
 fn an_x25519_key_ends_the_evaluation_in_fips_mode_alone() {
     let der = seq(&[

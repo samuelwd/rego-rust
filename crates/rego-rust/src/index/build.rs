@@ -1,4 +1,4 @@
-//! Makes the indexes of a program's groups.
+//! Builds the indexes of a program's groups.
 
 use super::conditions::{Condition, conditions};
 use super::noise::{Listener, Noise};
@@ -7,17 +7,20 @@ use super::{Equal, Index, Place, Rules, Table, Want};
 use crate::plan::{Group, Node, Rule};
 use std::collections::{BTreeMap, HashMap};
 
-/// With fewer rules, trying each one is as quick.
+/// The minimum number of rules in a group for an index, and of rules that test a place
+/// for a table. Trying fewer rules one by one is as fast. A table can still end up with
+/// fewer rules because of [`MOST_INNER`].
 const FEWEST_RULES: usize = 4;
 
-/// The places one group is looked up by.
+/// The maximum number of tables, each for one place, in a group's index.
 const MOST_TABLES: usize = 8;
 
-/// The bytes of text one program may have searched for within others. The
-/// search takes some 10 to 20 bytes for each. What is past it is always tried.
+/// The byte budget for `contains` texts in the program's indexes. The search
+/// structure takes some 10 to 20 bytes for each byte of text. A rule whose selected
+/// condition exceeds the remaining budget is always tried.
 const MOST_INNER: usize = 1 << 20;
 
-/// Fills in what the evaluator reads of the groups beside their rules.
+/// Sets the `noise` of every group and function, and their `index` if `indexed` is true.
 pub fn prepare(nodes: &[Node], groups: &mut [Group], functions: &mut [Group], indexed: bool) {
     let mut inner = MOST_INNER;
     let mut listener = Listener::new(nodes, groups, functions);
@@ -85,7 +88,8 @@ fn index(rules: &[Rule], listener: &mut Listener, inner: &mut usize) -> Option<I
     })
 }
 
-/// Whether there is room for the texts a condition searches for.
+/// Returns whether the condition's `contains` texts fit in the remaining size `inner`,
+/// and subtracts their size if they do.
 fn take(condition: &Condition, inner: &mut usize) -> bool {
     let long = |want: &Want| match want {
         Want::Holds(text) => text.len(),
@@ -101,9 +105,9 @@ fn take(condition: &Condition, inner: &mut usize) -> bool {
     }
 }
 
-/// The place that spares most rules: the more rules look there, and the fewer
-/// of them for one and the same value, the better. The first of equals, so
-/// that one policy always gives one index.
+/// Returns the place estimated to skip the most rules. Ties favor the place tested by
+/// more rules, then the first place encountered in rule order. This makes the index
+/// reproducible for the same policy.
 fn widest(rules: &[(u32, Vec<Condition>)]) -> Option<Place> {
     #[derive(Default)]
     struct Use<'c> {
@@ -124,7 +128,9 @@ fn widest(rules: &[(u32, Vec<Condition>)]) -> Option<Place> {
         .map(|(place, one)| {
             let all: usize = one.wants.values().sum();
             let squares: usize = one.wants.values().map(|n| n * n).sum();
-            // How many rules a value that is wanted leaves, on average.
+            // `squares / all` estimates how many rules remain to be tried for a value
+            // that some rule wants. Values that more rules want count for more. The rest
+            // of the rules are skipped.
             (
                 place,
                 (one.rules.saturating_sub(squares / all.max(1)), one.rules),

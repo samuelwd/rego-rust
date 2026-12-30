@@ -1,5 +1,5 @@
-//! Signs bundles, with a key that is made for each test. The unit tests and the fuzz
-//! targets use it too.
+//! Signs bundles with a key that is generated for each test. The unit tests and the
+//! fuzz targets also use this module.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -15,7 +15,7 @@ use flate2::write::GzEncoder;
 
 pub(crate) struct Signer {
     pair: EcdsaKeyPair,
-    /// The public key, in PEM.
+    /// The public key in PEM.
     pub public: String,
 }
 
@@ -33,7 +33,7 @@ impl Signer {
         }
     }
 
-    /// A token with any header and payload.
+    /// Returns a signed token with the given header and payload.
     pub fn token(&self, header: &str, payload: &str) -> String {
         let text = [header, payload]
             .map(|part| URL_SAFE_NO_PAD.encode(part))
@@ -45,8 +45,10 @@ impl Signer {
         format!("{text}.{}", URL_SAFE_NO_PAD.encode(signature))
     }
 
-    /// The text of a `.signatures.json` for files, with more members of the payload,
-    /// each with a comma after it. The files' JSON must have no spaces and sorted keys.
+    /// Returns the text of a `.signatures.json` for these files. `more` contains
+    /// additional payload members, each followed by a comma. JSON files must have
+    /// sorted keys and no spaces outside strings, because their text is hashed as
+    /// it is.
     pub fn sign(&self, files: &Files<'_>, more: &str) -> String {
         let files = files.iter().map(|(name, text)| {
             let hash = digest(&SHA256, text.as_bytes());
@@ -67,7 +69,7 @@ pub(crate) fn signatures(token: &str) -> String {
     format!(r#"{{"signatures":["{token}"]}}"#)
 }
 
-/// A gzip-compressed tar file.
+/// Returns a gzip-compressed tar file.
 pub(crate) fn archive(files: &Files<'_>) -> Vec<u8> {
     let to = GzEncoder::new(Vec::new(), Compression::fast());
     let mut to = tar::Builder::new(to);

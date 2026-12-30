@@ -1,4 +1,4 @@
-//! Clients that are slow, large or many.
+//! Clients that are slow, send large requests, or open many connections.
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
@@ -10,7 +10,7 @@ use crate::support::{
     exchange, folder, folder_with, message, read_answer, run, until, with_n,
 };
 
-/// Reads to the end of the connection, which may be a reset.
+/// Reads until the connection ends, including by a reset.
 fn rest(stream: &mut TcpStream) -> String {
     let mut bytes = Vec::new();
     let _ = stream.read_to_end(&mut bytes);
@@ -25,13 +25,13 @@ fn slow_headers_end_the_connection() {
     stream
         .write_all(b"POST /v1/data HTTP/1.1\r\nX-Slow: ")
         .expect("the start");
-    // One byte after another keeps it no longer than none.
+    // Sending one byte at a time doesn't extend the time limit.
     while stream.write_all(b"a").is_ok() {
         assert!(start.elapsed() < PATIENCE, "the server waits");
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(!rest(&mut stream).starts_with("HTTP/1.1 200"));
-    // An idle one ends too.
+    // An idle connection ends too.
     assert!(!rest(&mut server.connect()).starts_with("HTTP/1.1 200"));
     assert!(start.elapsed() < PATIENCE, "the server waits");
 }
@@ -52,7 +52,8 @@ fn a_slow_body_has_status_408() {
 #[test]
 fn a_large_body_has_status_400_before_it_is_read() {
     let server = Server::start(&folder_with(ALLOWS), &["--request-bytes", "1000"]);
-    // Its length says so: none of it is sent.
+    // The length in the header is over the limit, so the request is refused before any of
+    // the body is sent.
     let mut stream = server.connect();
     let head = "POST /v1/data HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1001\r\n\r\n";
     assert_eq!(
@@ -61,7 +62,7 @@ fn a_large_body_has_status_400_before_it_is_read() {
             .status,
         400
     );
-    // It has no length, and more comes than may.
+    // Without a length, the request is refused once the chunks exceed the limit.
     let chunk = format!("384\r\n{}\r\n", " ".repeat(900));
     let head =
         "POST /v1/data/app/allow HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -74,7 +75,7 @@ fn a_large_body_has_status_400_before_it_is_read() {
         (answer.status, answer.header("connection")),
         (400, Some("close"))
     );
-    // As much as may, in two chunks.
+    // A body of exactly the limit, in two chunks, is accepted.
     let body = "{\"input\":{}}";
     let body = format!("{body}{}", " ".repeat(1000 - body.len()));
     let (first, second) = body.split_at(500);
@@ -93,13 +94,14 @@ fn large_headers_are_refused() {
         &[("X-Large", &"a".repeat(200_000))],
         b"",
     );
-    // It may stop reading before all is sent.
+    // The server may stop reading before everything is sent.
     let _ = stream.write_all(&message);
     assert!(!rest(&mut stream).starts_with("HTTP/1.1 200"));
     assert_eq!(server.decide(EMPTY).status, 200);
 }
 
-/// Hyper reads each piece into 8 KB or more, which a single byte must not keep.
+/// Hyper reads each chunk into 8 KB or more. A chunk of a single byte must not keep that
+/// memory.
 #[test]
 fn a_body_in_small_pieces_takes_no_more_memory() {
     // A slow machine needs more than the usual 10 seconds for a million chunks.
@@ -118,7 +120,8 @@ fn a_body_in_small_pieces_takes_no_more_memory() {
                 assert_eq!(answer.expect("an answer to a million chunks").status, 200);
             });
         }
-        // A byte in each segment.
+        // Sends each byte with a write of its own, so that the server reads few bytes at a
+        // time.
         for _ in 0..8 {
             scope.spawn(|| {
                 let mut stream = server.connect();
@@ -136,7 +139,7 @@ fn a_body_in_small_pieces_takes_no_more_memory() {
         }
     });
     let after = server.peak_memory();
-    // A body of 1 MB on each, and its growth.
+    // Each connection may take 1 MB for its body, and the memory for growing the buffer.
     assert!(after < before + 48, "{before} to {after} MiB");
 }
 
@@ -153,7 +156,8 @@ fn a_known_client_keeps_its_place() {
     }
     assert_eq!(rest(&mut server.connect()), "");
     assert_eq!(server.metric("rego_refused_connections_total"), 1);
-    // Those that are open go on, and a new one has the place of one that ends.
+    // The open connections continue, and a new connection can take the place of one that
+    // ends.
     assert_eq!(
         exchange(&mut open[0], &entry).expect("an answer").status,
         200
@@ -164,7 +168,8 @@ fn a_known_client_keeps_its_place() {
     });
 }
 
-/// With fewer open files than that, nobody would be let in, and no reload could read a file.
+/// If the limit on open files were lower than the server needs, connections would be refused
+/// and reloads couldn't read files.
 #[test]
 fn the_connections_fit_the_limit_on_open_files() {
     let policies = folder_with(ALLOWS);
@@ -183,14 +188,14 @@ fn the_connections_fit_the_limit_on_open_files() {
         error.contains("connections = 101 needs a limit of 251 open files, and it's 250"),
         "{error}"
     );
-    // Without that fault it goes on to the next one.
+    // With enough open files, the server starts to load, and fails at the invalid policy.
     std::fs::write(policies.join("b.rego"), "x").expect("a file");
     let refused = start("100");
     let error = String::from_utf8_lossy(&refused.stderr);
     assert!(error.contains("b.rego"), "{error}");
 }
 
-/// Connections that say nothing, or nothing of who they are, keep nobody out.
+/// Connections without a request, or without authentication, don't keep others out.
 #[test]
 fn strangers_make_room() {
     let token = "0123456789abcdef0123456789abcdef";
@@ -225,7 +230,8 @@ fn strangers_make_room() {
         200
     );
     server.wait_for_log("too many connections are open");
-    // The few places of the admin listener too, or an orchestrator would restart the server.
+    // The admin listener has few places, and idle connections must not take them all.
+    // Otherwise the health check would fail and an orchestrator would restart the server.
     let _idle: Vec<TcpStream> = (0..40).map(|_| connect(server.admin)).collect();
     let check = run(
         &[
@@ -247,7 +253,7 @@ fn an_address_has_a_limit_of_its_own() {
         exchange(&mut open[1], &entry).expect("an answer").status,
         200
     );
-    // The first is a stranger, and makes room.
+    // The first connection hasn't sent a request, so it's displaced.
     let mut third = server.connect();
     assert_eq!(exchange(&mut third, &entry).expect("an answer").status, 200);
     assert_eq!(rest(&mut open[0]), "");
@@ -258,7 +264,8 @@ fn an_address_has_a_limit_of_its_own() {
     );
 }
 
-/// Clients behind a proxy have one address, and none of them keeps it for itself.
+/// Clients behind a proxy share one address. If one client has all connections of the
+/// address, another client can still connect.
 #[test]
 fn a_client_does_not_keep_its_address() {
     let (one, other) = (
@@ -284,7 +291,7 @@ fn a_client_does_not_keep_its_address() {
         let mut new = server.connect();
         let status = ask(&mut new, other, "/v1/data/app/allow").expect("an answer");
         assert_eq!(status, 200, "{path}");
-        // Only one of the others had to go.
+        // Only one connection of the first client was displaced.
         let open = held
             .iter_mut()
             .filter_map(|stream| ask(stream, one, path).ok());
@@ -292,7 +299,8 @@ fn a_client_does_not_keep_its_address() {
     }
 }
 
-/// A client is known once its request is there, and `system.authz` has let it in.
+/// A connection isn't recognized while the body of its request is incomplete, so it can be
+/// displaced.
 #[test]
 fn an_unfinished_request_makes_room() {
     let server = Server::start(
@@ -325,7 +333,7 @@ fn an_unfinished_request_makes_room() {
     }
 }
 
-/// Whoever only asks for the health is a stranger, and makes room.
+/// A connection that only asked for the health isn't recognized, so it can be displaced.
 #[test]
 fn a_health_check_does_not_hold_a_connection() {
     let server = Server::start(
@@ -339,14 +347,14 @@ fn a_health_check_does_not_hold_a_connection() {
     for stream in &mut open {
         assert_eq!(ask(stream, "/health").status, 200);
     }
-    // One that has asked for more goes on.
+    // A connection that has asked for a decision stays open.
     assert_eq!(ask(&mut open[0], "/v1/data/app/allow").status, 200);
     assert_eq!(ask(&mut server.connect(), "/v1/data/app/allow").status, 200);
     assert_eq!(rest(&mut open[1]), "");
     assert_eq!(ask(&mut open[0], "/v1/data/app/allow").status, 200);
-    // Asking for the health proves nothing, though the client was known before.
+    // A health check ends the recognition that the connection had from an earlier request.
     assert_eq!(ask(&mut open[0], "/health").status, 200);
-    // The places of those that are closed aren't free at once.
+    // The places of closed connections may take a moment to become free.
     let _known = [(); 3].map(|()| {
         until("a place", || {
             let mut stream = server.connect();
@@ -362,7 +370,7 @@ fn a_health_check_does_not_hold_a_connection() {
     }
 }
 
-/// With four places a client has two, and another one is still answered.
+/// Of four places, one client can take two, so another client is still answered.
 #[test]
 fn a_client_does_not_fill_the_queue() {
     let (one, other) = (
@@ -389,7 +397,8 @@ fn a_client_does_not_fill_the_queue() {
         )
     };
     std::thread::scope(|scope| {
-        // Only as a quick one of its own is there can one of these be refused.
+        // A slow request is refused only while a quick request of the same client holds a
+        // place, so it's sent again.
         let slow = || {
             until("a place", || {
                 Some(ask(one, 1000)).filter(|answer| answer.status != 503)
@@ -401,7 +410,7 @@ fn a_client_does_not_fill_the_queue() {
             assert!(!is_over(), "the slow requests were too quick");
             Some(ask(one, 1)).filter(|answer| answer.status == 503)
         });
-        // Both threads are taken, so this one waits in the queue.
+        // Both threads are busy, so this request waits in the queue.
         assert_eq!(ask(other, 1).status, 200);
         for one in running {
             assert_eq!(one.join().expect("an answer").status, 200);
@@ -411,7 +420,8 @@ fn a_client_does_not_fill_the_queue() {
     assert_eq!(ask(one, 1).status, 200);
 }
 
-/// A thread that gets free goes to the client that has none.
+/// With one thread, a second client gets its turn before all waiting requests of the first
+/// client have been evaluated.
 #[test]
 fn a_client_with_many_requests_does_not_go_first() {
     let (one, other) = (
@@ -445,15 +455,16 @@ fn a_client_with_many_requests_does_not_go_first() {
     });
 }
 
-/// With one thread and one place to wait, a request more is told so at once,
-/// and the network threads go on.
+/// With one thread and one place in the queue, another request is refused at once, and the
+/// network threads aren't blocked.
 #[test]
 fn a_full_queue_has_status_503() {
     let arguments = [&["--threads", "1", "--queue", "1"][..], &PATIENT].concat();
     let server = Server::start(&folder_with(SLOW), &arguments);
     let slow = with_n(1000);
     let quick = with_n(1);
-    // Of three that ask all the time, one runs and one waits.
+    // Three clients send requests without a pause, so one request runs, one waits, and one
+    // is refused.
     let is_over = AtomicBool::new(false);
     let ask = || {
         while !is_over.load(Ordering::Relaxed) {
@@ -469,7 +480,7 @@ fn a_full_queue_has_status_503() {
         });
         assert_eq!((busy.status, busy.header("retry-after")), (503, Some("1")));
         assert!(!busy.body.contains("result") && busy.body.contains("\"code\""));
-        // The network threads go on: this one takes no place in the queue.
+        // The network threads aren't blocked: the health check needs no place in the queue.
         let health = server.ask(server.address, "GET", "/health", &[]);
         assert_eq!(health.status, 200);
     });
@@ -477,7 +488,7 @@ fn a_full_queue_has_status_503() {
     assert!(server.metric("rego_http_responses_total{code=\"503\"}") >= 1);
 }
 
-/// A client that asks and doesn't read holds its connection for a time alone.
+/// A client that doesn't read its responses can hold a connection only for a limited time.
 #[test]
 fn a_client_that_does_not_read_is_cut_off() {
     let server = Server::start(
@@ -489,7 +500,7 @@ fn a_client_that_does_not_read_is_cut_off() {
     let mut stream = server.connect();
     let first = exchange(&mut stream, &message).expect("an answer");
     assert!(first.status == 200 && first.body.len() > 900_000);
-    // Far more than the buffers of both sockets hold.
+    // This is far more than the buffers of both sockets hold.
     let wrote_all = (0..60).all(|_| stream.write_all(&message).is_ok());
     assert!(!wrote_all, "the server took everything");
     until("a free place", || {
@@ -502,7 +513,7 @@ fn a_client_that_does_not_read_is_cut_off() {
     drop(stream);
 }
 
-/// Makes a text of `input.n` thousand bytes.
+/// Builds a text of `input.n` thousand bytes.
 const LARGE: &str =
     "package app\nlarge := concat(\"\", [x | some i in numbers.range(1, input.n); x := input.x])\n";
 
@@ -511,7 +522,7 @@ fn large(thousands: u32) -> String {
     format!("{{\"input\":{{\"n\":{thousands},\"x\":\"{x}\"}}}}")
 }
 
-/// A response has its part of the memory until it's sent, or the client is cut off.
+/// A response counts toward the memory limit until it's sent or its client is disconnected.
 #[test]
 fn a_response_counts_until_it_is_sent() {
     let (one, other) = (
@@ -541,7 +552,8 @@ fn a_response_counts_until_it_is_sent() {
             large(1900).as_bytes(),
         )
     };
-    // Nobody reads these, and the second client has its part all the same.
+    // The responses to the first client aren't read. The second client can still use its own
+    // share.
     let send = || {
         let mut stream = server.connect();
         stream.write_all(&ask(one)).expect("a request");
@@ -551,18 +563,19 @@ fn a_response_counts_until_it_is_sent() {
         let answer = exchange(&mut server.connect(), &ask(token));
         answer.expect("an answer").status
     };
-    // Again if the first ones were closed before the last one was there.
+    // Tries again if the unread connections were closed before the last request arrived.
     let unread = until("the client's part", || {
         let unread = [send(), send()];
         (status(one) == 503).then_some(unread)
     });
     assert_eq!(status(other), 200);
-    // After `--body-timeout` they're closed.
+    // The unread connections are closed after `--body-timeout`.
     until("memory", || (status(one) == 200).then_some(()));
     drop(unread);
 }
 
-/// The system takes little of what a client doesn't read, or no limit would count it.
+/// The kernel must buffer only little of an unread response, because the server's limits
+/// don't count that memory.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_response_does_not_wait_in_the_system() {
@@ -574,12 +587,12 @@ fn a_response_does_not_wait_in_the_system() {
         &[JSON],
         large(4000).as_bytes(),
     );
-    // The system gives more to a client that has read fast.
+    // The kernel would enlarge the buffers for a client that has read quickly.
     for _ in 0..3 {
         let answer = exchange(&mut stream, &ask).expect("an answer");
         assert_eq!(answer.body.len(), 4_000_000 + 14);
     }
-    // More than what the client's own side takes.
+    // The responses are larger than the receive buffer of the client.
     stream.write_all(&ask.repeat(4)).expect("the requests");
     let port = format!(":{:04X}", server.address.port());
     let waiting = || {
@@ -602,7 +615,7 @@ fn a_response_does_not_wait_in_the_system() {
     }
 }
 
-/// The start of a request, whose body doesn't come as a whole.
+/// Starts a request whose body is incomplete.
 fn unfinished(server: &Server, headers: &str, length: usize, sent: usize) -> TcpStream {
     let mut stream = server.connect();
     let head = format!(
@@ -612,7 +625,8 @@ fn unfinished(server: &Server, headers: &str, length: usize, sent: usize) -> Tcp
     stream
 }
 
-/// Of a request that says how long its body is, only what has come takes memory.
+/// Memory for a body is taken as its bytes arrive, not for the length that the header
+/// announces.
 #[test]
 fn a_length_alone_holds_no_memory() {
     let policy = "package system.authz\nallow := input.headers[\"X-Good\"][0] == \"yes\"\n";
@@ -629,7 +643,8 @@ fn a_length_alone_holds_no_memory() {
     assert_eq!((answer.status, &*answer.body), (200, ALLOWED));
 }
 
-/// Those that nobody has let in have a part of the memory, and so has each client.
+/// Unrecognized clients together have a limited share of the memory, and so does each
+/// client.
 #[test]
 fn a_client_does_not_take_all_memory() {
     let (one, other) = (
@@ -649,7 +664,8 @@ fn a_client_does_not_take_all_memory() {
     let tokens = ["--tokens", file.to_str().expect("a name")];
     let server = Server::start(&folder, &[&small[..], &tokens].concat());
     let of = |token: &str| format!("Authorization: Bearer {token}\r\n");
-    // One after the other, or all grow at once, and none gets to its end.
+    // The bodies are sent one after the other. If all grew at once, none might reach its
+    // end.
     let hold = |server: &Server, headers: &str| -> Vec<TcpStream> {
         let hold = |_| {
             let stream = unfinished(server, headers, 1_000_000, 999_999);
@@ -671,7 +687,7 @@ fn a_client_does_not_take_all_memory() {
     );
     assert_eq!(refused.expect("an answer").status, 503);
     assert_eq!(ask(other, &large).status, 200);
-    // What is small gets in at any time.
+    // Small bodies don't count toward the limit, so they are always accepted.
     assert_eq!(ask(one, EMPTY).status, 200);
     assert_eq!(server.change("PUT", "/v1/data/x", &large).status, 204);
 

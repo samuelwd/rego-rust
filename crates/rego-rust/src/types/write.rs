@@ -1,10 +1,10 @@
-//! Types as text, as OPA writes them: `any<number, string>`.
+//! Writes types as text in OPA's format, such as `any<number, string>`.
 
 use super::{Function, Known, Type};
 use crate::error::cut;
 use std::fmt::{self, Display, Formatter, Write};
 
-/// How much of a type, a key or a path an error shows.
+/// The most bytes of a type, a key, or a path that an error shows.
 pub const SHOWN: usize = 200;
 
 impl Display for Type {
@@ -100,13 +100,15 @@ fn known(f: &mut Formatter<'_>, one: &Known) -> fmt::Result {
     }
 }
 
-/// A type for an error, cut where it's long.
+/// Returns a type as text for an error message, or `unknown` for `None`.
+/// Keeps up to `SHOWN` bytes and appends `...` if the text was longer.
 pub fn short(one: Option<&Type>) -> String {
     struct Cut(String);
     impl Write for Cut {
         fn write_str(&mut self, text: &str) -> fmt::Result {
             self.0.push_str(text);
-            // Ends what goes on writing, however much there is.
+            // The error stops the formatting, so that a very large type isn't
+            // written in full.
             if self.0.len() > SHOWN {
                 return Err(fmt::Error);
             }

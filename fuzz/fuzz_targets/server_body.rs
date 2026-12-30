@@ -1,6 +1,8 @@
 #![no_main]
-//! The body of a request: a value within the limits, or an error. What is read is
-//! what the engine's own parsers read, and the indented form is the same value.
+//! Tests the body of a request, plain or compressed. If the whole body is one
+//! JSON value, the server must read that value. Each value that it reads as
+//! JSON must be the same after it is written with indentation. YAML must give a
+//! value or an error.
 
 include!("server.rs");
 

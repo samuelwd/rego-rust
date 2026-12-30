@@ -1,5 +1,5 @@
-//! Where the error of an evaluation is. `recorded/locations.jsonl` has the places
-//! that OPA 1.22.2 gave, in strict mode.
+//! Tests of the location of an evaluation's error. `recorded/locations.jsonl`
+//! has the locations that OPA 1.22.2 returned in strict mode.
 
 use super::empty;
 use rego_rust::{
@@ -8,7 +8,7 @@ use rego_rust::{
 
 const INPUT: &str = r#"{"id": 7}"#;
 
-/// The error of an evaluation in strict mode, or `None` if it has a result.
+/// Returns the error that ends the evaluation, or `None` if there is none.
 fn error(engine: &Engine, query: &str, options: &Options) -> Option<EvalError> {
     let query = engine.query(query).expect("the query loads");
     let input = json::parse(INPUT).expect("the input is JSON");
@@ -19,8 +19,8 @@ fn place(error: &EvalError) -> Option<String> {
     error.location.as_ref().map(|at| at.to_string())
 }
 
-/// The place as OPA writes it: the query has no name, and a column is in
-/// characters.
+/// Returns the location as OPA writes it: the query has no name, and a column
+/// counts characters.
 fn place_in_opa(error: &EvalError, modules: &[(&str, &str)], query: &str) -> Option<String> {
     let at = error.location.as_ref()?;
     let module = modules.iter().find(|(name, _)| **name == *at.file);
@@ -56,7 +56,8 @@ fn an_error_is_where_opa_says() {
             let error = error(&engine, query, &Options::default().with_strict(true));
             let ours = error.as_ref().map(|error| error.code.as_str());
             let at = (error.as_ref()).and_then(|error| place_in_opa(error, &modules, query));
-            // OPA gives a call within a template string no place. Here it has one.
+            // OPA gives no location for a call within a template string. This
+            // engine does.
             let same = match text("at") {
                 Some(theirs) => at.as_deref() == Some(theirs),
                 None => at.is_some(),
@@ -69,7 +70,8 @@ fn an_error_is_where_opa_says() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Conflicts that OPA doesn't have, and errors that no line of the policy made.
+/// Tests conflicts that OPA doesn't have, and errors that don't come from a
+/// line of the policy.
 #[test]
 fn other_errors_have_the_rule_or_no_place() {
     let at = |policy: &str, options: Options| {

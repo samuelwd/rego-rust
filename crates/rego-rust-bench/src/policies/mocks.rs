@@ -1,18 +1,21 @@
-//! `with` that puts something in a function's place: a rule or a package that
-//! reads what the same `with` changes, another function, or a fixed value.
+//! Uses of `with` that replace a function: with a rule or a package that reads
+//! something that the same `with` changes, with another function, or with a
+//! fixed value.
 //!
-//! Each rule and function reads only those before it, and what stands in a
-//! function's place comes before the function, so that no circle is closed by a
-//! `with`. A function is never called for its truth alone, as a statement or
-//! behind a `not`.
+//! Each rule and function reads only the ones before it. A document that
+//! replaces a function comes before the function too, so it can't depend on the
+//! function. A function that replaces another one only has to come before the
+//! rule with the `with`. A function is never called only for its truth, as a
+//! statement or after a `not`.
 
 use super::Case;
 use crate::calls::Draw;
 
-/// Built-ins that a rule or function may replace, with a call of each. They take
-/// one argument, as the functions do: here another number is always refused, and
-/// in OPA only where it finds the call. They
-/// come before every rule of the policy but the first two.
+/// Built-in functions that a rule or function may replace, with a call of each.
+/// They take one argument, as the made-up functions do. Our engine always
+/// refuses a replacement with another number of arguments, but OPA refuses it
+/// only where OPA finds the call. The built-in functions come before every rule
+/// of the policy except the first two.
 const BUILTINS: &[(&str, &str)] = &[
     ("json.marshal", "json.marshal(input.id)"),
     ("type_name", "type_name(input.id)"),
@@ -29,13 +32,13 @@ enum Kind {
 }
 
 struct Policy {
-    /// In the order in which each may read what comes before it.
+    /// The names in order. Each may read only the ones before it.
     names: Vec<(&'static str, Kind)>,
     lines: Vec<String>,
 }
 
 impl Policy {
-    /// One of the first `below` names, of the kinds wanted.
+    /// Returns one of the first `below` names whose kind is wanted.
     fn pick(
         &self,
         below: usize,
@@ -51,7 +54,8 @@ impl Policy {
         Some((at, name, *kind))
     }
 
-    /// What a rule or function after the first `below` names may read.
+    /// Returns a term that a rule or function after the first `below` names may
+    /// read.
     fn term(&self, below: usize, draw: &mut Draw) -> String {
         let called = |kind| matches!(kind, Kind::Function | Kind::Builtin(_));
         match draw.below(12) {
@@ -73,7 +77,7 @@ impl Policy {
         }
     }
 
-    /// What stands in a function's place.
+    /// Returns the replacement for a function.
     fn replacement(&self, function: usize, below: usize, draw: &mut Draw) -> String {
         let document = |kind| matches!(kind, Kind::Rule | Kind::Package);
         let rule = self.pick(function, draw, document);
@@ -115,7 +119,7 @@ impl Policy {
         out
     }
 
-    /// A body that gives `x` a value, or none.
+    /// Returns a body that gives `x` a value, or none.
     fn body(&self, below: usize, draw: &mut Draw) -> String {
         let (term, with) = (self.term(below, draw), self.withs(below, draw));
         let value = draw.of(&["five", "six", "seven", "no", "text"]);
@@ -123,7 +127,7 @@ impl Policy {
             0..4 => format!("x := {term}{with}"),
             4 => format!("x = {term}{with}"),
             5 => format!("x := [y | y := {term}]{with}"),
-            // Values out of `data` have no type that OPA's type checker knows.
+            // OPA's type checker doesn't know the types of values in `data`.
             6 => format!("x := 3; {term} == data.is.{value}{with}"),
             7 => format!("x := 4; not {term} == data.is.{value}{with}"),
             _ => format!("some x in data.both; {term} == x{with}"),

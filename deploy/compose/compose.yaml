@@ -22,7 +22,8 @@ services:
       REGO_SERVER_TLS_KEY: /keys/tls.key
       REGO_SERVER_TOKENS: /keys/tokens
       REGO_SERVER_WATCH_INTERVAL: 2
-      # Those of a file in deploy/sizes. Without a value here, they aren't set unless Compose has them.
+      # The settings of a file in deploy/sizes. Those without a value here are only set if
+      # Compose has a value for them.
       REGO_SERVER_THREADS:
       REGO_SERVER_CONNECTIONS:
       REGO_SERVER_QUEUE:
@@ -34,9 +35,10 @@ services:
       - pdp-keys:/keys:ro
     networks: [decisions]
     mem_limit: ${SERVER_MEMORY:-4g}
-    # 0 is no limit.
+    # 0 means no limit.
     cpus: ${SERVER_CPUS:-0}
-    # Longer than --shutdown-timeout for requests and at least 5 seconds for an audit log.
+    # This is longer than --shutdown-timeout, which is for requests, plus at least 5 seconds for
+    # an audit log.
     stop_grace_period: 15s
     depends_on:
       keys:
@@ -72,7 +74,7 @@ services:
       - pdp-keys:/pdp
       - app-keys:/app
 
-# The PDP can't be reached from outside, and reaches nothing itself.
+# The PDP can't be reached from outside, and can't connect to anything outside.
 networks:
   decisions:
     internal: true

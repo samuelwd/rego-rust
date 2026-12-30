@@ -1,5 +1,5 @@
-//! The texts of the policies, to say where in them an error is as OPA does: a
-//! column counts characters, and a query has no name.
+//! Keeps the texts of the policies, to convert error locations to OPA's format: columns
+//! count characters, and a query has no file name.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use aws_lc_rs::digest::{SHA256, digest};
 use rego_rust::Location;
 
-/// What rego-rust names a query in place of a file.
+/// The file name that rego-rust uses for a query.
 const QUERY: &str = "query";
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -15,7 +15,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.fold(String::new(), |hex, byte| hex + &format!("{byte:02x}"))
 }
 
-/// The first characters of a text, and dots if there are more.
+/// Returns the first `most` characters of a text, followed by `...` if there are more.
 pub(crate) fn cut(text: &str, most: usize) -> Cow<'_, str> {
     match text.char_indices().nth(most) {
         None => text.into(),
@@ -23,18 +23,19 @@ pub(crate) fn cut(text: &str, most: usize) -> Cow<'_, str> {
     }
 }
 
-/// Why policies that have more bytes than `most` together aren't read. A few megabytes of
-/// text can take gigabytes when they are compiled.
+/// Returns the error for policies that have more than `most` bytes together. The limit
+/// exists because compiling a few megabytes of text can take gigabytes of memory.
 pub(crate) fn too_long(most: usize) -> String {
     format!("all policies together have more than the {most} bytes that policy-bytes allows")
 }
 
-/// A policy, and which package it adds rules to.
+/// A policy, and the package that its rules belong to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
     pub name: String,
     pub text: String,
-    /// As the engine reads it. `None` if it can't, and then it doesn't load the policy.
+    /// The package from [`rego_rust::package_path`], or `None` if that function rejects the
+    /// policy. The engine then doesn't load the policy either.
     pub package: Option<Vec<String>>,
 }
 
@@ -67,9 +68,9 @@ impl Texts {
         Texts { modules, places }
     }
 
-    /// Names what all policies are, whatever their files are called: the SHA-256 of the
-    /// sorted list of their SHA-256, each on a line. `sha256sum`, `cut`, and `sort` give the
-    /// same.
+    /// Returns a hash that identifies the content of all policies, whatever their file names
+    /// are. It's the SHA-256 of the sorted list of each policy's SHA-256, with one hash on
+    /// each line. `sha256sum`, `cut`, and `sort` produce the same value.
     pub fn revision(&self) -> String {
         let hash = |bytes: &[u8]| hex(digest(&SHA256, bytes).as_ref());
         let mut all: Vec<String> = self
@@ -81,7 +82,7 @@ impl Texts {
         format!("sha256:{}", hash(all.concat().as_bytes()))
     }
 
-    /// A place that rego-rust gives, as OPA says it. `query` is the text of the query.
+    /// Converts a location from rego-rust to OPA's format. `query` is the text of the query.
     pub fn place(&self, at: &Location, query: &str) -> Location {
         let module = self
             .places
@@ -92,7 +93,7 @@ impl Texts {
         if module.is_none() && &*at.file == QUERY {
             place.file = "".into();
         }
-        // Without a position both are 0.
+        // Without a position, the row and column are both 0.
         let line = at
             .row
             .checked_sub(1)

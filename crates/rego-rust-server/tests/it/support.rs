@@ -1,4 +1,4 @@
-//! Starts the program, and speaks HTTP to it byte by byte.
+//! Starts the program and communicates with it over raw HTTP.
 
 use std::io::{self, BufRead as _, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -10,10 +10,11 @@ use std::time::{Duration, Instant};
 
 pub const JSON: (&str, &str) = ("Content-Type", "application/json");
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_rego-rust-server");
-/// What must happen soon has this long, as the machine may be busy.
+/// The time limit for things that should happen soon. It's long because the
+/// machine may be busy.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// A new and empty folder.
+/// Creates a new, empty folder.
 pub fn folder() -> PathBuf {
     static NUMBER: AtomicU32 = AtomicU32::new(0);
     let name = format!(
@@ -27,22 +28,22 @@ pub fn folder() -> PathBuf {
     folder
 }
 
-/// A folder with one policy file.
+/// Creates a folder with one policy file.
 pub fn folder_with(policy: &str) -> PathBuf {
     let folder = folder();
     std::fs::write(folder.join("a.rego"), policy).expect("a file");
     folder
 }
 
-/// Lets everybody in, and gives back `input.given`.
+/// `allow` is always true, and `given` returns `input.given`.
 pub const ALLOWS: &str = "package app\nallow := true\ngiven := input.given\n";
 pub const DENIES: &str = "package app\nallow := false\n";
-/// Takes the square of `input.n` in steps.
-/// With [`PRINTS`] the log says when it begins.
+/// The number of steps grows with the square of `input.n`. With [`PRINTS`], the
+/// log shows when the evaluation begins.
 pub const SLOW: &str = "package app\nallow if {\n  print(\"begins\")\n  every i in numbers.range(1, input.n) {\n    \
     every j in numbers.range(1, input.n) { i + j > 0 }\n  }\n}\n";
 
-/// Settings under which [`SLOW`] ends only when it's done.
+/// Settings that let [`SLOW`] run to its end.
 pub const PATIENT: [&str; 6] = [
     "--budget",
     "1000000000000",
@@ -58,19 +59,20 @@ pub fn with_n(n: u32) -> String {
     format!("{{\"input\":{{\"n\":{n}}}}}")
 }
 
-/// A request whose input is empty.
+/// A request with an empty input.
 pub const EMPTY: &str = "{\"input\":{}}";
 pub const ALLOWED: &str = "{\"result\":true}\n";
 pub const DENIED: &str = "{\"result\":false}\n";
 
 fn command(arguments: &[&str]) -> Command {
     let mut command = Command::new(PROGRAM);
-    // The settings of whoever runs the tests don't count.
+    // The environment is cleared so that the settings of the user who runs the
+    // tests have no effect.
     command.env_clear().args(arguments).stdin(Stdio::null());
     command
 }
 
-/// Runs the program to its end.
+/// Runs the program until it exits.
 pub fn run(arguments: &[&str], variables: &[(&str, &str)]) -> Output {
     command(arguments)
         .envs(variables.iter().copied())
@@ -78,28 +80,31 @@ pub fn run(arguments: &[&str], variables: &[(&str, &str)]) -> Output {
         .expect("the program runs")
 }
 
-/// Writes the records to standard output as OPA does, with all that they can have.
+/// Writes the audit log to standard output in OPA's format, with all optional
+/// values.
 pub const OPA_LOG: [&str; 3] = [
     "--audit-log=opa",
     "--audit-include=/decision",
     "--audit-include=/details",
 ];
 
-/// The setting for a file with these settings of the audit log.
+/// Writes the settings of the audit log to a file, and returns the argument that
+/// names the file.
 pub fn audit_config(text: &str) -> String {
     let file = folder().join("audit.json");
     std::fs::write(&file, text).expect("a file");
     format!("--audit-config={}", file.display())
 }
 
-/// No decision without its line on standard output.
+/// Returns the argument for an audit log on standard output that refuses decisions
+/// if their records can't be written.
 pub fn strict_log() -> String {
     audit_config(
         r#"{"destinations":[{"type":"stdout","format":"opa","on_full":"stop"}],"include":["/decision"]}"#,
     )
 }
 
-/// A running server, stopped when it's dropped.
+/// A running server. It's stopped when this value is dropped.
 pub struct Server {
     child: Child,
     pub address: SocketAddr,
@@ -108,7 +113,7 @@ pub struct Server {
     output: Arc<Mutex<String>>,
 }
 
-/// Collects the lines that a program writes.
+/// Collects the lines that a program writes, on a separate thread.
 fn collected(from: impl Read + Send + 'static) -> Arc<Mutex<String>> {
     let text = Arc::new(Mutex::new(String::new()));
     let copy = Arc::clone(&text);
@@ -123,7 +128,7 @@ fn collected(from: impl Read + Send + 'static) -> Arc<Mutex<String>> {
 }
 
 impl Server {
-    /// Starts with a folder of policies, on two ports that are free.
+    /// Starts the server with a folder of policies, on two free ports.
     pub fn start(folder: &Path, arguments: &[&str]) -> Self {
         let folder = folder.to_str().expect("a name");
         let mut all = vec![
@@ -140,7 +145,7 @@ impl Server {
         server
     }
 
-    /// Starts with a standard output that nobody reads.
+    /// Starts the server with a standard output that nothing reads.
     pub fn start_with_closed_output(folder: &Path, arguments: &[&str]) -> Self {
         let folder = folder.to_str().expect("a name");
         let mut all = vec![
@@ -161,7 +166,8 @@ impl Server {
         server
     }
 
-    /// Starts with settings in the environment, and no admin listener.
+    /// Starts the server with settings from the environment, and without an admin
+    /// listener unless they include one.
     pub fn start_by_environment(variables: &[(&str, &str)]) -> Self {
         Self::spawn(command(&[]).envs(variables.iter().copied()))
     }
@@ -189,7 +195,8 @@ impl Server {
         server
     }
 
-    /// The address in the line with `text`, or an unknown one for a Unix socket.
+    /// Waits for the log line that contains `text`, and returns its address. For a
+    /// Unix socket, returns the current `self.address`.
     pub fn logged_address(&mut self, text: &str) -> SocketAddr {
         until("the server listens", || {
             assert!(
@@ -207,7 +214,7 @@ impl Server {
         })
     }
 
-    /// The most memory that the process has had at once, in MiB.
+    /// Returns the peak memory of the process in MiB.
     pub fn peak_memory(&self) -> u64 {
         let status = std::fs::read_to_string(format!("/proc/{}/status", self.child.id()))
             .expect("its status");
@@ -226,7 +233,8 @@ impl Server {
         self.log.lock().expect("the log").clone()
     }
 
-    /// The lines of the audit log on standard output, when there are so many.
+    /// Waits until the audit log on standard output has at least `count` lines,
+    /// and returns them.
     pub fn decisions(&self, count: usize) -> Vec<String> {
         until("the audit log", || {
             let output = self.output.lock().expect("the output").clone();
@@ -239,7 +247,7 @@ impl Server {
         until(text, || self.log().contains(text).then_some(()));
     }
 
-    /// Waits until so many evaluations have printed that they begin.
+    /// Waits until `count` evaluations have printed that they begin.
     pub fn wait_until_begun(&self, count: usize) {
         until("evaluations that run", || {
             (self.log().matches("begins").count() >= count).then_some(())
@@ -257,14 +265,14 @@ impl Server {
         );
     }
 
-    /// Waits for the end of the process.
+    /// Waits until the process exits.
     pub fn end(&mut self) -> ExitStatus {
         until("the end of the server", || {
             self.child.try_wait().expect("its state")
         })
     }
 
-    /// Whether the process runs.
+    /// Returns whether the process is still running.
     pub fn runs(&mut self) -> bool {
         self.child.try_wait().expect("its state").is_none()
     }
@@ -273,7 +281,7 @@ impl Server {
         connect(self.address)
     }
 
-    /// Asks for `data.app.allow` on a connection of its own.
+    /// Asks for `data.app.allow` on a new connection.
     pub fn decide(&self, body: &str) -> Answer {
         self.post("/v1/data/app/allow", &[JSON], body.as_bytes())
     }
@@ -290,7 +298,7 @@ impl Server {
         exchange(&mut self.connect(), &message(method, path, headers, body)).expect("an answer")
     }
 
-    /// Changes the data by the admin listener.
+    /// Sends a change of data or policies to the admin listener.
     pub fn change(&self, method: &str, path: &str, body: &str) -> Answer {
         let message = message(method, path, &[JSON], body.as_bytes());
         exchange(&mut connect(self.admin), &message).expect("an answer")
@@ -310,7 +318,7 @@ impl Server {
         self.ask(self.admin, "POST", "/reload", &[])
     }
 
-    /// The value of a counter.
+    /// Returns the value of a metric.
     pub fn metric(&self, name: &str) -> u64 {
         let text = self.ask(self.admin, "GET", "/metrics", &[]).body;
         let value = text
@@ -330,7 +338,7 @@ impl Drop for Server {
     }
 }
 
-/// Tries until there's a value.
+/// Calls `attempt` until it returns a value. Panics after [`PATIENCE`].
 pub fn until<T>(what: &str, mut attempt: impl FnMut() -> Option<T>) -> T {
     let start = Instant::now();
     loop {
@@ -377,7 +385,7 @@ pub fn message(method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) 
     message
 }
 
-/// Sends a message and reads the answer, leaving the connection open.
+/// Sends a message and reads the response. The stream isn't closed on this side.
 pub fn exchange(stream: &mut (impl Read + Write), message: &[u8]) -> io::Result<Answer> {
     stream.write_all(message)?;
     stream.flush()?;
@@ -411,7 +419,8 @@ pub fn read_answer(stream: &mut impl Read, has_no_body: bool) -> io::Result<Answ
     Ok(answer)
 }
 
-/// Ends the other threads of a test when it is over, or has failed.
+/// Sets a flag when dropped, so that the other threads of a test end even if the
+/// test fails.
 pub struct Over<'a>(pub &'a AtomicBool);
 
 impl Drop for Over<'_> {

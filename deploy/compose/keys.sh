@@ -20,9 +20,9 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -
 token=$(openssl rand -hex 32)
 echo "$token" > token
 echo "app $token" > tokens
-# The server and the client run as other users than this script.
+# The server and the client don't run as the user of this script.
 chmod 444 ca.crt tls.crt token tls.key tokens
 cp ca.crt token "$client/"
 cp tls.crt tls.key "$server/"
-# The last one, because it marks that all are there.
+# This file is copied last, because it shows that all the others exist.
 cp tokens "$server/"

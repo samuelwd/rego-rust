@@ -1,16 +1,18 @@
-//! What the targets for tokens, certificates and keys share.
+//! Functions that the targets for tokens, certificates, and keys share.
 
 use rego_rust::{Engine, Limits, Options, Query, Value};
 
-/// The policy, and the query for all of it.
+/// Returns an engine with the policy, and a query for the whole policy.
 pub fn load(policy: &str) -> (Engine, Query) {
     let engine = Engine::load(&[("fuzz.rego", policy)]).expect("the policy loads");
     let query = engine.query("data.fuzz = x").expect("the query loads");
     (engine, query)
 }
 
-/// Evaluates it with these texts as the input. A chain that takes long in spite
-/// of the step limit is a fault too: libFuzzer's `-timeout` finds it.
+/// Evaluates the query with these fields as the input, and returns the value of
+/// `x`. Returns `None` if the evaluation ends with an error or has no result. A
+/// certificate chain that takes long despite the step limit is a fault too,
+/// which libFuzzer's `-timeout` finds.
 pub fn run(both: &(Engine, Query), pairs: &[(&str, Value)]) -> Option<Value> {
     let input = Value::object(
         pairs

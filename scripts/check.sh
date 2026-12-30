@@ -1,27 +1,32 @@
 #!/bin/sh
-# Every check: scripts/check.sh [folder of an OpenSSL FIPS module]
+# Runs every check: scripts/check.sh [folder of an OpenSSL FIPS module]
 set -eu
 cd "$(dirname "$0")/.."
 sh scripts/third-party.sh
-# Every crate of a program has a license text to pass on.
+# Checks that every crate of a program has a license text to pass on.
 sh scripts/licenses.sh .local/licenses.txt rego-rust-server
-# Every test runs to its end: one that fails hides no other.
+# With `--no-fail-fast`, the other tests still run after one fails.
 cargo fmt --all --check
-# Without the server, which turns on `network` in every crate of a build.
+# The server is checked separately, because it turns on `network` in rego-rust
+# for every crate of the same build.
 cargo clippy --workspace --exclude rego-rust-server --all-targets --locked -- -D warnings
 cargo test --workspace --exclude rego-rust-server --locked --no-fail-fast
 cargo clippy -p rego-rust-server --all-targets --locked -- -D warnings
 cargo test -p rego-rust-server --locked --no-fail-fast
-# Built for speed, a call takes more of the stack at once than in a debug build:
-# deep values and policies have to end well in that one too.
+# In a release build, a call can take more of the stack at once than in a debug
+# build. Deeply nested values and policies must be handled there too.
 cargo test --release --locked -p rego-rust --features network --test it --no-fail-fast
-# A policy that needs a feature the build doesn't have is refused by name.
+# A policy that needs a feature the build doesn't have must be refused with an
+# error that names the feature.
 sh scripts/check-features.sh
-# Without the folder, only what the FIPS build depends on is checked.
+# Without the module's folder, this only checks the dependencies of the FIPS
+# build.
 sh scripts/check-fips.sh "${1:-}"
-# The fuzz targets are a workspace of their own, which the check above misses.
+# The fuzz targets are in a workspace of their own, which the checks above don't
+# include.
 cargo check --manifest-path fuzz/Cargo.toml --features server --locked
-# The library has to build with each feature alone, and with none.
+# The library must build without any features, and with each of these alone.
+# `scripts/check-fips.sh` covers the FIPS build.
 for feature in "" crypto digests graphql json-schema network; do
   cargo check -p rego-rust --lib --no-default-features --features "$feature" --locked
 done

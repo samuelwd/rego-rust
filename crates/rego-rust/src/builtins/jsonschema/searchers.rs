@@ -1,8 +1,9 @@
-//! The patterns of a schema with the caches of their searches. The `regex` crate makes them
-//! for the first search of a copy, which takes far longer than to search a short text, and
-//! keeps them with the copy, for each thread that uses it. So a check has copies of its own,
-//! and leaves them to the next one on the same thread. All copies in an engine together have
-//! a limit, past which each search makes its caches anew.
+//! The patterns of a schema, together with the caches of their searches. The `regex` crate
+//! makes these caches at the first search with a copy of a pattern, which takes far longer
+//! than searching a short text, and keeps them in the copy, separately for each thread. Each
+//! validation therefore uses its own copies, and leaves them to the next validation on the
+//! same thread. All copies in an engine share one size limit. Beyond that limit, each search
+//! makes new caches.
 
 use crate::builtins::regexes::Pattern;
 use crate::builtins::{Context, Fault};
@@ -10,10 +11,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
 
-/// The most that all copies in an engine take, with their caches.
+/// The limit in estimated bytes for pattern copies retained by an engine,
+/// including their search caches.
 const MOST: u64 = 32 << 20;
 
-/// What the copies in an engine take.
+/// The estimated bytes reserved for retained pattern copies and their
+/// search caches across the engine.
 #[derive(Clone, Debug, Default)]
 pub struct Taken(Arc<AtomicU64>);
 
@@ -27,14 +30,14 @@ impl Taken {
     }
 }
 
-/// A pattern of a schema, and which one of them it is.
+/// A pattern of a schema, and its index among the schema's patterns.
 #[derive(Debug)]
 pub struct Numbered {
     pub pattern: Pattern,
     pub number: usize,
 }
 
-/// What the checks before have left.
+/// The copies that finished validations left for later ones.
 #[derive(Debug)]
 pub struct Idle {
     left: Mutex<Vec<Searchers>>,
@@ -49,14 +52,16 @@ impl Idle {
         }
     }
 
-    /// The copies for one check.
+    /// Returns the copies for one validation: those left on this thread, or an
+    /// empty set.
     pub fn take(&self) -> Searchers {
         let thread = thread::current().id();
         let mut left = self.left.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(own) = left.iter().rposition(|one| one.thread == thread) {
             return left.remove(own);
         }
-        // The thread of the oldest may have ended. It makes room for this one.
+        // The oldest copies may belong to a thread that has ended, so they are
+        // removed first to make room.
         let taken = self.taken.0.load(Ordering::Relaxed);
         if left.first().is_some_and(|one| taken + one.weight > MOST) {
             left.remove(0);
@@ -77,7 +82,7 @@ impl Idle {
     }
 }
 
-/// The copies that one check uses, by the number of the pattern.
+/// The copies that one validation uses, indexed by the pattern's number.
 #[derive(Debug)]
 pub struct Searchers {
     thread: ThreadId,
@@ -150,7 +155,8 @@ mod tests {
             check(&cache, schema);
         }
         assert_eq!(taken(&cache), first);
-        // The names of an object are searched in the same way.
+        // The patterns for the names of an object reuse their copies in the
+        // same way.
         check_value(
             &cache,
             r#"{"a-1": 1}"#,
@@ -159,7 +165,8 @@ mod tests {
         assert!(taken(&cache) > first);
     }
 
-    /// Its caches could take far more than what is counted for a small one.
+    /// A large pattern's caches could take far more memory than the size
+    /// counted for a copy, so its copies aren't kept.
     #[test]
     fn a_large_pattern_leaves_nothing() {
         let after = |schema: &str| {
@@ -173,7 +180,8 @@ mod tests {
         assert_eq!(after(&large), 0);
     }
 
-    /// Those of a thread that has ended are no use to another.
+    /// Copies left by a thread that has ended can't be reused by another
+    /// thread.
     #[test]
     fn a_new_thread_has_room_after_others() {
         let cache = Arc::new(Cache::new(Host::default()));
@@ -209,7 +217,7 @@ mod tests {
             }
         });
         assert!(taken(&cache) > MOST / 2);
-        // The schemas go, and their copies with them.
+        // Removing the schemas from the cache also frees their copies.
         cache.schemas.clear();
         assert_eq!(taken(&cache), 0);
     }

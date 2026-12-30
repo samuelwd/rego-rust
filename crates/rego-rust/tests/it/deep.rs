@@ -1,9 +1,11 @@
-//! Values that nest as deep as they may, through all that goes through a value
-//! level by level: every built-in function, the evaluator, and what a program
-//! does with a value itself. Nothing here may overflow the stack, wherever on it
-//! the walk begins, so each runs on threads whose stacks end at different places.
-//! A build made for speed takes more of the stack at once in some of them, and
-//! `scripts/check.sh` runs this in both.
+//! Tests of values that are nested almost as deep as allowed, in everything
+//! that goes through a value level by level: the built-in functions listed
+//! here, the evaluator, and a program's own use of a value. The stack must
+//! never overflow,
+//! regardless of how much of it is already in use. Each test therefore runs on
+//! threads with stacks of different sizes. Some functions use more stack at
+//! once in an optimized build, so `scripts/check.sh` runs these tests in both
+//! builds.
 
 #[cfg(feature = "json-schema")]
 use super::is_missing;
@@ -12,13 +14,13 @@ use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::thread;
 
-/// Levels of a value, with room for what a call puts around it.
+/// The levels of a value. This leaves room for the levels that a call adds.
 const LEVELS: usize = 990;
 
-/// What may stand between one start on the stack and the next.
+/// The sizes of the threads' stacks, in units of 64 KiB.
 const STACKS: std::ops::Range<usize> = 9..24;
 
-/// Built-in functions with how many arguments each takes.
+/// Built-in functions with the number of their arguments.
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
     all(feature = "fips", feature = "json-schema")
@@ -206,7 +208,7 @@ const CALLS: &[(&str, usize)] = &[
     ("yaml.unmarshal", 1),
 ];
 
-/// One level more around a value.
+/// Adds one level around a value.
 type Around = fn(Value) -> Value;
 
 const SHAPES: [Around; 4] = [
@@ -220,7 +222,7 @@ fn deep(around: Around, last: i64) -> Value {
     (0..LEVELS).fold(last.into(), |value, _| around(value))
 }
 
-/// Runs this at many places of a small stack.
+/// Runs `body` on threads with small stacks of different sizes.
 fn everywhere(body: impl Fn() + Copy + Send + 'static) {
     let started = STACKS.map(|size| {
         let thread = thread::Builder::new().stack_size(size * 64 * 1024);
@@ -232,8 +234,9 @@ fn everywhere(body: impl Fn() + Copy + Send + 'static) {
     }
 }
 
-/// A key in a key takes the most of the stack to write. Where little more is
-/// free than is asked for, that must be enough.
+/// Writing nested object keys takes the most stack. These threads have only a
+/// little more than the stack that the library reserves, and that must be
+/// enough.
 #[test]
 fn keys_in_keys_are_written_wherever_the_stack_ends() {
     let started = (512..768).step_by(8).map(|size| {
@@ -277,12 +280,13 @@ fn input() -> Value {
         [("a", 1), ("b", 1), ("c", 2)]
             .map(|(name, last)| (format!("{name}{at}").into(), deep(*around, last)))
     });
-    // Written in a policy, it would be refused where a function takes no text.
+    // If this text were written in the policy, the type check would refuse it
+    // for functions that don't take a string.
     let text = ("text".into(), Value::from("a"));
     Value::object(fields.chain([text]).collect())
 }
 
-/// Evaluates each, whatever the answer or the error is.
+/// Evaluates the policy. The result or the error doesn't matter.
 fn evaluate(policy: &str, input: &Value) {
     let engine = Engine::load(&[("t.rego", policy)]).expect("it loads");
     let query = engine.query("data.t.p = x").expect("the query loads");

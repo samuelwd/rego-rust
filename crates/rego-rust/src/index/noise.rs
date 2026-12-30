@@ -1,27 +1,32 @@
-//! Whether evaluating something could be noticed when it gives no value: by an
-//! error that ends the evaluation. What comes before the condition a rule is
-//! passed over by must make no noise, or the index would hide the error.
+//! Determines how evaluating a part of the plan can be noticed even if the part is
+//! undefined: by an error that ends the evaluation, or by a message of `print`. This is
+//! called the part's noise. The index can use a condition to skip a rule only if
+//! earlier steps can't produce an error or a message in the current mode. Outside
+//! strict mode, an earlier step with `Noise::Strict` is harmless.
 //!
-//! The answers err on the loud side. The limits are left out: they count the
-//! work that is done.
+//! In doubt, the answer is more noise, never less. Errors from exceeded limits don't
+//! count as noise, because the limits depend on the work that is actually done.
 
 use crate::ir::Callee;
 use crate::plan::{Expr, Group, Iter, Key, Node, Pattern, Root, Rule, Step, may_clash};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Noise {
+    /// No error is possible.
     None,
-    /// An error in strict mode alone: a built-in fails.
+    /// An error is possible only in strict mode, because a built-in function can fail.
     Strict,
-    /// An error in either mode, or it is not known.
+    /// An error or a `print` message is possible in either mode, or the noise
+    /// is unknown.
     #[default]
     Any,
 }
 
-/// How deep expressions, and rules that read other rules, are followed.
+/// The maximum nesting depth to which expressions, and rules that read other rules, are
+/// followed. Anything deeper counts as [`Noise::Any`].
 const DEEPEST: u32 = 200;
 
-/// Built-ins that never fail.
+/// Built-in functions that never fail.
 const SILENT: &[&str] = &[
     "internal.member_2",
     "internal.member_3",
@@ -35,9 +40,9 @@ const SILENT: &[&str] = &[
     "type_name",
 ];
 
-/// Built-ins whose every failure is an error of strict mode alone. Left out are
-/// those with an error of this engine's own: `replace`, the decoders, `walk`
-/// and what compiles a pattern.
+/// Built-in functions whose failures are errors only in strict mode. Functions that can
+/// also fail with an error of this engine's own are left out: `replace`, the decoders,
+/// `walk`, and the functions that compile a pattern.
 const STRICT: &[&str] = &[
     "plus",
     "minus",
@@ -83,16 +88,18 @@ const STRICT: &[&str] = &[
     "trim_space",
 ];
 
-/// Whether a built-in never fails.
+/// Returns whether a built-in function never fails.
 pub fn is_silent(builtin: &str) -> bool {
     SILENT.contains(&builtin)
 }
 
+/// Determines the noise of parts of the plan, and remembers the noise of groups.
 pub struct Listener<'p> {
     pub nodes: &'p [Node],
     pub groups: &'p [Group],
     pub functions: &'p [Group],
-    /// What is known of each group, and after them of each function.
+    /// The noise of each group, if already determined, followed by that of each
+    /// function.
     known: Vec<Option<Noise>>,
     depth: u32,
 }
@@ -108,7 +115,8 @@ impl<'p> Listener<'p> {
         }
     }
 
-    /// Of a rule's or a function's whole value.
+    /// Returns the noise of evaluating the whole value of a group of rules or of a
+    /// function. `at` is a position in `known`.
     fn group(&mut self, at: usize) -> Noise {
         if let Some(known) = self.known[at] {
             return known;
@@ -122,12 +130,14 @@ impl<'p> Listener<'p> {
         } else {
             Noise::Any
         };
-        // Refused at load: no rule reads itself, so nothing changes this later.
+        // The result is final: recursive rules are rejected when the policy loads, so
+        // this group can't depend on itself.
         self.known[at] = Some(noise);
         noise
     }
 
-    /// Of evaluating every rule, whatever their values are.
+    /// Returns the noise of evaluating every rule of the group. Conflicts between the
+    /// values of the rules aren't included.
     pub fn rules(&mut self, group: &Group) -> Noise {
         let mut noise = Noise::None;
         for rule in group.rules.iter().chain(&group.default) {
@@ -139,16 +149,18 @@ impl<'p> Listener<'p> {
         noise
     }
 
-    /// Whether the rules can never give two values where one is wanted.
+    /// Returns whether the rules can never conflict, that is, give two values where only
+    /// one is allowed.
     fn agrees(&self, group: &Group) -> bool {
         if group.partial {
-            // A set takes any member. An object may get two values for a key.
+            // Members of a set can't conflict. An object can get two values for a key.
             return group.set && self.nodes[group.node].children.is_empty();
         }
         if group.same.is_some() || group.rules.is_empty() {
             return true;
         }
-        // One rule with one way through each body has one value.
+        // A single rule has only one value if there is only one path through its body
+        // and through each `else`.
         let [rule] = group.rules.as_slice() else {
             return false;
         };
@@ -190,19 +202,19 @@ impl<'p> Listener<'p> {
             Step::Every(every) => l.expr(&every.domain).max(l.steps(&every.steps)),
             Step::Not(steps) | Step::Once(steps) => l.steps(steps),
             Step::Or(a, b) => l.steps(a).max(l.steps(b)),
-            // It may put anything in a function's place.
+            // `with` can replace a function with any other one.
             Step::With(..) => Noise::Any,
-            // Whoever gets the messages can tell.
+            // The host receives the message, so a skipped call would be noticed.
             Step::Print(_) => Noise::Any,
             Step::Fail => Noise::None,
         })
     }
 
     fn iter(&mut self, iter: &Iter) -> Noise {
-        // What is looked up stands in the guards, in `out` or in the steps
-        // behind too, and is listened to there. A rule's value among it is
-        // that of the very next step, and is asked for when a member comes
-        // through all of the iteration, as there.
+        // `find` isn't read, because what it looks up is also in the guards, `out`, or
+        // the steps that follow. If it looks up the value of a rule (`Late`), that rule
+        // is in the next step. The lookup evaluates the rule only if a member passes the
+        // whole iteration, which is also when the next step would evaluate it.
         let Iter {
             root,
             path,
@@ -231,7 +243,7 @@ impl<'p> Listener<'p> {
                 let node = &self.nodes[*node];
                 match node.rules {
                     Some(group) if node.children.is_empty() => self.deeper(|l| l.group(group)),
-                    // A package's value is that of everything in it.
+                    // The value of a package contains the values of all rules in it.
                     _ => Noise::Any,
                 }
             }
@@ -243,7 +255,7 @@ impl<'p> Listener<'p> {
             Pattern::Any | Pattern::Bind(_) => Noise::None,
             Pattern::Eq(expr) => l.expr(expr),
             Pattern::Array(items) => l.most(items, Self::pattern),
-            // Two keys that come out equal are an error.
+            // Two key expressions that resolve to the same object key cause an error.
             Pattern::Object(entries) if pattern.may_repeat_a_key() => {
                 l.most(entries, |l, (key, value)| l.expr(key).max(l.pattern(value)));
                 Noise::Any
@@ -275,7 +287,7 @@ impl<'p> Listener<'p> {
             Expr::ArrayCompr(compr) | Expr::SetCompr(compr) => {
                 l.steps(&compr.steps).max(l.expr(&compr.head))
             }
-            // Two values for one key, or for one part of a text.
+            // These fail if a key, or a part of the template string, gets two values.
             Expr::ObjectCompr(_) | Expr::Template(_) => Noise::Any,
             Expr::Compare(_, sides) => l.expr(&sides.0).max(l.expr(&sides.1)),
             Expr::Call(call) => l.exprs(&call.args).max(match call.callee {
@@ -303,8 +315,9 @@ mod tests {
     use super::{SILENT, STRICT};
     use crate::builtins;
 
-    /// One that read no string that is not UTF-8 would end the evaluation, and
-    /// the index could hide that.
+    /// A built-in function without a `raw` version ends the evaluation if an argument
+    /// has a string that isn't UTF-8. If such a function were in one of these lists, the
+    /// index could hide that error.
     #[test]
     fn what_is_said_to_be_quiet_reads_any_string() {
         for name in SILENT.iter().chain(STRICT) {

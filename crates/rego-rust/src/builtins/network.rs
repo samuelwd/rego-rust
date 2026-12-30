@@ -1,13 +1,13 @@
-//! `http.send` and `net.lookup_ip_addr`, for the hosts that the program which
-//! runs the engine allows.
+//! `http.send` and `net.lookup_ip_addr`, for the hosts that the embedding program
+//! allows.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/http>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/net>
 //!
-//! A request goes through these steps, and through all of them again for each
-//! redirect: `address.rs` finds the host in the allow-list, looks its
-//! addresses up and drops those that may not be reached; `send.rs` connects to
-//! what is left and to nothing else. The host is not looked up a second time,
-//! so what was checked is what is connected to.
+//! Each request goes through these steps, and so does each redirect:
+//! `address.rs` finds the host in the allow-list, looks up its addresses, and
+//! removes those that must not be reached. `send.rs` then connects only to the
+//! remaining addresses. The host isn't looked up a second time, so a connection
+//! can only go to an address that was checked.
 
 mod address;
 mod cache;
@@ -32,34 +32,35 @@ pub static TABLE: &[Builtin] = table! {
     "net.lookup_ip_addr" 1 lookup_ip_addr;
 };
 
-/// Steps for each request and look-up.
+/// The steps to count for each request and look-up.
 const COST: u64 = 100_000;
 
-/// Which kind of error OPA has for a request with no response.
+/// The kind of error that OPA reports for a request without a response.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
-    /// The object given has fields it must not have, or lacks some.
+    /// The request object has unknown fields, or lacks required ones.
     Operand,
     Request,
     Network,
-    /// A limit of the host's, or what this engine cannot do. It ends the
-    /// evaluation: without a value, `not` would make it true.
+    /// A limit of the embedding program, or something that this engine doesn't
+    /// support. The error ends the evaluation. If the call were only undefined,
+    /// `not` would make it true.
     Limit(EvalCode),
 }
 
-/// Why a request has no response.
+/// The reason why a request has no response.
 #[derive(Clone, Debug)]
 pub struct Unsent {
     kind: Kind,
     message: String,
-    /// Whether to try again would end the same.
+    /// Whether another attempt would give the same error.
     is_final: bool,
 }
 
 type Made<T> = Result<T, Unsent>;
 
 impl Unsent {
-    /// What is wrong with the request itself, or not allowed.
+    /// The error for a request that is invalid or not allowed.
     fn refused(message: impl Into<String>) -> Unsent {
         Unsent {
             kind: Kind::Request,
@@ -84,7 +85,8 @@ impl Unsent {
         Unsent::limit(why.code, why.message)
     }
 
-    /// The end of the evaluation, for a limit.
+    /// Returns an error that ends the evaluation if a limit was reached, or
+    /// else returns `self`.
     fn end(self) -> Result<Unsent, Failure> {
         match self.kind {
             Kind::Limit(code) => Err(Fault::new(code, self.message).into()),
@@ -93,22 +95,24 @@ impl Unsent {
     }
 }
 
-/// What one evaluation has used of the network, and the answers it got: the
-/// same request is sent once.
+/// Tracks network use during one evaluation. Repeated requests reuse cached
+/// responses and send errors. Responses with other status codes can cause
+/// the same request to be sent again.
 pub struct Used {
     look_ups: Arc<Places>,
-    /// Those on a thread of their own.
+    /// The requests that run on their own threads.
     running: Arc<Places>,
     requests: u32,
     time: Duration,
     stop: Stop,
     answers: HashMap<Value, Made<Value>>,
-    /// The addresses of the names looked up, as `net.lookup_ip_addr` gives them.
+    /// The addresses of each name, as `net.lookup_ip_addr` returned them.
     names: HashMap<String, Value>,
 }
 
 impl Used {
-    /// With the engine's places for look-ups and for requests.
+    /// Creates the record with the engine's shared limits on look-ups and on
+    /// requests.
     pub fn new((look_ups, running): (Arc<Places>, Arc<Places>), stop: Stop) -> Used {
         Used {
             look_ups,
@@ -121,14 +125,16 @@ impl Used {
         }
     }
 
-    /// How long one more request or look-up may take, if there may be one.
+    /// Returns the time that is left for the next request or look-up, or an
+    /// error if no more is allowed.
     fn left(&self, network: &Network) -> Made<Duration> {
         if self.requests >= network.max_requests {
             let why = "the evaluation made too many requests";
             return Err(Unsent::limit(EvalCode::Budget, why));
         }
         match network.time.checked_sub(self.time) {
-            // What the deadline ends is no fault of the network's.
+            // If the evaluation's deadline is what ends the time, the error
+            // must not name the network's limit.
             Some(left) if !left.is_zero() => match self.stop.within(left) {
                 left if left.is_zero() => Err(Unsent::stopped()),
                 left => Ok(left),
@@ -137,7 +143,7 @@ impl Used {
         }
     }
 
-    /// Counts it too.
+    /// Returns the time that is left, as `left` does, and counts the request.
     fn next(&mut self, network: &Network) -> Made<Duration> {
         let left = self.left(network)?;
         self.requests += 1;
@@ -146,7 +152,8 @@ impl Used {
 }
 
 fn network(context: &Context) -> Result<Network, Failure> {
-    // A policy that calls these is refused at load without one.
+    // Without a network configuration, a policy that calls these functions is
+    // refused when it is loaded.
     let network = context.cache.host.network.clone();
     network.ok_or_else(|| Failure::Failed("the network is off".into()))
 }
@@ -155,7 +162,7 @@ fn lookup_ip_addr(context: &mut Context, args: &[Value]) -> Out {
     let name = text(args, 0)?;
     context.tick(COST)?;
     let network = network(context)?;
-    // As in OPA, a name has the same addresses until the evaluation ends.
+    // As in OPA, a name keeps its addresses until the evaluation ends.
     if let Some(known) = context.used().names.get(name) {
         return Ok(known.clone());
     }
@@ -191,7 +198,8 @@ fn http_send(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// What a request that failed gives, when the policy asks for it.
+/// Returns the response object for a failed request, for a policy that sets
+/// `raise_error` to `false`.
 fn refusal(why: &Unsent) -> Value {
     let code = match why.kind {
         Kind::Network => "eval_http_send_network_error",
@@ -207,8 +215,8 @@ fn refusal(why: &Unsent) -> Value {
     ])
 }
 
-/// The answer to a request: one this evaluation has, one the engine kept, or
-/// a new one. The outer error ends the evaluation.
+/// Returns the response to a request: from this evaluation, from the engine's
+/// cache, or from the network. The outer error ends the evaluation.
 fn answer(context: &mut Context, network: &Network, given: &Value) -> Result<Made<Value>, Failure> {
     let request = match request::key(given) {
         Ok(key) => Request::read(context, given, network).map(|request| (key, request)),
@@ -238,7 +246,7 @@ fn answer(context: &mut Context, network: &Network, given: &Value) -> Result<Mad
     let size = response.body.len() as u64;
     context.tick(size / 16)?;
     context.grow(size)?;
-    // To read the body takes of the network's time too.
+    // Decoding the body counts toward the network's time limit too.
     let started = Instant::now();
     let value = response.value(context, &request)?;
     context.used().time += started.elapsed();
@@ -273,7 +281,8 @@ fn now(context: &Context) -> i64 {
 mod tests {
     use super::*;
 
-    /// A request that ends just in time leaves none for the next one.
+    /// A request can start with one millisecond left. At or beyond the time
+    /// limit, the next request is refused without increasing the count.
     #[test]
     fn no_request_begins_when_the_time_is_used_up() {
         let network = Network::to(["a.example"]).with_time(Duration::from_secs(5));

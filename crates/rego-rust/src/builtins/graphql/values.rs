@@ -1,10 +1,11 @@
-//! What gqlparser asks of the values in a query and apollo-compiler does not:
+//! The rules of gqlparser for the values in a query that apollo-compiler lacks:
 //!
-//! - An object for a `@oneOf` type holds exactly one field, and not null.
+//! - An object for a `@oneOf` type has exactly one field, which isn't null.
 //!   <https://spec.graphql.org/draft/#sec-OneOf-Input-Objects>
-//! - A number Go cannot hold is refused anywhere in a value, unless the whole
-//!   value is for a scalar of the schema's own.
-//! - A default of null does not let a variable be null where null is refused.
+//! - An out-of-range number is refused anywhere in a value unless the
+//!   value's innermost named type is a scalar defined by the schema.
+//! - A non-null argument or input field whose default is null doesn't accept a
+//!   variable that may be null.
 
 use super::build::OUT_OF_RANGE;
 use apollo_compiler::ast::{
@@ -46,7 +47,8 @@ pub fn check(schema: &Schema, document: &ExecutableDocument) -> Result<(), Strin
     Ok(())
 }
 
-/// Whether a value holds a number too large for Go, which `build.rs` marks.
+/// Returns whether a value contains a number that Go can't represent.
+/// `build.rs` replaces such a number with [`OUT_OF_RANGE`].
 fn has_large(value: &Value) -> bool {
     match value {
         Value::Enum(name) => name == OUT_OF_RANGE,

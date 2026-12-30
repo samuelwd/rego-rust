@@ -1,5 +1,6 @@
-//! Where a built-in's answer is easily got wrong. The expected answers are
-//! OPA 1.22.2's own; `crates/rego-rust-bench` compares far more with it.
+//! Cases of the built-in functions that are easy to get wrong. The expected
+//! results are those of OPA 1.22.2, unless a comment says otherwise.
+//! `crates/rego-rust-bench` compares many more.
 
 use crate::{p, p_with};
 
@@ -74,7 +75,8 @@ fn walk_gives_every_path() {
     );
 }
 
-/// OPA's answers, to numbers past 64 bits and past what a shift can be.
+/// OPA's results, including numbers beyond 64 bits. Of the number of bits to
+/// shift by, only the low 64 bits count.
 #[test]
 fn whole_parts_and_shifts_are_opas() {
     for (call, answer) in [
@@ -111,7 +113,8 @@ fn whole_parts_and_shifts_are_opas() {
     }
 }
 
-/// A set has `"a"` once, however often the array has it.
+/// Tests whether an array contains every member of a set. An item that occurs
+/// twice counts once, so `["a", "a"]` doesn't contain `{"a", "b"}`.
 #[test]
 fn an_item_twice_is_no_second_member_of_a_set() {
     for (call, answer) in [
@@ -125,17 +128,18 @@ fn an_item_twice_is_no_second_member_of_a_set() {
     }
 }
 
-/// The machine's zone and its own table of zones change no answer.
+/// Neither the machine's time zone nor its time zone files affect a result.
 #[test]
 fn time_zones_come_from_no_file_and_no_variable() {
     const INSIDE: &str = "REGO_RUST_TEST_ZONES";
     if std::env::var_os(INSIDE).is_none() {
-        // A program of its own, whose variables are read at its start.
+        // The variables are read when a process starts, so the test runs itself
+        // again.
         let zones = std::env::temp_dir().join(format!("rego-rust-zones-{}", std::process::id()));
         std::fs::create_dir_all(zones.join("Fake")).unwrap();
         let mut zone = b"TZif".to_vec();
         zone.extend([0; 16]);
-        // One zone of one hour, with the name `A`.
+        // A time zone file with one zone, `A`, which is one hour ahead of UTC.
         for count in [0_u32, 0, 0, 0, 1, 2] {
             zone.extend(count.to_be_bytes());
         }

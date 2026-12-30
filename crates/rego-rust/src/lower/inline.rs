@@ -1,17 +1,17 @@
-//! Puts a value in between back where it is used.
+//! Moves intermediate values back into the steps that use them.
 //!
-//! OPA evaluates every call, reference and comprehension within a statement
-//! as a statement of its own, in an order of its own, and `expand.rs` writes
-//! them out so. Most need no variable. One is put back into the step that uses
-//! it when nobody could tell: when what is evaluated between its old place and
-//! its new one, and the value itself, can change places.
+//! OPA evaluates every call, reference, and comprehension in a statement as a statement of
+//! its own, in a certain order, and `expand.rs` splits statements in the same way. Most of
+//! the resulting intermediate values don't need a variable. Such a value is moved into the
+//! step that uses it if that can't change the result: the value must be interchangeable
+//! with everything that is evaluated between its old place and its new one.
 //!
-//! Two evaluations can when neither may end in an error (a rule's conflict, or
-//! a built-in's error in strict mode), or when one of them always has a value
-//! and never an error. Else the first may stop the body before the second
-//! ends it with an error, and the order is seen.
+//! Two evaluations are interchangeable if neither can end in an error (a conflict between
+//! rules, or an error of a built-in function in strict mode), or if one of them always has
+//! a value and never an error. Otherwise, one evaluation could be undefined and stop the
+//! body before the other one ends in an error, so their order would matter.
 //!
-//! Limits are left out, as they count the work that is done.
+//! Limits aren't considered, because they depend on the work that is actually done.
 
 use super::slots;
 use crate::ir::Callee;
@@ -19,18 +19,19 @@ use crate::plan::{CallBy, Change, Expr, Iter, Key, Pattern, Root, Slot, Step, ma
 use crate::stop::Watch;
 use std::collections::HashMap;
 
-/// How many steps ahead a use is looked for, and how many values one step or
-/// the heads take: neither is ever more in a policy that somebody wrote, and a policy
-/// made to be slow to load finds an end.
+/// `REACH` is the maximum number of following steps that are searched for the use of a
+/// value. `ROOM` is the maximum number of values that are moved into one step, or into the
+/// heads. Hand-written policies don't exceed these limits. The limits bound the load time
+/// of a policy that is written to load slowly.
 const REACH: usize = 16;
 const ROOM: usize = 64;
 
-/// What evaluating something may do beside giving a value.
+/// What an evaluation can do other than return a value.
 #[derive(Clone, Copy, Default)]
 struct Effect {
-    /// End in an error.
+    /// The evaluation can end in an error.
     noisy: bool,
-    /// Give no value, and so stop the body.
+    /// The evaluation can be undefined, which stops the body.
     partial: bool,
 }
 
@@ -49,14 +50,15 @@ impl Effect {
         !self.noisy && !self.partial
     }
 
+    /// Returns whether two evaluations with these effects are interchangeable.
     fn swaps(self, other: Effect) -> bool {
         !(self.noisy || other.noisy) || self.inert() || other.inert()
     }
 }
 
-/// Puts what it can of the values in between back into the steps, and into
-/// the `heads` that are evaluated after them. When it is time to stop, what is
-/// left is of no use.
+/// Moves intermediate values into the steps that use them, or into the `heads`, which are
+/// evaluated after the steps, where possible. Ends early if the watch says so. The caller
+/// then discards the result.
 pub fn inline(
     mut steps: Vec<Step>,
     heads: &mut [Expr],
@@ -103,7 +105,8 @@ fn inline_used(steps: Vec<Step>, heads: &mut [Expr], uses: &Uses, watch: &Watch)
             *inner = inline_used(std::mem::take(inner), &mut [], uses, watch);
         }
         let slot = match &steps[at] {
-            // It is named where it gets its value, and once more.
+            // The count includes the step that sets the slot, so 2 means that the value
+            // is used exactly once.
             Some(Step::Match(Pattern::Bind(slot), _)) if uses.get(slot) == Some(&2) => *slot,
             _ => continue,
         };
@@ -130,7 +133,7 @@ fn inline_used(steps: Vec<Step>, heads: &mut [Expr], uses: &Uses, watch: &Watch)
             if place.value.is_none() {
                 *taken += 1;
             }
-            // A loop would evaluate it again for each member.
+            // After a loop, the value would be evaluated again for each member.
             let again = matches!(step, Step::Iter(_) | Step::Walk(..)) && !place.cheap;
             if place.done() || again {
                 ended = false;
@@ -149,16 +152,17 @@ fn inline_used(steps: Vec<Step>, heads: &mut [Expr], uses: &Uses, watch: &Watch)
     steps.into_iter().flatten().collect()
 }
 
-/// Looks for the one use of a value, and puts it there.
+/// The search for the only use of an intermediate value, which is replaced by the value.
 struct Place {
     slot: Slot,
-    /// The value, until it has its place.
+    /// The value, or `None` once it was moved.
     value: Option<Expr>,
     own: Effect,
     cheap: bool,
-    /// What is evaluated before the place looked at.
+    /// The effect of everything that is evaluated before the current place.
     before: Effect,
-    /// The use is found, and the value cannot stand there.
+    /// Whether the search has to stop: the use was found but the value can't be moved
+    /// there, or a step has already taken [`ROOM`] values.
     blocked: bool,
 }
 
@@ -198,20 +202,20 @@ impl Place {
                         Change::Input(_, value)
                         | Change::Data(_, value)
                         | Change::Call(_, CallBy::Value(value)) => self.expr(value, false),
-                        // One evaluated later reads no variable.
+                        // An expression that is evaluated later has no variables.
                         Change::Call(_, CallBy::Call(_) | CallBy::Late(_)) => {}
                     }
                 }
                 self.before = Effect::ALL;
             }
-            // What is evaluated before a message, and what may keep it from being
-            // written, stays before it.
+            // A value that is evaluated before a `print` must stay before it, because the
+            // value can prevent the message from being written.
             Step::Print(_) => self.before = Effect::ALL,
             Step::Fail => self.before.partial = true,
         }
     }
 
-    /// Steps in which it cannot stand.
+    /// Adds the effect of nested steps, into which the value can't be moved.
     fn add(&mut self, steps: &[Step]) {
         self.before.noisy |= !steps.iter().all(is_quiet);
         self.before.partial = true;
@@ -236,7 +240,7 @@ impl Place {
         match root {
             Root::Slot(slot) if *slot == self.slot => self.blocked = true,
             Root::Expr(value) => self.expr(value, often),
-            // Its rules may be evaluated before the keys are.
+            // The rules can be evaluated before the keys of the reference.
             Root::Node(_) => self.before = Effect::ALL,
             Root::Input | Root::Data | Root::Slot(_) => {}
         }
@@ -265,8 +269,8 @@ impl Place {
         }
     }
 
-    /// Looks in an expression. `often` is whether it is one that may be
-    /// evaluated often, or never: only a cheap value goes there.
+    /// Searches an expression. `often` says whether the expression can be evaluated many
+    /// times or never. Only a cheap value is moved into such an expression.
     fn expr(&mut self, expr: &mut Expr, often: bool) {
         if self.done() {
             return;
@@ -291,7 +295,7 @@ impl Place {
             Expr::Object(entries) => entries.iter_mut().for_each(|(key, value)| {
                 self.expr(key, often);
                 self.expr(value, often);
-                // Two of its keys may be the same.
+                // Two keys of the object can be equal, which can be an error.
                 self.before.noisy |= !matches!(key, Expr::Const(_));
             }),
             Expr::Compare(_, sides) => {
@@ -311,7 +315,8 @@ impl Place {
 
 fn called(callee: Callee) -> Effect {
     match callee {
-        // The others that never fail can be replaced by a rule that does.
+        // Other built-in functions that never fail can be replaced through `with` by a
+        // rule that can fail.
         Callee::Builtin(builtin) if builtin.name.starts_with("internal.member_") => {
             Effect::default()
         }
@@ -319,7 +324,7 @@ fn called(callee: Callee) -> Effect {
     }
 }
 
-/// What evaluating the expression may do.
+/// Returns the effect of evaluating the expression.
 fn effect(expr: &Expr) -> Effect {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
         let mut all = Effect::default();
@@ -355,7 +360,7 @@ fn effect(expr: &Expr) -> Effect {
             Expr::ArrayCompr(compr) | Expr::SetCompr(compr) => {
                 all.noisy = effect(&compr.head).noisy || !compr.steps.iter().all(is_quiet);
             }
-            // Two values for one key, or for one part of a text.
+            // These fail if a key, or a part of the template string, gets two values.
             Expr::ObjectCompr(_) | Expr::Template(_) => all.noisy = true,
         }
         all
@@ -391,7 +396,7 @@ fn is_quiet(step: &Step) -> bool {
     }
 }
 
-/// Whether matching a pattern ends in no error.
+/// Returns whether matching the pattern can't end in an error.
 fn matches(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Any | Pattern::Bind(_) => true,
@@ -407,7 +412,7 @@ fn matches(pattern: &Pattern) -> bool {
     }
 }
 
-/// Whether evaluating it costs no more than reading a variable, or little.
+/// Returns whether evaluating the expression costs little more than reading a variable.
 fn is_cheap(expr: &Expr) -> bool {
     match expr {
         Expr::Const(_) | Expr::Slot(_) => true,

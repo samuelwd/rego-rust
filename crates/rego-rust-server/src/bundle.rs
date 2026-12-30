@@ -1,6 +1,7 @@
-//! [Bundles](https://www.openpolicyagent.org/docs/management-bundles) from disk:
-//! a gzip-compressed tar file, or a folder with the same files. With keys, a bundle
-//! must be signed; without, one with signatures is refused.
+//! Reads [bundles](https://www.openpolicyagent.org/docs/management-bundles)
+//! from disk: a gzip-compressed tar file, or a folder with the same files. If
+//! keys are set, a bundle must be signed. Without keys, a signed bundle is
+//! refused.
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -20,25 +21,28 @@ use crate::signature::Keys;
 use crate::sources::{DEEPEST, Kind, MOST_FILES, data_of, files_of};
 use crate::texts::{Module, too_long};
 
-/// The largest manifest.
+/// The maximum bytes of a manifest.
 const LARGEST_MANIFEST: usize = 1 << 20;
-/// The largest list of signed files.
+/// The maximum bytes of the list of signed files.
 const LARGEST_SIGNATURES: usize = 8 << 20;
-/// The most bytes of files that a bundle has beside its own kinds, and that are read
-/// for the signature alone.
+/// The maximum bytes of the files that the server doesn't use, and that are
+/// only read to check the signature: of all of them in an archive, or of each
+/// one in a folder.
 const LARGEST_OTHERS: usize = 16 << 20;
-/// The largest list of properties that an archive has before a file, such as a
-/// name that is too long for the file's own header.
+/// The maximum bytes of the list of properties before a file in an archive.
+/// Such a list has, for example, a name that is too long for the file's own
+/// header.
 const LARGEST_PROPERTIES: u64 = 1 << 20;
-/// The most bytes of an archive's files that aren't read.
+/// The bytes that an unpacked archive can have in addition to the limits for
+/// data and policies: headers, padding, and files that aren't used.
 const LARGEST_REST: usize = 1 << 30;
 
-/// The paths that belong to a bundle, in the data and as packages.
+/// The paths in the data and the packages that belong to a bundle.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Roots(BTreeSet<Vec<String>>);
 
 impl Roots {
-    /// The error is a root that overlaps with another one.
+    /// The error is a root that overlaps with an earlier one.
     fn new(all: impl IntoIterator<Item = Vec<String>>) -> Result<Self, Vec<String>> {
         let mut roots = Roots::default();
         for root in all {
@@ -50,14 +54,15 @@ impl Roots {
         Ok(roots)
     }
 
-    /// Whether a path is a root or below one.
+    /// Returns whether a path is a root or is below one.
     pub fn have(&self, path: &[String]) -> bool {
         (0..=path.len()).any(|end| self.0.contains(&path[..end]))
     }
 
-    /// Whether a path is a root, or leads to one.
+    /// Returns whether a path is a root or is above one.
     pub fn are_below(&self, path: &[String]) -> bool {
-        // What begins with a path comes right after it.
+        // In the order of the set, the first path from here on begins with
+        // `path` if any does.
         let mut from = self
             .0
             .range::<[String], _>((Bound::Included(path), Bound::Unbounded));
@@ -82,22 +87,23 @@ pub(crate) struct Bundle {
 }
 
 impl Bundle {
-    /// Whether a change at a path is one of the bundle's data.
+    /// Returns whether a change at a path would change the bundle's data.
     pub fn owns(&self, path: &[String]) -> bool {
         self.roots.overlaps(path)
     }
 }
 
-/// What a bundle has.
+/// The contents of a bundle.
 #[derive(Debug, Clone)]
 pub(crate) struct Contents {
     pub bundle: Bundle,
     pub modules: Vec<Module>,
-    /// The path and the value of each data file, and what memory it takes.
+    /// The path and the value of each data file, and the memory that the value
+    /// takes.
     pub data: Vec<(Vec<String>, Value, usize)>,
     /// The limit for data.
     pub most: usize,
-    /// The names and texts of all its files.
+    /// The hash of the names and contents of all files that were read.
     pub digest: Digest,
 }
 
@@ -114,14 +120,14 @@ impl Entry {
     }
 }
 
-/// What a bundle has to keep to.
+/// The limits and keys for reading a bundle.
 #[derive(Clone, Copy)]
 pub(crate) struct Rules<'k> {
     /// The limit for data.
     pub most: usize,
     /// The limit for the bytes of all policies.
     pub policies: usize,
-    /// If there are any, the bundle must be signed with one of them.
+    /// If keys are set, the bundle must be signed with one of them.
     pub keys: Option<&'k Keys>,
 }
 
@@ -147,7 +153,7 @@ pub(crate) fn of_archive(
     contents(unpack(archive, rules)?, name, rules)
 }
 
-/// What the sizes of files count toward.
+/// The kinds of files that have separate size limits.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sort {
     Data,
@@ -156,19 +162,23 @@ enum Sort {
     Others,
 }
 
-/// Whether a file is one that this server reads, and the limit for all of its sort.
+/// Returns the kind of a file and the limit for files of that kind. Returns
+/// `None` if the server doesn't read the file. In an archive, all files of one
+/// kind share the limit. In a folder, only the policies share theirs.
 fn limit(name: &str, rules: Rules<'_>) -> Option<(Sort, usize)> {
     Some(match name {
         ".signatures.json" => (Sort::Signatures, LARGEST_SIGNATURES),
         "data.json" | "data.yaml" | "data.yml" | ".manifest" => (Sort::Data, rules.most),
         name if Kind::of(name) == Some(Kind::Policy) => (Sort::Policies, rules.policies),
-        // What isn't in the signature could be from anybody.
+        // With keys, every file is read, because a file that isn't in the
+        // signature could come from anybody.
         _ if rules.keys.is_some() => (Sort::Others, LARGEST_OTHERS),
         _ => return None,
     })
 }
 
-/// Files that a bundle may have, and that this server must not pass over.
+/// Files that a bundle may have, but that this server doesn't support. A bundle
+/// with one of them is refused.
 const REFUSED: [(&str, &str); 2] = [
     ("policy.wasm", "WebAssembly policies aren't supported"),
     ("patch.json", "delta bundles aren't supported"),
@@ -185,8 +195,9 @@ fn refuse(names: &[String]) -> Result<(), String> {
     }
 }
 
-/// The names that a folder's files can have. All others with a dot at the start are
-/// left out: a Kubernetes volume has the same files again there.
+/// Returns whether to read a file or folder although its name isn't one that
+/// the server uses. Other names that begin with a dot are left out, because a
+/// Kubernetes volume has a second copy of its files in such a folder.
 pub(crate) fn is_kept(name: &str, is_signed: bool) -> bool {
     matches!(name, ".manifest" | ".signatures.json" | "policy.wasm")
         || is_signed && !name.starts_with('.')
@@ -215,10 +226,10 @@ fn read_folder(path: &Path, rules: Rules<'_>) -> Result<Vec<Entry>, Failure> {
     Ok(entries)
 }
 
-/// The files of a gzip-compressed tar file that a bundle can have.
+/// Reads the files of a gzip-compressed tar file that a bundle can have.
 fn unpack(archive: impl Read, rules: Rules<'_>) -> Result<Vec<Entry>, String> {
     let wrong = |error: std::io::Error| error.to_string();
-    // What a small file can grow to is limited here, before `tar` sees it.
+    // Limits the decompressed size before `tar` reads the archive.
     let all = rules
         .most
         .saturating_add(rules.policies)
@@ -227,11 +238,12 @@ fn unpack(archive: impl Read, rules: Rules<'_>) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::<Entry>::new();
     let mut seen = BTreeSet::<Vec<String>>::new();
     let mut count = 0;
-    // Of each sort, in the order of `Sort`.
+    // The bytes that were read of each kind, in the order of `Sort`.
     let mut sums = [0; 4];
-    // A name from the list before a file.
+    // The name from a list of properties, for the file that follows.
     let mut long = None::<Vec<u8>>;
-    // `tar` itself reads such a list whatever its size is.
+    // With `raw`, `tar` doesn't read these lists itself, which it would do
+    // whatever their size is.
     for entry in archive.entries().map_err(wrong)?.raw(true) {
         let mut entry = entry.map_err(wrong)?;
         count += 1;
@@ -262,7 +274,7 @@ fn unpack(archive: impl Read, rules: Rules<'_>) -> Result<Vec<Entry>, String> {
         let limit = names.last().and_then(|name| limit(name, rules));
         match kind {
             EntryType::Regular => {}
-            // Without a word, a policy could be missing.
+            // Without this error, a policy could be left out silently.
             kind if !kind.is_dir() && limit.is_some() => {
                 return Err(format!("{} isn't a plain file", names.join("/")));
             }
@@ -291,24 +303,25 @@ fn unpack(archive: impl Read, rules: Rules<'_>) -> Result<Vec<Entry>, String> {
         }
         entries.push(Entry { names, bytes });
     }
-    // `tar` stops at the end of its list, before the length and checksum of gzip.
+    // `tar` stops at the end of the archive, before gzip's length and checksum.
     let mut rest = archive.into_inner();
     std::io::copy(&mut rest, &mut std::io::sink()).map_err(wrong)?;
-    // The end of what may be read looks like the end of the archive.
+    // If the limit is reached, the text ends there as if the archive ended.
     if rest.limit() == 0 {
         return Err("over the size limit".into());
     }
     Ok(entries)
 }
 
-/// The name in a list of properties, if it has one.
+/// Returns the name in a list of properties, if there is one.
 fn long_name(list: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let mut name = None;
     for one in PaxExtensions::new(list) {
         let one = one.map_err(|_| "a file has a broken list of properties")?;
         match one.key_bytes() {
             b"path" => name = Some(one.value_bytes().to_vec()),
-            // The size in the file's own header isn't the right one then.
+            // With these properties, the size in the file's own header is
+            // wrong.
             b"size" | b"GNU.sparse.name" | b"GNU.sparse.major" => {
                 return Err("sparse files, and files over 8 GiB, aren't supported".into());
             }
@@ -318,7 +331,7 @@ fn long_name(list: &[u8]) -> Result<Option<Vec<u8>>, String> {
     Ok(name)
 }
 
-/// The names of a path in an archive.
+/// Splits a path in an archive into its names.
 fn names_in(path: &[u8]) -> Result<Vec<String>, String> {
     let path = std::str::from_utf8(path).map_err(|_| "a file name isn't UTF-8")?;
     let names = path
@@ -330,14 +343,15 @@ fn names_in(path: &[u8]) -> Result<Vec<String>, String> {
     if names.iter().any(|name| name == "..") {
         return Err("a file name has .. in it".into());
     }
-    // As deep as the folders of a bundle that is a folder.
+    // This is the same depth that a bundle in a folder can have.
     match names.len() > DEEPEST + 1 {
         true => Err(format!("folders nest deeper than {DEEPEST}")),
         false => Ok(names),
     }
 }
 
-/// Adds a text to a hash in a way that no two lists of texts have in common.
+/// Adds a text and its length to a hash, so that different lists of texts
+/// always give different input to the hash.
 pub(crate) fn add_text(hash: &mut Context, text: &str) {
     add_bytes(hash, text.as_bytes());
 }
@@ -347,7 +361,7 @@ fn add_bytes(hash: &mut Context, bytes: &[u8]) {
     hash.update(bytes);
 }
 
-/// Splits a path as a manifest writes it.
+/// Splits a path that is written as in a manifest.
 fn root(text: &str) -> Vec<String> {
     text.split('/')
         .filter(|name| !name.is_empty())
@@ -355,7 +369,7 @@ fn root(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Reads a manifest: the revision and the roots.
+/// Reads the revision and the roots from a manifest.
 fn manifest(text: &str) -> Result<(Option<String>, Roots), String> {
     let wrong = |what: &str| format!(".manifest: {what}");
     let value = json::parse(text).map_err(|_| wrong("not valid JSON"))?;
@@ -412,7 +426,8 @@ fn manifest(text: &str) -> Result<(Option<String>, Roots), String> {
     Ok((revision, roots))
 }
 
-/// Checks that a bundle is signed if it has to be, and that all of it is.
+/// Checks that a bundle is signed if it must be, and that the signature covers
+/// all of its files.
 fn check_signature(entries: &[Entry], rules: Rules<'_>) -> Result<(), String> {
     let own = entries
         .iter()
@@ -473,7 +488,8 @@ fn contents(entries: Vec<Entry>, name: String, rules: Rules<'_>) -> Result<Conte
             Some(Kind::Policy) => {
                 let name = format!("{}/{shown}", contents.bundle.name);
                 let module = Module::new(name, entry.text()?);
-                // The engine refuses one without a package later, with a better message.
+                // The engine refuses a policy without a package later, with a
+                // better message.
                 let is_outside = |package: &Vec<String>| !contents.bundle.roots.have(package);
                 if module.package.as_ref().is_some_and(is_outside) {
                     return Err(format!(
@@ -498,8 +514,8 @@ fn contents(entries: Vec<Entry>, name: String, rules: Rules<'_>) -> Result<Conte
     Ok(contents)
 }
 
-/// Checks that each member that leads to no root is none. The error is the path of
-/// one that is outside.
+/// Checks that a value has no data outside the roots. The error is the path of
+/// the data that is outside.
 fn check_inside(at: &[String], value: &Value, roots: &Roots) -> Result<(), String> {
     if roots.have(at) {
         return Ok(());
@@ -528,7 +544,7 @@ mod tests {
         keys: None,
     };
 
-    /// An archive of files with these types, names, and texts.
+    /// Returns an archive of files with these types, names, and contents.
     fn packed(files: &[(EntryType, &str, &[u8])]) -> Vec<u8> {
         let to = GzEncoder::new(Vec::new(), Compression::fast());
         let mut to = tar::Builder::new(to);
@@ -555,7 +571,8 @@ mod tests {
         let good = packed(&[(EntryType::Regular, "a.rego", b"package a")]);
         let read = |bytes: &[u8]| unpack(bytes, RULES).map(|entries| entries.len());
         assert_eq!(read(&good), Ok(1));
-        // The checksum has four bytes, and the length the last four.
+        // The last eight bytes are the checksum and the length, with four bytes
+        // each. A wrong length is reported as a wrong checksum.
         for (at, reason) in [
             (8, "checksum"),
             (5, "checksum"),
@@ -571,7 +588,8 @@ mod tests {
         for missing in 1..=8 {
             assert!(read(&good[..good.len() - missing]).is_err(), "{missing}");
         }
-        // Two members one after the other are one text for gzip, each with a checksum.
+        // In gzip, a file can consist of several parts, each with its own
+        // checksum. The bytes after the first part here aren't a valid part.
         assert!(read(&[&good[..], b"rest"].concat()).is_err());
     }
 

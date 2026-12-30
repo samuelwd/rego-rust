@@ -1,13 +1,14 @@
-//! The types that OPA gives terms when it checks a policy, and what it does
-//! with them: which two may be equal, what holds either, what a key finds.
+//! The types that OPA assigns to terms when it checks a policy, and the operations on them:
+//! whether values of two types can be equal, the union of two types, and the type that a key
+//! selects.
 //!
-//! After OPA's `v1/types/types.go`, and `unifies` in `v1/ast/check.go`, by The
-//! OPA Authors, Apache License 2.0. The rules are OPA's to the letter, the ones
-//! that look like accidents too: a policy that OPA loads has to load here.
+//! Based on OPA's `v1/types/types.go` and `unifies` in `v1/ast/check.go`, by The OPA Authors,
+//! Apache License 2.0. The goal is to accept every policy that OPA loads. Known differences in
+//! type checking are listed in `docs/differences.md`.
 //!
-//! A type says what a value may be, and a policy is refused where two things
-//! can never be equal. `None` is a type that isn't known: one that a variable
-//! hasn't got yet, or that of what is in an empty set.
+//! A type describes the possible values of a term. The checker rejects an equation when the
+//! types of its sides can't unify. `None` stands for an unknown type, such as that of a variable
+//! without a type so far, or that of the members of an empty set.
 
 mod check;
 mod declared;
@@ -34,7 +35,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-/// A type, or that it isn't known.
+/// A type, or `None` if the type is unknown.
 pub type Known = Option<Type>;
 
 #[derive(Clone, Debug)]
@@ -46,30 +47,30 @@ pub enum Type {
     Array(Arc<Array>),
     Object(Arc<Object>),
     Set(Arc<Set>),
-    /// Anything at all.
+    /// Any value.
     Any,
-    /// One of several, sorted, each once.
+    /// One of several types, which are sorted and distinct.
     OneOf(Arc<OneOf>),
     Function(Arc<Function>),
 }
 
-/// What is known of all that is within a type.
+/// Properties of a type that depend on all types nested in it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Within {
     depth: u16,
-    /// Whether OPA takes the type for one that isn't known (`types.Nil`).
+    /// Whether OPA treats the type as unknown (`types.Nil`).
     unknown: bool,
-    /// Whether anything in it isn't known, in what a value is one of too.
+    /// Whether any nested type is unknown, including those within a `OneOf`.
     holes: bool,
 }
 
 #[derive(Debug)]
 pub struct Array {
     fixed: Vec<Known>,
-    /// The items after those.
+    /// The type of all further items, or `None` if there are none.
     rest: Known,
     within: Within,
-    /// The type of any item, once it was asked.
+    /// The type of any item. Calculated when it is first needed.
     any: OnceLock<Box<Known>>,
 }
 
@@ -77,10 +78,10 @@ pub struct Array {
 pub struct Object {
     /// The entries whose keys are known, sorted by key.
     fixed: Vec<(Value, Known)>,
-    /// The key and the value of the others, if there may be any.
+    /// The types of the key and the value of all other entries, or `None` if there can't be any.
     rest: Option<(Known, Known)>,
     within: Within,
-    /// The types of all its keys and of all its values, once either was asked.
+    /// The type of any key and of any value. Calculated when one of them is first needed.
     sides: OnceLock<Box<(Known, Known)>>,
 }
 
@@ -94,10 +95,11 @@ pub struct Set {
 pub struct OneOf {
     of: Vec<Type>,
     within: Within,
-    /// As an object's.
+    /// The type of any key and of any value, as in [`Object`].
     sides: OnceLock<Box<(Known, Known)>>,
-    /// Which of them are objects with each key that is known, by place, once it
-    /// was asked. Last are those that may have any key, or are no objects.
+    /// The positions in `of` of the object types that have a key, by key, followed by the
+    /// positions of all types that aren't objects or can have other keys. Calculated when it is
+    /// first needed.
     by_key: OnceLock<Box<ByKey>>,
 }
 
@@ -107,17 +109,17 @@ type ByKey = (HashMap<Value, Vec<usize>>, Vec<usize>);
 pub struct Function {
     pub args: Vec<Known>,
     pub result: Known,
-    /// The type of any number of arguments after those.
+    /// The type of any further arguments, or `None` if there can't be any.
     pub more: Known,
     within: Within,
 }
 
-/// Up to so many parts, what is asked of a type is worked out each time.
+/// For types with up to this many parts, results are calculated each time and not cached.
 const FEW: usize = 8;
 
 impl Within {
-    /// Takes in a type that is directly within this one. In one of several, one
-    /// that isn't known leaves the whole known.
+    /// Adds the properties of a directly nested type. `several` says whether it is part of a
+    /// `OneOf`, which isn't unknown even if one of its types is.
     fn add(&mut self, one: Option<&Type>, several: bool) {
         let Some(one) = one else {
             self.unknown |= !several;
@@ -153,7 +155,8 @@ impl Type {
 
     pub fn array(meter: &Meter, fixed: Vec<Known>, rest: Known) -> Type {
         let mut within = Within::of(&fixed);
-        // Without a type for the others there are none.
+        // Here, `None` means that there are no further items, and not that their type is
+        // unknown.
         if let Some(rest) = &rest {
             within.add(Some(rest), false);
         }
@@ -166,7 +169,7 @@ impl Type {
         }))
     }
 
-    /// An object. The keys may come in any order, and each comes once.
+    /// Creates the type of an object. The keys can be in any order, but must be distinct.
     pub fn object(
         meter: &Meter,
         mut fixed: Vec<(Value, Known)>,
@@ -197,7 +200,7 @@ impl Type {
         }))
     }
 
-    /// A set. One of nothing known is empty.
+    /// Creates the type of a set. If `of` is `None`, it is the type of an empty set.
     pub fn set(meter: &Meter, of: Known) -> Type {
         let within = Within::of([&of]);
         meter.make(1, within.depth);
@@ -227,12 +230,13 @@ impl Type {
         }))
     }
 
-    /// The type of an object whose keys are strings, and that may hold anything.
+    /// Creates the type of an object with these entries, and any other entries whose keys are
+    /// strings.
     pub fn document(meter: &Meter, fixed: Vec<(Value, Known)>) -> Type {
         Type::object(meter, fixed, Some((Some(Type::String), Some(Type::Any))))
     }
 
-    /// The type of a value that a policy has as it is.
+    /// Returns the type of a constant value.
     pub fn of(meter: &Meter, value: &Value) -> Type {
         match value {
             Value(Repr::Null) => Type::Null,
@@ -265,7 +269,7 @@ impl Type {
         }
     }
 
-    /// Whether a value of this type can hold nothing.
+    /// Returns whether this is the type of an empty array, object, or set.
     pub fn is_empty(&self) -> bool {
         match self {
             Type::Array(array) => array.fixed.is_empty() && array.rest.is_none(),
@@ -290,9 +294,9 @@ impl Type {
     }
 }
 
-/// What was worked out before, or what is now, to keep. Later checks and those of
-/// other callers' queries find it too, so an answer that came once the meter had
-/// run out is not kept: it may be wrong.
+/// Returns the cached result, or calculates and caches it. Returns `None` if the meter has run
+/// out during the calculation. Such a result can be wrong and must not be cached, because later
+/// checks, including those of other callers' queries, use the same cache.
 fn kept<'c, T>(meter: &Meter, cell: &'c OnceLock<T>, make: impl FnOnce() -> T) -> Option<&'c T> {
     if let Some(known) = cell.get() {
         return Some(known);
@@ -301,26 +305,26 @@ fn kept<'c, T>(meter: &Meter, cell: &'c OnceLock<T>, make: impl FnOnce() -> T) -
     (!meter.is_spent()).then(|| cell.get_or_init(|| made))
 }
 
-/// Whether OPA takes the type for one that isn't known: nothing is refused for
-/// its own type then, and it takes that of what it is equal to.
+/// Returns whether OPA treats the type as unknown. A term with such a type isn't refused because
+/// of its type, and gets the type of the term that it is compared with.
 pub fn unknown(of: Option<&Type>) -> bool {
     of.is_none_or(|of| of.within().unknown)
 }
 
-/// A key as JSON has it, by which OPA compares them: a set is an array there,
-/// and an object has texts as its keys.
+/// Converts a key to its form in JSON, in which OPA compares keys. A set becomes an array, and the
+/// keys of an object become strings.
 pub fn as_key<'v>(meter: &Meter, key: &'v Value) -> Cow<'v, Value> {
     if is_scalar(key) || (meter.read(key) && is_as_json(key)) {
         return Cow::Borrowed(key);
     }
-    // What is made in its place is of no use to a check that ends.
+    // If the meter has run out, the check ends and doesn't use the result.
     if !meter.copy(key) {
         return Cow::Borrowed(key);
     }
     Cow::Owned(remade(key))
 }
 
-/// Whether a value is the same in JSON.
+/// Returns whether a value stays the same when it is converted to JSON.
 fn is_as_json(value: &Value) -> bool {
     match value {
         Value(Repr::Array(_)) => value.items().unwrap_or_default().iter().all(is_as_json),
@@ -356,7 +360,7 @@ fn remade(key: &Value) -> Value {
     }
 }
 
-/// OPA's order of types (`Compare`).
+/// Compares two types in OPA's order (`Compare`).
 pub fn compare(meter: &Meter, a: Option<&Type>, b: Option<&Type>) -> Ordering {
     let (Some(a), Some(b)) = (a, b) else {
         return a.is_some().cmp(&b.is_some());
@@ -420,7 +424,7 @@ fn first(mut orders: impl Iterator<Item = Ordering>) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
-/// The type of what is of either (`Or`).
+/// Returns the union of two types (`Or`).
 pub fn or(meter: &Meter, a: Known, b: Known) -> Known {
     let (a, b) = match (a, b) {
         (None, one) | (one, None) => return one,
@@ -431,7 +435,7 @@ pub fn or(meter: &Meter, a: Known, b: Known) -> Known {
         (Type::Function(_), _) | (_, Type::Function(_)) => return None,
         (Type::Any, _) | (_, Type::Any) => Type::Any,
         (Type::OneOf(a), Type::OneOf(b)) => {
-            // The longer one stays where it is.
+            // The types of the shorter list are added to the longer one.
             let (mut to, from) = if a.of.len() < b.of.len() {
                 (b, a)
             } else {
@@ -456,7 +460,7 @@ pub fn or(meter: &Meter, a: Known, b: Known) -> Known {
     })
 }
 
-/// Adds a type to those a value may be of.
+/// Adds a type to a `OneOf`, unless the `OneOf` already contains it.
 fn add(meter: &Meter, to: &mut Arc<OneOf>, one: Type) {
     let place = to
         .of
@@ -465,7 +469,8 @@ fn add(meter: &Meter, to: &mut Arc<OneOf>, one: Type) {
         if Arc::get_mut(to).is_none() {
             meter.make(to.of.len(), 0);
         }
-        // What moves up is moved as one piece.
+        // The types after the new one are moved with a single copy, so 64 of them count as one
+        // part.
         meter.make(1 + (to.of.len() - at) / 64, 0);
         let to = Arc::make_mut(to);
         to.sides = OnceLock::new();
@@ -476,12 +481,13 @@ fn add(meter: &Meter, to: &mut Arc<OneOf>, one: Type) {
     }
 }
 
-/// Two definitions of one function.
+/// Returns the type of a function with two definitions.
 fn either_function(meter: &Meter, a: Arc<Function>, b: Arc<Function>) -> Known {
     if a.args.len() != b.args.len() || a.more.is_some() != b.more.is_some() {
         return None;
     }
-    // As the definitions come one by one, what they made is taken, not copied.
+    // Definitions are added one after another, so usually there is no other reference to the
+    // combined type, and its parts can be moved instead of copied.
     let parts = |of: Arc<Function>| match Arc::try_unwrap(of) {
         Ok(of) => (of.args, of.result, of.more),
         Err(of) => (of.args.clone(), of.result.clone(), of.more.clone()),
@@ -494,8 +500,8 @@ fn either_function(meter: &Meter, a: Arc<Function>, b: Arc<Function>) -> Known {
     Some(Type::function(meter, args, result, more))
 }
 
-/// Whether everything of the type `b` is of the type `a`, as OPA asks it: one of
-/// several has only the very types it lists (`Contains`).
+/// Returns whether the type `a` contains the type `b`, as in OPA (`Contains`). A `OneOf` contains
+/// only the exact types in its list.
 fn holds(meter: &Meter, a: Option<&Type>, b: &Type) -> bool {
     match a {
         Some(Type::Any | Type::OneOf(_)) if matches!(b, Type::Function(_)) => false,
@@ -515,7 +521,7 @@ impl Array {
         self.fixed.get(index).unwrap_or(&self.rest).as_ref()
     }
 
-    /// The type of any of its items.
+    /// Returns the union of the types of all items.
     fn any(&self, meter: &Meter) -> Known {
         let any = || {
             meter.work(self.fixed.len() as u64);
@@ -531,7 +537,8 @@ impl Array {
 }
 
 impl Object {
-    /// The type of the entry with this key, which is as `as_key` gives it.
+    /// Returns the type of the value with this key, which must be in the form that [`as_key`]
+    /// returns.
     fn at(&self, meter: &Meter, key: &Value) -> Option<&Type> {
         meter.find(key, self.fixed.len());
         if let Ok(at) = self.fixed.binary_search_by(|(k, _)| k.cmp(key)) {
@@ -545,7 +552,7 @@ impl Object {
         self.rest.as_ref()?.1.as_ref()
     }
 
-    /// The types of its keys and of its values.
+    /// Returns the union of the types of all keys, and that of all values.
     fn sides(&self, meter: &Meter) -> (Known, Known) {
         let sides = || {
             let mut sides = (None, None);
@@ -566,7 +573,8 @@ impl Object {
 }
 
 impl OneOf {
-    /// The types of all their keys and of all their values.
+    /// Returns the union of the types of all keys, and that of all values, over all types of this
+    /// `OneOf`.
     fn sides(&self, meter: &Meter) -> (Known, Known) {
         let sides = || {
             let either = |side: fn(&Meter, &Type) -> Known| {
@@ -582,7 +590,7 @@ impl OneOf {
         known.map(|known| (**known).clone()).unwrap_or_default()
     }
 
-    /// What a key finds in any of them.
+    /// Returns the union of the types that a key selects in each type of this `OneOf`.
     fn at(&self, meter: &Meter, key: &Value) -> Known {
         let find = |all, one: &Type| or(meter, all, select(meter, one, key));
         if self.of.len() <= FEW {
@@ -613,14 +621,15 @@ impl OneOf {
     }
 }
 
-/// The type of what a key finds in a value (`Select`).
+/// Returns the type that a key selects in a value of type `a` (`Select`). Returns `None` if
+/// the key can't occur, the selected type is unknown, or the meter has run out.
 pub fn select(meter: &Meter, a: &Type, key: &Value) -> Known {
     if !meter.work(1) {
         return None;
     }
     match a {
         Type::Array(array) => match key {
-            // As OPA reads it: `1.0` and `1e0` are no places in an array.
+            // As in OPA, `1.0` and `1e0` aren't valid indexes of an array.
             Value(Repr::Number(crate::number::Number(crate::number::Digits::Int(at)))) => {
                 array.at(usize::try_from(*at).ok()?).cloned()
             }
@@ -638,7 +647,8 @@ pub fn select(meter: &Meter, a: &Type, key: &Value) -> Known {
     }
 }
 
-/// The type of what a value may be gone through by (`Keys`), if it can be.
+/// Returns the type of the keys of a value (`Keys`), or `None` if no key type is known.
+/// This includes empty objects and sets, and values that can't be iterated over.
 pub fn keys(meter: &Meter, a: &Type) -> Known {
     meter.work(1);
     match a {
@@ -651,7 +661,8 @@ pub fn keys(meter: &Meter, a: &Type) -> Known {
     }
 }
 
-/// The type of what a value holds (`Values`).
+/// Returns the type of the items, members, or values in a value of type `a` (`Values`). Returns
+/// `None` if the value contains nothing or the type of its contents is unknown.
 pub fn values(meter: &Meter, a: &Type) -> Known {
     meter.work(1);
     match a {
@@ -664,10 +675,10 @@ pub fn values(meter: &Meter, a: &Type) -> Known {
     }
 }
 
-/// Whether a value of the one type may equal one of the other (`unifies`).
+/// Returns whether a value of one type can be equal to a value of the other (`unifies`).
 ///
-/// OPA asks each question from both sides, and gets the same answer twice. To
-/// ask it once keeps types within types from doubling the work at each level.
+/// OPA checks each pair of types in both directions, with the same result. This function checks
+/// each pair only once, because the work would otherwise double with each level of nesting.
 pub fn unifies(meter: &Meter, a: Option<&Type>, b: Option<&Type>) -> bool {
     let (Some(a), Some(b)) = (a, b) else {
         return false;
@@ -700,7 +711,7 @@ pub fn unifies(meter: &Meter, a: Option<&Type>, b: Option<&Type>) -> bool {
             (Arc::ptr_eq(a, b) && !a.within.holes) || unify_objects(meter, a, b)
         }
         (Type::Set(a), Type::Set(b)) => {
-            // An empty set is one of every kind of set.
+            // The type of an empty set unifies with that of every set.
             a.of.is_none() || b.of.is_none() || known(&a.of, &b.of)
         }
         (Type::Function(a), Type::Function(b)) => {
@@ -711,7 +722,8 @@ pub fn unifies(meter: &Meter, a: Option<&Type>, b: Option<&Type>) -> bool {
 }
 
 fn unify_objects(meter: &Meter, a: &Object, b: &Object) -> bool {
-    // An entry that the other has no type for may be, if either has others.
+    // An entry for which the other object has no type is allowed if one of the two objects can
+    // have further entries.
     let open = a.rest_value().is_some() || b.rest_value().is_some();
     let fits = |of: &Object, in_: &Object, again: bool| {
         of.fixed.iter().all(|(key, value)| {
@@ -725,8 +737,8 @@ fn unify_objects(meter: &Meter, a: &Object, b: &Object) -> bool {
             }
         })
     };
-    // The second time, only for the keys that the first doesn't have. One with
-    // no type counts as missing there.
+    // The second call can skip the keys that both objects have, unless a nested type is unknown:
+    // an entry with an unknown type counts as missing, so the result can depend on the direction.
     let holes = a.within.holes || b.within.holes;
     fits(a, b, false)
         && fits(b, a, !holes)

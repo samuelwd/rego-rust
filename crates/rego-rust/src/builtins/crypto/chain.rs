@@ -1,5 +1,5 @@
-//! Chains of certificates, checked as Go 1.27's `Certificate.Verify` does it.
-//! After `verify.go` and `cert_pool.go`.
+//! Verifies certificate chains like Go 1.27's `Certificate.Verify`. Follows
+//! `verify.go` and `cert_pool.go`.
 
 use super::cert::{self, Cert};
 use super::{Context, Failure, constraints, is_unable, policies};
@@ -7,22 +7,25 @@ use crate::builtins::gourl;
 use crate::builtins::primitives::signatures;
 use std::net::IpAddr;
 
-/// What a policy asks of a chain.
+/// The requirements of a policy for a chain.
 pub struct Options<'a> {
     /// Nanoseconds since 1970.
     pub now: i64,
-    /// A name the leaf must have, or empty.
+    /// A name that the leaf must have, or empty.
     pub name: &'a str,
-    /// Go's numbers for the uses of which one must be allowed.
+    /// Go's numbers for key uses. The chain must allow at least one of them.
     pub uses: Vec<i64>,
 }
 
-/// As many signatures as Go checks for one chain.
+/// The maximum number of candidate parents that are tried for one leaf, as in
+/// Go. The candidates of all chains count, including those that are rejected
+/// before their signature is checked.
 const MAX_CHECKS: u32 = 100;
 /// `KeyUsageCertSign`.
 const SIGNS: i64 = 1 << 5;
 
-/// Keys that Go refuses in any chain, by the SHA-256 of what holds them.
+/// Keys that Go refuses in any chain, as the SHA-256 hash of the
+/// `SubjectPublicKeyInfo`.
 const DISTRUSTED: [&str; 8] = [
     "ebed6475c2c2d80fcb199f3fe8dd6e6b3ce60b77eb15d4e42c3dec0c6f5b5105",
     "49dd353dc2b919a3770645117d0e60c16115e7d1bc259eefe734b00ea434fe5f",
@@ -43,8 +46,9 @@ enum Place {
 
 type Chain<'c, 'a> = Vec<&'c Cert<'a>>;
 
-/// The first chain from the last certificate to the first, through any of
-/// those between. The first is trusted because the policy put it there.
+/// Returns the first valid chain from the last certificate to the first, with
+/// any of the certificates between them. The first certificate is trusted,
+/// because the policy provided it as the root.
 pub fn verify<'c, 'a>(
     context: &mut Context,
     certs: &'c [Cert<'a>],
@@ -96,13 +100,16 @@ struct Search<'c, 'a, 'o> {
     options: &'o Options<'o>,
     checks: u32,
     found: Vec<Chain<'c, 'a>>,
-    /// Why the search stopped, where it came to a signature that this engine
-    /// cannot check. The chains found before it are those that Go finds first.
+    /// Why the search stopped at a signature that this engine can't check. Go
+    /// finds the chains in `found` before it reaches this signature.
     unsure: Option<Failure>,
 }
 
 impl<'c, 'a> Search<'c, 'a, '_> {
-    /// Finds every chain that goes on from this one, the likeliest first.
+    /// Adds the chains that continue this one to `found`. Tries the root first,
+    /// and then the other parents, those with a matching key identifier first.
+    /// Stops after `MAX_CHECKS` parents, or at a signature that this engine
+    /// can't check.
     fn build(&mut self, context: &mut Context, chain: &mut Chain<'c, 'a>) -> Result<(), Failure> {
         let last = chain[chain.len() - 1];
         let mut parents = vec![(0, Place::Root, self.root)];
@@ -115,8 +122,8 @@ impl<'c, 'a> Search<'c, 'a, '_> {
             if self.checks > MAX_CHECKS {
                 return Ok(());
             }
-            // Go looks at the signature before `valid`. The answer is the same,
-            // and a signature that does not matter is not checked.
+            // Go checks the signature before `valid`. The result is the same in
+            // this order, and unnecessary signature checks are avoided.
             if parent.public_key.is_none()
                 || in_chain(parent, chain)
                 || !may_sign(parent)
@@ -148,7 +155,8 @@ impl<'c, 'a> Search<'c, 'a, '_> {
     }
 }
 
-/// How well a parent's key identifier fits the one its child names: 0 best.
+/// Ranks how well the key identifier of a parent matches the one that the child
+/// names. 0 is the best rank.
 fn likeness(parent: &Cert<'_>, child: &Cert<'_>) -> u8 {
     let own = parent.extensions.subject_key.unwrap_or_default();
     let wanted = child.extensions.authority_key.unwrap_or_default();
@@ -161,7 +169,8 @@ fn likeness(parent: &Cert<'_>, child: &Cert<'_>) -> u8 {
     }
 }
 
-/// Whether the chain holds this name and key already, under the same names.
+/// Returns whether the chain already has a certificate with the same subject,
+/// key, and alternative names.
 fn in_chain(cert: &Cert<'_>, chain: &[&Cert<'_>]) -> bool {
     let names = |cert: &Cert<'_>| {
         let own = cert.list.iter().find(|one| one.oid == [2, 5, 29, 17]);
@@ -183,7 +192,7 @@ fn in_chain(cert: &Cert<'_>, chain: &[&Cert<'_>]) -> bool {
     false
 }
 
-/// Go's `CheckSignatureFrom`, but for the signature.
+/// Go's `CheckSignatureFrom`, without the check of the signature.
 fn may_sign(parent: &Cert<'_>) -> bool {
     let usage = parent.extensions.key_usage;
     let ca = match parent.extensions.basic {
@@ -193,7 +202,7 @@ fn may_sign(parent: &Cert<'_>) -> bool {
     ca && (usage == 0 || usage & SIGNS != 0)
 }
 
-/// Go's `isValid`. The chain is what lies below the certificate.
+/// Go's `isValid`. `chain` contains the certificates below this one.
 fn valid(cert: &Cert<'_>, place: Place, chain: &[&Cert<'_>], options: &Options<'_>) -> bool {
     let extensions = &cert.extensions;
     let nanos = |seconds: i64| i128::from(seconds) * 1_000_000_000;
@@ -211,13 +220,13 @@ fn valid(cert: &Cert<'_>, place: Place, chain: &[&Cert<'_>], options: &Options<'
             .is_none_or(|(_, most)| most < 0 || below <= most)
 }
 
-/// Go's `checkChainForKeyUsage`: one use at least that every certificate with
-/// a list of uses allows.
+/// Go's `checkChainForKeyUsage`: returns whether at least one wanted use is
+/// allowed by every certificate that has a list of uses.
 fn usable(chain: &[&Cert<'_>], wanted: &[i64]) -> bool {
     if wanted.contains(&0) {
         return true;
     }
-    // With nothing asked for, a chain must do for a server.
+    // If no use is given, the chain must be valid for server authentication.
     let wanted = if wanted.is_empty() { &[1][..] } else { wanted };
     wanted.iter().any(|wanted| {
         chain.iter().all(|cert| {
@@ -239,7 +248,7 @@ fn distrusted(chain: &[&Cert<'_>]) -> Result<bool, Failure> {
     Ok(false)
 }
 
-/// Go's `VerifyHostname`: a common name is no name here.
+/// Go's `VerifyHostname`, which doesn't compare the common name.
 fn named(cert: &Cert<'_>, wanted: &str) -> bool {
     let names = &cert.extensions.names;
     let inner = wanted
@@ -253,15 +262,17 @@ fn named(cert: &Cert<'_>, wanted: &str) -> bool {
     let wanted = wanted.to_ascii_lowercase();
     let host = wanted.strip_suffix('.').unwrap_or(&wanted);
     let sound = hostname(host, false);
-    // Read once: a caller can give a long name, and a leaf very many wildcards.
+    // Computed only once, because a caller can provide a long name, and a leaf
+    // can have many wildcards.
     let parent = host.split_once('.').map(|(_, parent)| parent);
     names.dns.iter().any(|name| {
         let name = name.to_ascii_lowercase();
         if !sound || !hostname(&name, true) {
-            // Names of another shape must be the same to the letter.
+            // If one of the names isn't a valid hostname, both must be equal
+            // except for ASCII case.
             return name == wanted && !matches!(name.as_str(), "" | ".");
         }
-        // A wildcard stands for the whole of the first label, and no more.
+        // A wildcard matches exactly the first label.
         match name.strip_prefix("*.") {
             Some(rest) => parent == Some(rest),
             None => name == host,

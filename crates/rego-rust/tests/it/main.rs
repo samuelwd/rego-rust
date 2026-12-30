@@ -1,9 +1,9 @@
-//! The crate's integration tests: one binary, a module for each subject.
+//! The crate's integration tests: one binary, with a module for each subject.
 //!
-//! OPA's own cases say most about the language and are run by the
-//! conformance runner (`docs/conformance.md`). These tests cover what those
-//! cases do not: the limits, the refusals and the public API. A few examples
-//! of the language stand here too, for a run without OPA's cases.
+//! OPA's own cases test most of the language, and the conformance runner runs
+//! them (`docs/conformance.md`). These tests cover what those cases don't: the
+//! limits, the refusals, and the public API. They also have a few examples of
+//! the language, for a run without OPA's cases.
 
 mod allowed;
 mod api;
@@ -49,8 +49,8 @@ mod types;
 use rego_rust::{Engine, EvalError, Options, Value, json};
 use std::time::{Duration, Instant};
 
-/// Whether a call is of a function that this build lacks: a feature brings it, and
-/// none brings MD5 with `fips`.
+/// Whether a call needs a function that this build doesn't have, because its
+/// Cargo feature is off or because it uses MD5 and `fips` is on.
 fn is_missing(call: &str) -> bool {
     let digests = cfg!(any(feature = "digests", feature = "fips"));
     !cfg!(feature = "digests") && call.contains("md5")
@@ -58,7 +58,7 @@ fn is_missing(call: &str) -> bool {
         || !cfg!(feature = "graphql") && call.contains("graphql.")
 }
 
-/// Every answer to `data.t.p = x`, each as Rego writes it.
+/// Returns every result of `data.t.p = x`, written in Rego.
 fn answers(policy: &str, input: &str, options: &Options) -> Result<Vec<String>, EvalError> {
     let policy = format!("package t\n{policy}");
     let engine = Engine::load(&[("t.rego", &policy)]).expect("the policy loads");
@@ -72,7 +72,7 @@ fn answers(policy: &str, input: &str, options: &Options) -> Result<Vec<String>, 
     Ok(results.iter().map(|r| r["x"].to_string()).collect())
 }
 
-/// The one value of `p`, or `undefined`.
+/// Returns the only value of `p`, or `undefined`.
 #[track_caller]
 fn p(policy: &str) -> String {
     p_with(policy, "{}")
@@ -85,7 +85,7 @@ fn p_with(policy: &str, input: &str) -> String {
     all.pop().unwrap_or_else(|| "undefined".into())
 }
 
-/// A rule's value as Rego writes it, `undefined`, or `error`.
+/// Returns a rule's value written in Rego, `undefined`, or `error`.
 fn evaluated(
     engine: &Engine,
     rule: &str,
@@ -106,8 +106,8 @@ fn evaluated(
     }
 }
 
-/// Checks what `p` comes to under each of these rules, beside some that all
-/// share, with the rule index and lookups and without them.
+/// Checks the value of `p` with each of these rules, together with the shared
+/// rules. Runs each case with and without the rule index and lookup tables.
 #[track_caller]
 fn agree(shared: &str, data: &str, input: &str, cases: &[(&str, &str)]) {
     let data = json::parse(data).expect("the data is JSON");
@@ -133,7 +133,7 @@ fn agree(shared: &str, data: &str, input: &str, cases: &[(&str, &str)]) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The code and the message `Engine::load` refuses a policy with.
+/// Returns the code and message with which `Engine::load` refuses a policy.
 #[track_caller]
 fn refusal(policy: &str) -> String {
     match Engine::load(&[("t.rego", &format!("package t\n{policy}"))]) {
@@ -146,10 +146,11 @@ fn empty() -> Value {
     Value::object(Vec::new())
 }
 
-/// The time that a thread has used, as an ordinary machine would count it.
-/// Other work on the machine doesn't count, where the system tells: elsewhere
-/// it is the time that has passed. A slow machine gets more, by what a fixed
-/// piece of work takes it before and after.
+/// Measures the time that a thread has used, scaled to the speed of an ordinary
+/// machine. Time of other programs isn't included if the system reports the
+/// time of a thread. Otherwise, the clock measures the time that has passed. On
+/// a slow machine, the time is reduced by how long a fixed piece of work takes
+/// before and after.
 struct Clock {
     used: Option<Duration>,
     passed: Instant,
@@ -178,7 +179,8 @@ impl Clock {
         }
     }
 
-    /// How many times as long as usual the work takes, from 1 to 10.
+    /// Returns how many times longer than usual the fixed work takes, from 1 to
+    /// 10.
     fn pace() -> f64 {
         let usual = if cfg!(debug_assertions) {
             USUAL_DEBUG
@@ -204,8 +206,9 @@ impl Clock {
         (nanos > 0).then(|| Duration::from_nanos(nanos))
     }
 
-    /// How long this thread has waited for a processor. This is exact at once,
-    /// while the time it has used is counted every few milliseconds.
+    /// Returns how long this thread has waited for a processor, or zero if the
+    /// kernel doesn't report it. This value is always current, while the time
+    /// that the thread has used is only updated every few milliseconds.
     fn waited() -> Duration {
         Duration::from_nanos(Clock::counted(1).unwrap_or_default())
     }

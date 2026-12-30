@@ -1,11 +1,12 @@
-//! Strings that are not UTF-8, as the calls that make them.
+//! Strings that are not UTF-8, written as calls of `hex.decode`.
 
 use super::Draw;
 use std::fmt::Write as _;
 
-/// A byte that starts nothing, starts of characters, half of a surrogate pair,
-/// an overlong `/`, a rest without its start, a UTF-16 mark and a character
-/// past the last one.
+/// In order: a byte that is never valid, incomplete characters of two, three,
+/// and four bytes, half of a surrogate pair, an overlong `/`, a continuation
+/// byte without a first byte, a UTF-16 byte order mark, and a code point above
+/// the last one.
 const BAD: &[&[u8]] = &[
     b"\xff",
     b"\xc3",
@@ -18,7 +19,7 @@ const BAD: &[&[u8]] = &[
     b"\xf4\x90\x80\x80",
 ];
 
-/// Keys that differ from each other and from any that is text.
+/// Keys that differ from each other. Only the first one is UTF-8.
 pub const KEYS: &[&str] = &[
     "\"c\"",
     "hex.decode(\"ff\")",
@@ -27,9 +28,10 @@ pub const KEYS: &[&str] = &[
     "hex.decode(\"efbfbdfe\")",
 ];
 
-/// The text with bytes put in or taken out, or such bytes alone. It may still
-/// be text, which is then the same string as one written so. ASCII stays, so
-/// that a network keeps its size.
+/// Returns a call of `hex.decode` for the text with bytes added or removed, or
+/// for only the added bytes. The result can still be valid UTF-8, and then
+/// equals the same string written normally. No ASCII byte is removed from a
+/// text, so that a network keeps its size.
 pub fn string(text: String, draw: &mut Draw) -> String {
     let mut bytes = match draw.below(4) {
         0 => Vec::new(),

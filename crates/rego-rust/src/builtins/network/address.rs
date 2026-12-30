@@ -1,4 +1,4 @@
-//! Which hosts and addresses may be reached.
+//! Decides which hosts and addresses may be reached.
 
 use super::{Kind, Made, Unsent, Used};
 use crate::error::EvalCode;
@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// A host as a URL names it, in the one form that is compared.
+/// Returns the normalized form of a host in a URL, for comparisons.
 fn plain(host: &str) -> String {
     let host = host.strip_suffix('.').unwrap_or(host);
     let inner = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
@@ -19,7 +19,8 @@ fn plain(host: &str) -> String {
     }
 }
 
-/// A host of the allow-list, and the port it is held to.
+/// Returns the host of an entry in the allow-list, and the port if the entry
+/// has one.
 fn listed(entry: &str) -> (String, Option<u16>) {
     if entry.parse::<IpAddr>().is_ok() {
         return (plain(entry), None);
@@ -27,14 +28,15 @@ fn listed(entry: &str) -> (String, Option<u16>) {
     match entry.rsplit_once(':') {
         Some((host, port)) if !port.contains(']') => match port.parse() {
             Ok(port) => (plain(host), Some(port)),
-            // What cannot be read allows nothing.
+            // An entry with an invalid port allows nothing.
             Err(_) => (String::new(), Some(0)),
         },
         _ => (plain(entry), None),
     }
 }
 
-/// Whether the allow-list has the host, for the port when there is one.
+/// Returns whether the allow-list contains the host, and allows `port` if there
+/// is one.
 fn is_listed(network: &Network, host: &str, port: Option<u16>) -> bool {
     let host = plain(host);
     network
@@ -46,7 +48,7 @@ fn is_listed(network: &Network, host: &str, port: Option<u16>) -> bool {
         })
 }
 
-/// Checks a host against the allow-list, and says so in OPA's words.
+/// Checks a host against the allow-list. The error has OPA's message.
 pub fn check(network: &Network, host: &str, port: Option<u16>) -> Made<()> {
     if is_listed(network, host, port) {
         return Ok(());
@@ -54,9 +56,9 @@ pub fn check(network: &Network, host: &str, port: Option<u16>) -> Made<()> {
     Err(Unsent::refused(format!("disallowed host: {host}")))
 }
 
-/// Checks a name that a request gives in place of its host's, as a `Host` header
-/// or for TLS: one address can serve many sites. The name is held to the port
-/// that is connected to, and to its own if it has one.
+/// Checks an alternative `Host` header or TLS name because one address can serve many
+/// sites. Unless `allow_other_names` is set, the allow-list must permit the name for
+/// both the connection port and any port specified with the name.
 pub fn check_name(network: &Network, name: &str, port: u16) -> Made<()> {
     let (host, own) = listed(name);
     let is_listed = |port| is_listed(network, &host, Some(port));
@@ -67,16 +69,16 @@ pub fn check_name(network: &Network, name: &str, port: u16) -> Made<()> {
     Err(Unsent::refused(format!("disallowed host: {name}")))
 }
 
-/// Networks no public host is in: this machine, private networks, networks
-/// between hosts of one link, where clouds serve their machines' credentials,
-/// addresses kept for documentation and tests, and those for many hosts.
+/// IPv4 ranges this engine treats as nonpublic, including loopback, private
+/// networks, link-local addresses used for cloud credentials, documentation
+/// and test ranges, and multicast addresses.
 /// <https://www.iana.org/assignments/iana-ipv4-special-registry>
 const NOT_PUBLIC: [(Ipv4Addr, u8); 17] = [
     (Ipv4Addr::new(0, 0, 0, 0), 8),
     (Ipv4Addr::new(10, 0, 0, 0), 8),
     (Ipv4Addr::new(100, 64, 0, 0), 10),
     (Ipv4Addr::new(127, 0, 0, 0), 8),
-    // Azure's address for its machines' agent.
+    // The address of the agent on Azure's virtual machines.
     (Ipv4Addr::new(168, 63, 129, 16), 32),
     (Ipv4Addr::new(169, 254, 0, 0), 16),
     (Ipv4Addr::new(172, 16, 0, 0), 12),
@@ -92,8 +94,10 @@ const NOT_PUBLIC: [(Ipv4Addr, u8); 17] = [
     (Ipv4Addr::new(240, 0, 0, 0), 4),
 ];
 
-/// The same within `2000::/3`, outside of which no address is public. Some of
-/// these hold an IPv4 address that a relay would connect to.
+/// IPv6 ranges within `2000::/3` that this engine treats as nonpublic.
+/// Some embed an IPv4 address that a relay would connect to. After mapping
+/// IPv4-mapped addresses to IPv4, the engine also excludes IPv6 addresses
+/// outside `2000::/3`.
 /// <https://www.iana.org/assignments/iana-ipv6-special-registry>
 const NOT_PUBLIC_V6: [(Ipv6Addr, u8); 4] = [
     (Ipv6Addr::new(0x2001, 0, 0, 0, 0, 0, 0, 0), 23),
@@ -128,17 +132,17 @@ fn is_public(ip: IpAddr) -> bool {
     }
 }
 
-/// Whether an address a host has may be connected to.
+/// Returns whether a connection to this address of a host is allowed.
 fn may_reach(network: &Network, ip: IpAddr, port: u16) -> bool {
     is_public(ip)
         || network.private.iter().any(|(n, p)| is_in(ip, *n, *p))
         || is_listed(network, &ip.to_string(), Some(port))
 }
 
-/// How many of an engine's look-ups may run at a time.
+/// How many look-ups of an engine may run at a time.
 const MAX_LOOK_UPS: usize = 64;
 
-/// A host's addresses, from the machine's own resolver.
+/// Returns a host's addresses from the operating system's resolver.
 fn resolve(look_ups: &Arc<Places>, stop: &Stop, host: &str, time: Duration) -> Made<Vec<IpAddr>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![ip]);
@@ -155,13 +159,15 @@ fn resolve(look_ups: &Arc<Places>, stop: &Stop, host: &str, time: Duration) -> M
     let place = look_ups
         .place(MAX_LOOK_UPS, stop, time)
         .ok_or_else(|| unknown("i/o timeout, behind other look-ups"))?;
-    // The resolver takes no time limit, so it gets a thread it may outlive.
+    // The resolver has no time limit, so it runs on a thread that can outlive
+    // this call.
     let (sender, receiver) = mpsc::channel();
     let name = host.to_owned();
     let thread = std::thread::Builder::new().name("rego look-up".into());
     let spawned = thread.spawn(move || {
         let found = (&*name, 0).to_socket_addrs();
-        // Before the evaluation goes on, which may need its own again.
+        // The places are freed before the result is sent, because the
+        // evaluation continues then and may need a place again.
         drop((place, own));
         let _ = sender.send(found.map(|all| all.map(|a| a.ip()).collect::<Vec<_>>()));
     });
@@ -183,7 +189,7 @@ fn resolve(look_ups: &Arc<Places>, stop: &Stop, host: &str, time: Duration) -> M
     }
 }
 
-/// The addresses a request to a host may be sent to.
+/// Returns the addresses to which a request to the host may be sent.
 pub fn find(
     network: &Network,
     used: &Used,
@@ -196,14 +202,16 @@ pub fn find(
     let mut found = resolve(&used.look_ups, &used.stop, name, time)?;
     found.retain(|ip| may_reach(network, *ip, port));
     if found.is_empty() {
-        // Without the address: a policy need not learn what a name hides.
+        // The message leaves out the address, so that a policy can't use it to
+        // learn a private address.
         let message = format!("disallowed address: {host} is not a public host");
         return Err(Unsent::refused(message));
     }
     Ok(found)
 }
 
-/// `net.lookup_ip_addr`. An address stands for itself, and is not looked up.
+/// `net.lookup_ip_addr` returns a literal IP address without a lookup,
+/// converting an IPv4-mapped IPv6 address to IPv4.
 pub fn look_up(used: &mut Used, network: &Network, name: &str) -> Made<Vec<IpAddr>> {
     if let Ok(ip) = name.parse::<IpAddr>() {
         return Ok(vec![ip.to_canonical()]);
@@ -278,7 +286,8 @@ mod tests {
         }
     }
 
-    /// Look-ups that nobody waits for any more keep their places.
+    /// A place stays taken until its look-up ends, even if no evaluation waits
+    /// for the result anymore. Further look-ups wait for a free place.
     #[test]
     fn look_ups_wait_for_a_place() {
         let look_ups = Arc::new(Places::default());
@@ -293,7 +302,7 @@ mod tests {
         let late = resolve(&look_ups, &Stop::default(), "localhost", short).unwrap_err();
         assert!(late.message.contains("i/o timeout"), "{}", late.message);
         assert!(!late.is_final);
-        // An address needs none.
+        // An IP address needs no look-up, and therefore no place.
         assert!(resolve(&look_ups, &Stop::default(), "10.0.0.1", short).is_ok());
         let one = places.pop();
         let waits = std::thread::spawn({

@@ -1,5 +1,6 @@
 //! The routes of the OpenID AuthZEN Authorization API 1.0. The crate `authzen-rust` reads
-//! the requests and writes the responses. This asks a rule, in the turn of the request.
+//! the requests and writes the responses. This module evaluates the rule, on the thread
+//! of the request.
 
 use std::fmt::Display;
 use std::hash::{Hash, Hasher};
@@ -25,13 +26,15 @@ use crate::decisions::{Asked, Told};
 use crate::events::{Event, Refusal};
 use crate::target;
 
-/// The most bytes of a request. Each of its evaluations is recorded with an input of its
-/// own, so a longer one would make the audit log a hundred times as long.
+/// The maximum bytes of a request's body. If the audit log has the inputs, each
+/// evaluation is recorded with its own, which repeats the values that all evaluations
+/// share. Without this limit, a request with 100 evaluations could take up 100 times its
+/// size in the log.
 const MOST_BYTES: usize = 256 << 10;
 
 static REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 
-/// The rule that answers, and the routes.
+/// The rule that decides, and the routes.
 #[derive(Debug)]
 pub(crate) struct Authzen {
     pub rule: Vec<String>,
@@ -39,8 +42,9 @@ pub(crate) struct Authzen {
     paths: Vec<Known>,
 }
 
-/// A path that the crate answers. Its names are what the policy for access sees, so a request
-/// is for it if it has the same names, and the crate gets this text and never the client's.
+/// A path that the crate answers. A request is for this path if it has the same names,
+/// which are also what the policy for access sees. The crate gets `uri` and never the
+/// client's own path.
 #[derive(Debug)]
 struct Known {
     names: Vec<String>,
@@ -62,16 +66,19 @@ impl Known {
 }
 
 impl Authzen {
-    /// `identifier` is the URL that clients know the server by, for the metadata.
+    /// `identifier` is the URL by which clients know the server. It is used for the
+    /// metadata.
     pub fn new(rule: Vec<String>, identifier: Option<&str>) -> Result<Self, String> {
         let mut limits = Limits::default();
         limits.max_body_bytes = MOST_BYTES;
-        // More than there are threads, which are what limits the requests.
+        // This limit is never reached: there are fewer threads, and they already limit
+        // the requests.
         limits.max_concurrent_requests = 1 << 16;
-        // The evaluations have a deadline of their own, which comes first.
+        // The evaluations have their own deadline, `decision-timeout`. The crate's limits
+        // are 12 days, so that they don't come first.
         let longest = std::time::Duration::from_secs(1 << 20);
         (limits.evaluation_timeout, limits.evaluations_timeout) = (longest, longest);
-        // The path of the identifier is for a proxy, which takes it off.
+        // If the identifier has a path, a proxy in front of this server removes it.
         let mut builder = PdpService::builder(Rule).limits(limits).base_path("");
         let mut paths = vec![
             Known::new("/access/v1/evaluation", false)?,
@@ -96,15 +103,15 @@ impl Authzen {
     }
 }
 
-/// A request on its way through the crate.
+/// A request while the crate handles it.
 struct State {
     work: Work,
     rule: Vec<String>,
-    /// How many bytes the contexts of its decisions can still have.
+    /// The number of bytes that the contexts of the next decisions can still have.
     left: usize,
     decisions: usize,
     is_batch: bool,
-    /// Why a decision isn't recorded. Nothing of the request is answered then.
+    /// Why a decision couldn't be recorded. In that case the whole request gets an error.
     unrecorded: Option<Refused>,
 }
 
@@ -116,7 +123,8 @@ impl State {
         self.work.next_decision();
         let index = self.is_batch.then_some(self.decisions);
         self.decisions += 1;
-        // An input takes time too, and a request can have a hundred with all its values.
+        // Making an input takes time too, and each of up to 100 evaluations can repeat
+        // all shared values. So the deadline is checked before each evaluation.
         if let Some(refused) = self.work.ended() {
             let cause = refused.cause();
             let told = Told {
@@ -132,7 +140,7 @@ impl State {
             .ok_or_else(|| Refused::internal("The request can't be evaluated"))?;
         let most = self.work.server.config.response_bytes;
         let found = self.work.value(&self.rule, Some(&input)).and_then(|value| {
-            // One that can't be sent is an error in the log too.
+            // A decision that can't be sent is recorded as an error.
             let made = mapping::decision(value.as_ref(), self.left).map_err(|unfit| match unfit {
                 Unfit::Context => Refused::internal("The context of the decision isn't an object"),
                 Unfit::TooLarge => too_large(most as u64),
@@ -141,7 +149,7 @@ impl State {
         });
         let (told, result) = match &found {
             Ok(((decision, _), value)) => (Some(decision.decision), Ok(value.as_ref())),
-            // In a batch, the crate says `false` beside the error.
+            // In a batch, the crate returns `false` together with the error.
             Err(refused) => (self.is_batch.then_some(false), Err(refused.cause())),
         };
         let told = Told {
@@ -160,7 +168,7 @@ impl State {
     }
 }
 
-/// What the crate knows of a client: the request that it's for.
+/// The caller as the crate knows it. It holds the state of the request.
 #[derive(Clone)]
 struct Asking(Arc<Mutex<State>>);
 
@@ -170,7 +178,8 @@ impl Asking {
     }
 }
 
-/// The crate binds the pages of a search to it, and there's no search.
+/// The crate uses this hash to bind the pages of a search to a caller. This server has no
+/// search.
 impl Hash for Asking {
     fn hash<H: Hasher>(&self, to: &mut H) {
         let state = self.state();
@@ -184,20 +193,22 @@ impl Hash for Asking {
     }
 }
 
-/// Answers from the rule. Which one and with which policies is in the request.
+/// Makes each decision with the rule. The request's state has the rule and the policies.
 #[derive(Debug)]
 struct Rule;
 
 impl Pdp for Rule {
     type Caller = Asking;
 
-    /// The server has done that before.
+    /// The server has already authenticated the client if the settings require it, so
+    /// this only returns the request's state.
     async fn authenticate(&self, parts: &Parts) -> Result<Asking, Error> {
         let asking = parts.extensions.get::<Asking>().cloned();
         asking.ok_or_else(Error::unauthorized)
     }
 
-    /// Runs to its end at once: nothing else is on this thread.
+    /// This function blocks until the evaluation ends, which is fine because nothing else
+    /// runs on this thread.
     async fn evaluate(
         &self,
         call: &Call<Asking>,
@@ -214,8 +225,8 @@ impl Pdp for Rule {
     }
 }
 
-/// The body for the policy for access, read as for other routes. What the crate reads
-/// later is the same or an error.
+/// Reads the body for the policy for access, as other routes do. When the crate reads the
+/// body later, it gets the same result or returns an error.
 pub(crate) fn document(config: &Config, ask: &Ask) -> Result<Option<Value>, Refused> {
     if ask.method != Method::POST {
         return Ok(None);
@@ -243,11 +254,12 @@ pub(crate) fn document(config: &Config, ask: &Ask) -> Result<Option<Value>, Refu
     json_of(ask.body.clone(), most).map_err(Refused::invalid)
 }
 
-/// Marks what the crate has answered.
+/// Marks answers that the crate has written.
 #[derive(Clone)]
 struct Made;
 
-/// Answers a request that may be answered, on the thread that it has.
+/// Answers a request that the policy for access has allowed, on the thread of the
+/// request.
 pub(crate) fn answer(mut work: Work) -> Result<Answer, Refused> {
     let server = Arc::clone(&work.server);
     let not_there = || {
@@ -278,8 +290,8 @@ pub(crate) fn answer(mut work: Work) -> Result<Answer, Refused> {
     })));
     request.extensions_mut().insert(asking.clone());
 
-    // The crate starts tasks, which are to run in this turn. Those of the server's own
-    // runtime would keep its other connections waiting.
+    // The crate starts tasks, which must run on this thread. On the server's own runtime,
+    // they would delay its other connections.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -299,7 +311,7 @@ pub(crate) fn answer(mut work: Work) -> Result<Answer, Refused> {
         server.events.report(&Event::Refused(Refusal::NoMemory));
         Refused::busy("The memory for responses is in use")
     })?;
-    // The records of a batch have it too.
+    // The records of the request's decisions have this ID too.
     if state.decisions > 0
         && let Some(id) = &state.work.id
         && let Ok(id) = HeaderValue::from_str(&id.to_string())
@@ -314,19 +326,20 @@ pub(crate) fn answer(mut work: Work) -> Result<Answer, Refused> {
     ))
 }
 
-/// Marks an answer to a body over the limit, which has another status in OPA's API.
+/// Marks the answer to a body that is over the limit. AuthZEN uses status 413 for it,
+/// unlike OPA's API.
 #[derive(Clone)]
 pub(crate) struct TooLarge;
 
-/// What an AuthZEN client needs of its request in any answer: its IDs. `None` for a path
-/// of another API.
+/// Returns the request's IDs, which every AuthZEN answer must repeat. Returns `None` for
+/// a path of another API.
 pub(crate) fn ids(path: &str, headers: &HeaderMap) -> Option<Vec<HeaderValue>> {
     let is_own = path.starts_with("/access/v1/") || path.starts_with("/.well-known/authzen-");
     is_own.then(|| headers.get_all(&REQUEST_ID).iter().cloned().collect())
 }
 
-/// Makes an answer of the server itself one of AuthZEN: the error as a string, and the
-/// IDs of the request (section 10.1 of the specification).
+/// Converts an answer that the server itself has made into one of AuthZEN: the error is a
+/// string, and the answer has the IDs of the request (section 10.1 of the specification).
 pub(crate) fn finished(answer: Answer, ids: Vec<HeaderValue>) -> Answer {
     if answer.extensions().get::<Made>().is_some() {
         return answer;

@@ -1,5 +1,6 @@
-//! Reading a text takes time in proportion to its length, which counts before
-//! it is read: JSON, YAML and policies.
+//! Tests that parsing JSON, YAML, and policies takes time in proportion to the
+//! length of the text, and that a built-in function counts the steps for the
+//! text before it parses it.
 
 use super::{Clock, answers, p, p_with, refusal};
 use rego_rust::{Engine, Limits, Options, json, parse_yaml};
@@ -9,7 +10,7 @@ fn with_text(text: &str) -> String {
     json::to_json(&rego_rust::Value::object(vec![("t".into(), text.into())]))
 }
 
-/// The code the evaluation ends with, or `""`.
+/// Returns the code of the error that ends the evaluation, or `""`.
 fn ended(policy: &str, text: &str, steps: u64) -> &'static str {
     let limits = Limits::default().with_steps(steps);
     let options = Options::default().with_limits(limits);
@@ -19,8 +20,8 @@ fn ended(policy: &str, text: &str, steps: u64) -> &'static str {
     }
 }
 
-/// One line of 400 KB took 28 seconds when each value looked at all of the
-/// line before it.
+/// Each value must not scan the whole line before it. Otherwise, one line of
+/// 400 KB takes 28 seconds.
 #[test]
 fn a_long_line_of_yaml_is_read_once() {
     let started = crate::Clock::start();
@@ -50,7 +51,7 @@ fn reading_and_writing_counts_the_whole_text() {
         assert_eq!(ended(&policy, &list, least), "budget_exceeded", "{call}");
         assert_eq!(ended(&policy, &list, 2 * least), "", "{call}");
     }
-    // The values and what the reader keeps beside them would take gigabytes.
+    // The values, and the parser's own memory, would take gigabytes.
     for (call, values) in [
         ("json.is_valid(input.t)", 15_000_000),
         ("yaml.is_valid(input.t)", 5_000_000),
@@ -59,12 +60,13 @@ fn reading_and_writing_counts_the_whole_text() {
         let policy = format!("p := {call}");
         assert_eq!(ended(&policy, &wide, 1 << 40), "size_exceeded", "{call}");
     }
-    // Marks inside a string make no values.
+    // Marks inside a string don't count as values.
     let text = format!("{:?}", ",".repeat(5_000_000));
     assert_eq!(ended("p := json.is_valid(input.t)", &text, 1 << 40), "");
 }
 
-/// `not yaml.is_valid(x)` must not hold where the limit is this engine's own.
+/// `not yaml.is_valid(x)` must not succeed because of a limit that only this
+/// engine has.
 #[test]
 fn a_limit_ends_the_evaluation_and_never_looks_like_a_text_that_is_wrong() {
     let deep = |levels: usize| "[".repeat(levels) + &"]".repeat(levels);
@@ -89,8 +91,8 @@ fn a_limit_ends_the_evaluation_and_never_looks_like_a_text_that_is_wrong() {
     }
 }
 
-/// OPA holds a number to a range where it has an exponent, and where a policy
-/// writes it. A result may have any size.
+/// OPA limits the range of a number that has an exponent, and of a number that
+/// is written in a policy. A computed number can have any size.
 #[test]
 fn numbers_past_the_range_are_opas() {
     let long = with_text(&format!("1{}", "0".repeat(40_000)));
@@ -107,9 +109,9 @@ fn numbers_past_the_range_are_opas() {
     assert!(!refusal("p := 1e30104").is_empty());
 }
 
-/// Keys that `yaml.marshal` compares digit by digit, behind what they share.
-/// The digits it reads are counted, so a limit on steps ends it: as many
-/// letters, which it need not read as a number, take few.
+/// `yaml.marshal` compares the digits of keys that start with the same text.
+/// These digits are counted, so the limit on steps can end the call. The same
+/// number of letters counts few steps, because letters aren't read as a number.
 #[test]
 fn the_digits_that_order_long_keys_are_counted() {
     let policy = "p := count(yaml.marshal({k: 1 | some i in numbers.range(1, 2000)
@@ -120,7 +122,7 @@ fn the_digits_that_order_long_keys_are_counted() {
     assert_eq!(ended(policy, &digits, 10_000_000), "");
 }
 
-/// OPA's answers.
+/// The expected results are those of OPA.
 #[test]
 fn a_tab_starts_no_line_of_a_block() {
     for (text, answer) in [
@@ -140,7 +142,8 @@ fn a_tab_starts_no_line_of_a_block() {
     }
 }
 
-/// OPA's answers: `yaml/scalar.rs` says whose rules these are.
+/// The expected results are those of OPA. `yaml/scalar.rs` names the source of
+/// these rules.
 #[test]
 fn yaml_scalars_mean_what_they_mean_to_opa() {
     for (scalar, answer) in [
@@ -194,8 +197,8 @@ fn yaml_scalars_mean_what_they_mean_to_opa() {
     }
 }
 
-/// Each line is indented by as much as it is deep: the text is longer than
-/// the value, and stops at the size limit.
+/// Each line is indented by its depth, so the text is longer than the value.
+/// The limit on size must end it.
 #[test]
 fn yaml_is_written_up_to_the_size_limit() {
     let nested = (0..180).fold("xs".to_owned(), |inner, _| format!("[{inner}]"));
@@ -209,7 +212,9 @@ fn yaml_is_written_up_to_the_size_limit() {
     );
 }
 
-/// 12,000 rules that each may read 12,000 others took 6 seconds and 1.8 GB.
+/// Loading must not go through every pair of a rule and a rule that it can
+/// read. When it did, 12,000 rules that can each read 12,000 others took 6
+/// seconds and 1.8 GB.
 #[test]
 fn rules_that_read_many_others_load_quickly() {
     let started = crate::Clock::start();
@@ -228,10 +233,10 @@ fn rules_that_read_many_others_load_quickly() {
     assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }
 
-/// How many times longer the second policy takes to load than the first: the
-/// median of five runs of each, in turn, without the time waited for a processor. So
-/// what slows the machine for a while slows both, and one wrong reading of the time
-/// that was waited decides nothing.
+/// Returns how many times longer the second policy takes to load than the
+/// first. Compares the medians of five runs of each, without the time spent
+/// waiting for a processor. The runs alternate, so that a temporary slowdown of
+/// the machine affects both.
 fn times_longer(first: &str, second: &str) -> f64 {
     let load = |policy: &str| {
         let (started, waited) = (Instant::now(), Clock::waited());
@@ -252,8 +257,8 @@ fn times_longer(first: &str, second: &str) -> f64 {
     second / first
 }
 
-/// Eight times the names took up to 40 times as long: each name was looked for
-/// in a list of the others.
+/// Each name must be looked up, not searched for in a list of the others.
+/// Otherwise, eight times as many names take up to 40 times as long.
 #[test]
 fn names_of_a_pattern_and_a_domain_are_looked_up() {
     let list = |n: usize, one: &str, between: &str| {
@@ -293,7 +298,8 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
         let ratio = times_longer(&policy(3_000), &policy(24_000));
         assert!(ratio < 20.0, "shape {at}: {ratio:.1} times");
     }
-    // Four times as deep, around one large body: 14 times as long.
+    // Four times as deep, around one large body. With repeated scans of the
+    // body, this takes 14 times as long.
     let nested = |depth: usize| {
         let mut term = format!("[1 | [{}] = [1]]", list(6_000, "b$", ","));
         for _ in 0..depth {
@@ -305,8 +311,9 @@ fn names_of_a_pattern_and_a_domain_are_looked_up() {
     assert!(ratio < 9.0, "{ratio:.1} times");
 }
 
-/// 240 KB of `[1 + 1, 1 + 1, …]` took over 20 seconds: each call was looked
-/// for in the whole list, as each key of an object was in the other object.
+/// Calls in a list, and keys of objects, must not be searched for in the whole
+/// list or in the other object. Otherwise, 240 KB of `[1 + 1, 1 + 1, …]` take
+/// more than 20 seconds.
 #[test]
 fn long_lists_and_objects_load_quickly() {
     let list = |one: &str, n: usize| {
@@ -326,7 +333,8 @@ fn long_lists_and_objects_load_quickly() {
     assert!(ratio < 20.0, "{ratio:.1} times");
 }
 
-/// The names are the rules' own, whatever stands between them.
+/// The error names the rules themselves, whatever unknown keys are between
+/// them.
 #[test]
 fn a_ring_through_unknown_keys_is_refused() {
     for (policy, ring) in [

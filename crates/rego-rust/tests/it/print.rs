@@ -1,6 +1,6 @@
-//! What a host gets of a policy's `print` calls. OPA's own output is in
-//! `recorded/print.jsonl`; without a hook, `refusals.rs` and `syntax.rs` have what
-//! becomes of the calls.
+//! Tests of the messages that a host gets from a policy's `print` calls.
+//! `recorded/print.jsonl` has OPA's own output. `refusals.rs` and `syntax.rs`
+//! test the calls without a hook.
 
 use super::empty;
 use rego_rust::{
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 /// The messages, each with the row and column of its call.
 type Kept = Arc<Mutex<Vec<(u32, u32, String)>>>;
 
-/// A host that keeps the messages.
+/// Returns a host that keeps the messages, and the messages.
 fn listening() -> (Host, Kept) {
     let kept = Kept::default();
     let host = Host::default().with_print({
@@ -25,7 +25,8 @@ fn listening() -> (Host, Kept) {
     (host, kept)
 }
 
-/// The value of `p`, `undefined` or an error's code, and all that was printed.
+/// Returns the value of `p`, `undefined`, or the code of an error, and
+/// everything that was printed.
 fn run(policy: &str, input: &str, options: &Options, indexed: bool) -> (String, String) {
     let policy = format!("package t\n{policy}");
     let modules = [("t.rego", &*policy)];
@@ -55,9 +56,10 @@ fn printed(policy: &str) -> String {
     run(policy, r#"{"id": 7}"#, &Options::default(), true).1
 }
 
-/// Policies that print more here, and what. OPA's index passes over a rule before
-/// it asks for another that prints. OPA keeps what a function gives for the same
-/// arguments, and evaluates less of a rule when it is asked for one key.
+/// Policies that print more here than in OPA, and their output. OPA's index
+/// skips a rule before it evaluates another rule that prints. OPA also caches
+/// the results of a function by its arguments, and evaluates less of a rule if
+/// a reference asks for one key.
 const MORE: [(&str, &str); 7] = [
     ("p if { not no; input.id == 1 }", "no\ne 1\n"),
     ("p if { f(1) == 1; f(1) == 1; f(2)", "f 1\nf 1\nf 2\n"),
@@ -91,15 +93,16 @@ fn it_prints_what_opa_prints() {
                     Err(_) => text(answer).to_owned(),
                 };
                 let mut theirs = (value, text(lines).to_owned());
-                // OPA goes through a rule again whose values conflict.
+                // OPA evaluates a rule with conflicting values twice.
                 if theirs.0 == "eval_conflict_error" {
                     theirs.1.truncate(theirs.1.len() / 2);
                 }
-                // OPA refuses both, some as another kind of error.
+                // Both engines refuse the policy, but sometimes with different
+                // kinds of errors.
                 if ours.0.starts_with("rego_") && theirs.0.starts_with("rego_") {
                     continue;
                 }
-                // OPA goes on with the text after an error in it.
+                // OPA continues with the message after an error in it.
                 if strict && policy.contains("{1 / 0}") {
                     theirs.1 = "<undefined>\n".to_owned();
                 }
@@ -117,7 +120,8 @@ fn it_prints_what_opa_prints() {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
-/// Both arguments read a rule that fails.
+/// `r` fails, and so does `s`, which reads `r`. Each argument that reads one of
+/// them is printed as `<undefined>`.
 #[test]
 fn a_failure_is_the_same_for_each_argument() {
     let policy = "r := to_number(\"a\")\ns := [r]\np if print(r, r, s, 1)";
@@ -165,7 +169,7 @@ fn a_query_prints_too() {
     assert!(error.message.contains("var y is undeclared"), "{error}");
 }
 
-/// Loads a rule with this body, with a host that takes the messages or without one.
+/// Loads a rule with this body, on a host with or without a hook for `print`.
 fn loads(body: &str, taken: bool) -> Result<Engine, LoadError> {
     let policy = format!("package t\np if {{ {body} }}");
     let modules = [("t.rego", &*policy)];
@@ -175,7 +179,7 @@ fn loads(body: &str, taken: bool) -> Result<Engine, LoadError> {
     }
 }
 
-/// Without a host that takes the messages, `print` still counts as a use.
+/// Even without a hook, `print` counts as a use of a variable.
 #[test]
 fn a_variable_may_be_used_by_print_alone() {
     for body in [
@@ -193,7 +197,8 @@ fn a_variable_may_be_used_by_print_alone() {
             assert_eq!(found.expect("it evaluates").len(), 1, "{body}");
         }
     }
-    // Another variable of that name isn't the one, and none is read above its `:=`.
+    // Another variable with the same name doesn't count, and a variable can't
+    // be read before its `:=`.
     for (body, message) in [
         ("every z in [1] { print(\"a\") }", "declared var z unused"),
         (
@@ -210,9 +215,9 @@ fn a_variable_may_be_used_by_print_alone() {
     }
 }
 
-/// In a comprehension of the domain of an `every`, `print` can't have a variable from
-/// around it unless a statement above it there reads it: `recorded/print.jsonl` has
-/// those that OPA takes.
+/// In a comprehension in the domain of an `every`, `print` can't use a variable
+/// from outside, unless an earlier statement of that comprehension reads the
+/// variable. `recorded/print.jsonl` has the cases that OPA accepts.
 #[test]
 fn a_variable_from_around_the_domain_of_every() {
     let host = Host::default().with_print(|_, _| {});
@@ -227,7 +232,8 @@ fn a_variable_from_around_the_domain_of_every() {
         "v := 1; every w in {1 | every z in [1] { print(v); z > 0 }} { w != 99 }",
         "v := 1; every w in {1 | t := 1; every z in {1 | print(v, t)} { z != 9 }} { w != 99 }",
         "every v in [1] { every w in {1 | print(v)} { w != 99 } }",
-        // What another comprehension of the domain reads is no help.
+        // It doesn't help if another comprehension in the domain reads the
+        // variable.
         "v := 1; every w in array.concat([1 | v == 1], [1 | print(v)]) { w != 99 }",
         "v := 1; every w in {1 | true; print(v); v < 2} { w != 99 }",
         "x := [1 | v := 1; every w in {1 | print(v)} { w != 99 }]",
@@ -242,7 +248,7 @@ fn a_variable_from_around_the_domain_of_every() {
     }
 }
 
-/// The host gets a text, and so sees what is none as `Value`'s own `Display` does.
+/// The host gets a valid string, in which U+FFFD replaces each invalid byte.
 #[test]
 fn a_string_that_is_not_utf_8() {
     let policy = r#"p if print("a", base64.decode("/w=="))"#;
@@ -258,8 +264,9 @@ fn a_string_that_is_not_utf_8() {
     assert!(shown.len() > 3, "{shown:?}");
 }
 
-/// Without a hook the calls are gone before anything is made of the policy: the
-/// arguments are not evaluated, and the steps are those of a policy without.
+/// Without a hook, the calls are removed when the policy is loaded. The
+/// arguments aren't evaluated, and the policy takes the same steps as one
+/// without the calls.
 #[test]
 fn without_a_hook_nothing_is_computed() {
     let policy = |print: &str| {
@@ -287,14 +294,15 @@ fn printing_is_held_to_the_limits() {
         let options = Options::default().with_limits(limits);
         run(policy, r#"{"id": 7}"#, &options, true)
     };
-    // A message is no longer than the size that is left, and a message of a value
-    // that is held many times would be.
+    // A message can't be longer than the remaining size. This value occurs many
+    // times in the message, so the message would be longer.
     let doubled = "p if {\n  a := [\"aaaaaaaa\", \"aaaaaaaa\"]\n  b := [a, a, a, a, a, a, a, a]\n  c := [b, b, b, b, b, b, b, b]\n  d := [c, c, c, c, c, c, c, c]\n  print(d, d, d, d)\n}";
     let small = Limits::default().with_size(30_000);
     let (answer, lines) = limited(doubled, small);
     assert_eq!((&*answer, &*lines), (EvalCode::Size.as_str(), ""));
     assert_eq!(limited(doubled, Limits::default()).0, "true");
-    // Messages count together, and so does each choice of the values.
+    // All messages count together, and so does every combination of the
+    // arguments' values.
     let often = "p if { every x in numbers.range(1, 100000) { print(\"aaaaaaaaaaaaaaaa\", x) } }";
     let few = Limits::default().with_steps(200_000);
     let (answer, lines) = limited(often, few);
@@ -307,8 +315,9 @@ fn printing_is_held_to_the_limits() {
     assert!(lines.lines().count() < 100_000);
 }
 
-/// Whoever writes an input can make a policy print often, or much at a time. A
-/// message counts more than its making takes: a log keeps it.
+/// Whoever controls the input can make a policy print often or print much. A
+/// message counts more steps than its creation takes, because a log may keep
+/// it.
 #[test]
 fn a_hook_gets_no_more_than_so_much() {
     let often = "p if { every _ in numbers.range(1, 200000) { print() } }";
@@ -327,8 +336,8 @@ fn a_hook_gets_no_more_than_so_much() {
     );
 }
 
-/// OPA's index passes over this rule before it comes to `noisy`. Here a rule is
-/// passed over only when nobody can tell.
+/// OPA's index skips this rule before it evaluates `noisy`. This engine only
+/// skips a rule if that makes no visible difference.
 #[test]
 fn the_index_hides_no_message_of_another_rule() {
     let mut policy = String::from("noisy if print(\"noisy\")\n");
@@ -340,13 +349,15 @@ fn the_index_hides_no_message_of_another_rule() {
     let source = format!("package t\n{policy}");
     let engine = Engine::load_with_host(&[("t.rego", &source)], host).expect("it loads");
     assert!(engine.indexes().is_empty(), "{:?}", engine.indexes());
-    // Without a hook the same rules have one.
+    // Without a hook, the same rules have an index.
     let engine = Engine::load(&[("t.rego", &source)]).expect("it loads");
     assert!(!engine.indexes().is_empty());
 }
 
-/// A failed argument ends no other rule for good: not in the world without the
-/// functions that a `with` replaces, nor among more rules than are kept in a list.
+/// If an argument fails while a rule is evaluated for it, the next argument
+/// must evaluate that rule again. This includes a rule that a replacement in a
+/// `with` reads, and policies with more rules than the evaluator keeps in a
+/// list.
 #[test]
 fn a_rule_under_way_when_an_argument_fails_is_read_again() {
     let strict = Options::default().with_strict(true);

@@ -21,7 +21,7 @@ fn run_with(arguments: &str, variables: &[(&str, &str)]) -> Config {
     }
 }
 
-/// One address doesn't have all connections, unless the settings say so.
+/// By default, a single address can use half of the connections, but always at least one.
 #[test]
 fn an_address_has_half_of_the_connections() {
     let most = |arguments: &str| {
@@ -32,7 +32,7 @@ fn an_address_has_half_of_the_connections() {
     assert_eq!(most("--connections 64 --connections-per-address 64"), 64);
 }
 
-/// The log cuts a long list, so what decides about access comes first.
+/// The log cuts a long list, so the settings about access come first.
 #[test]
 fn the_names_of_settings_begin_with_those_of_access() {
     let variables = [
@@ -47,7 +47,7 @@ fn the_names_of_settings_begin_with_those_of_access() {
     assert!(FIRST.join(" ").len() < 512);
 }
 
-/// A client with two names has less than all, too.
+/// Even a client with two names can't have everything.
 #[test]
 fn a_client_has_a_part() {
     let part = |more: &str| run_with(&format!("--policies /p {more}"), &[]).part();
@@ -79,7 +79,8 @@ fn the_defaults_are_those_of_the_table() {
         (config.queue, config.connections, config.response_bytes),
         (256, 256, 4 << 20)
     );
-    // `each_size_has_the_memory_for_its_settings` holds the sum of these.
+    // The test `each_size_has_the_memory_for_its_settings` checks the memory that these
+    // values need.
     assert_eq!(config.policy_bytes, 1 << 20);
     assert_eq!(
         (
@@ -197,8 +198,8 @@ fn a_file_comes_last() {
     assert!(of(&format!("--policies /p --config {named}"), &[]).is_err());
 }
 
-/// A variable comes before a file, so one in the image would silently win over
-/// the file that a user mounts.
+/// Variables take precedence over a file. If the image set one, it would silently replace
+/// the setting in a file that a user mounts.
 #[test]
 fn the_image_has_its_settings_in_a_file_alone() {
     let dockerfile = include_str!("../../Dockerfile");
@@ -214,7 +215,7 @@ fn the_image_has_its_settings_in_a_file_alone() {
         "COPY --from=build /src/crates/rego-rust-server/image.conf /etc/rego-rust-server.conf";
     assert!(dockerfile.lines().any(|line| line == copy));
     let mut given = Given::from_file(include_str!("../../image.conf")).unwrap();
-    // It starts only with TLS, or if somebody says that it isn't needed.
+    // The image only starts with TLS, or if a setting says that TLS isn't needed.
     assert!(
         super::config(&given)
             .unwrap_err()
@@ -265,7 +266,7 @@ fn what_is_wrong_is_refused() {
         "--policies /p --watch-interval=",
         "--policies /p --query-api no",
         "--policies /p --authorization yes",
-        // Nobody would check the token, or two would.
+        // Either nothing would check the token, or two settings would.
         "--policies /p --authentication token",
         "--policies /p --authentication token --authorization basic --tokens /t",
         "--policies /p --network-private 10.0.0.0/8",
@@ -273,14 +274,14 @@ fn what_is_wrong_is_refused() {
         "--policies /p --network-host *.example",
         "--policies /p --network-host a.example --network-private 10.0.0.0",
         "--policies /p --network-host a.example --network-private 10.0.0.0/33",
-        // Any machine could ask, reload, or change the data.
+        // Any machine could send requests, reload the files, or change the data.
         "--policies /p --listen 0.0.0.0:80",
         "--policies /p --listen 10.0.0.1:80 --insecure-admin-listen",
         "--policies /p --admin-listen 0.0.0.0:80 --insecure-listen",
         "--policies /p --admin-listen 0.0.0.0:80 --tls-cert /c --tls-key /k",
         "--policies /p --listen 0.0.0.0:80 --insecure-listen --data-writes",
         "--policies /p --listen 0.0.0.0:80 --tls-cert /c --tls-key /k --data-writes",
-        // Anyone on the way could read a token.
+        // Anybody on the network path could read a token.
         "--policies /p --tokens /t --listen 0.0.0.0:80 --insecure-listen",
         "--policies /p --authentication token --authorization basic --listen 0.0.0.0:80 --insecure-listen",
         "--policies /p --threads 0",
@@ -311,7 +312,7 @@ fn what_is_wrong_is_refused() {
     }
 }
 
-/// Whoever gives a setting expects that it does something.
+/// Whoever sets something expects it to have an effect.
 #[test]
 fn a_setting_without_an_effect_is_refused() {
     let tls = "--tls-cert /c --tls-key /k";
@@ -355,11 +356,11 @@ fn a_setting_without_an_effect_is_refused() {
         let error = of(&format!("--policies /p {more}"), &[]).unwrap_err();
         assert!(error.starts_with(name), "{more}: {error}");
     }
-    // What is turned off isn't given.
+    // A setting that is turned off doesn't count as given.
     run_with("--policies /p", &[("REGO_SERVER_INSECURE_LISTEN", "false")]);
 }
 
-/// Somebody can write a secret where something else belongs.
+/// Somebody can write a secret in the wrong place.
 #[test]
 fn no_error_quotes_a_value_that_can_be_a_secret() {
     for wrong in [
@@ -374,7 +375,8 @@ fn no_error_quotes_a_value_that_can_be_a_secret() {
     }
 }
 
-/// One table in `docs/server.md` has every setting, its variable and its default.
+/// The table in `docs/server.md` must have every setting with its variable and its
+/// default.
 #[test]
 fn the_documentation_lists_every_setting() {
     let document = include_str!("../../../../docs/server.md");
@@ -500,7 +502,8 @@ fn a_bundle_service_is_a_url_that_can_be_trusted() {
     }
 }
 
-/// The chart refuses a setting that isn't in its lists, so they must have all of them.
+/// The chart refuses settings that aren't in its lists, so the lists must have every
+/// setting except the two modes of Unix sockets, which the chart doesn't use.
 #[test]
 fn the_chart_knows_every_setting() {
     let chart = include_str!("../../../../deploy/helm/rego-rust-server/templates/_helpers.tpl");
@@ -524,15 +527,16 @@ fn the_chart_knows_every_setting() {
     assert_eq!(named.len(), SETTINGS.len() - 2);
 }
 
-/// What a file in `deploy` says after a name, such as `memory: 1Gi`: the last one.
+/// Returns the value after a name in a file from `deploy`, such as `memory: 1Gi`. If the
+/// name occurs several times, the last one counts.
 fn said<'t>(text: &'t str, name: &str) -> Option<&'t str> {
     let mut lines = text.lines().rev();
     let value = lines.find_map(|line| line.trim().strip_prefix(name))?;
     Some(value.trim().trim_matches('"'))
 }
 
-/// The settings of a size are the same for the chart and for a container, and its memory
-/// holds the sum that `docs/server.md` explains.
+/// Each size has the same settings for the chart and for a container. Its memory is
+/// enough for the sum that `docs/server.md` explains.
 #[test]
 fn each_size_has_the_memory_for_its_settings() {
     let chart = include_str!("../../../../deploy/helm/rego-rust-server/values.yaml");
@@ -552,7 +556,9 @@ fn each_size_has_the_memory_for_its_settings() {
             include_str!("../../../../deploy/helm/rego-rust-server/sizes/2g.yaml"),
             include_str!("../../../../deploy/sizes/2g.env"),
         ),
-        // The defaults, without files. With 4 CPUs or more, there are 4 threads.
+        // These are the defaults, for which there are no files. On a machine with 4 or
+        // more CPUs, the server uses 4 threads. The limit of 4 CPUs is the chart's, and
+        // Compose sets none.
         (
             4,
             "threads: 4\ncpu: 4\nmemory: 4Gi",
@@ -607,11 +613,11 @@ fn each_size_has_the_memory_for_its_settings() {
             + config.buffer_bytes as u64
             + config.connections as u64 * (168 << 10)
             + 2 * config.data_bytes as u64
-            // Policies of the largest size, with ordinary rules
+            // Policies of the maximum size, with ordinary rules
             + (123 << 20)
             // Patterns, schemas, and the caches of their searches
             + (128 << 20);
-        // A fifth is left for what glibc and the kernel take.
+        // A fifth of the memory is left for glibc and the kernel.
         assert!(sum <= (gib << 30) / 5 * 4, "{gib}g: {} MiB", sum >> 20);
         let sum = sum.div_ceil(1 << 20);
         let thousands = match sum / 1000 {
@@ -621,7 +627,8 @@ fn each_size_has_the_memory_for_its_settings() {
         let digits = if sum < 1000 { 0 } else { 3 };
         let told = format!("| {thousands}{:0digits$} MiB |", sum % 1000);
         assert!(row.contains(&told), "{gib}g: {sum}");
-        // Else some get a 503 though each connection has one request.
+        // With a shorter queue, some requests would get a 503 even if each connection has
+        // only one.
         assert!(config.queue >= config.connections, "{gib}g");
     }
 }

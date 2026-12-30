@@ -2,10 +2,11 @@
 # Runs a command with an OpenSSL FIPS module as the process's default provider:
 #   scripts/fips-env.sh <module folder> <command> [arguments]
 #
-# The folder holds the module (fips.so), and libcrypto.so.3, libssl.so.3, and
-# openssl to run it with. The configuration is written to target/fips, which git
-# ignores. Nothing outside it changes. The module runs its self-tests while
-# fipsinstall writes its configuration, and again whenever a process loads it.
+# The folder contains the module (fips.so), and libcrypto.so.3, libssl.so.3, and
+# openssl to run it with. This script writes the configuration to the folder
+# fips in $CARGO_TARGET_DIR, or to target/fips, which git ignores, and removes
+# it at the end. The module runs its self-tests when `fipsinstall` writes its
+# configuration, and each time that a process loads it.
 set -eu
 module=$(cd "$1" && pwd)
 shift
@@ -15,7 +16,8 @@ done
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${CARGO_TARGET_DIR:-$root/target}/fips
 mkdir -p "$out"
-# One folder for each run, so that two at a time don't write the same file.
+# Each run has a folder of its own, so that two runs at the same time don't
+# write the same files.
 conf=$(mktemp -d "$out/conf.XXXXXX")
 trap 'rm -rf "$conf"' EXIT
 trap 'exit 129' HUP
@@ -28,7 +30,7 @@ OPENSSL_CONF=/dev/null "$module/openssl" fipsinstall -pedantic \
   -module "$module/fips.so" -out "$conf/module.cnf" >"$conf/install.log" 2>&1 ||
   { cat "$conf/install.log" >&2; exit 1; }
 
-# The module and `base`, which reads keys and does no cryptography.
+# The module, and `base`, which reads keys and has no cryptography.
 cat > "$conf/openssl.cnf" <<END
 config_diagnostics = 1
 openssl_conf = init
@@ -44,7 +46,7 @@ activate = 1
 [algorithms]
 default_properties = fips=yes
 END
-# What the tests of a process without the module use: OpenSSL's own provider.
+# Only OpenSSL's `default` provider, for the tests without the module.
 cat > "$conf/default.cnf" <<END
 openssl_conf = init
 [init]
@@ -54,21 +56,25 @@ default = default_sect
 [default_sect]
 activate = 1
 END
-# The module without the default property: its own unapproved algorithms answer.
+# The module without the default property, so its unapproved algorithms are
+# available too.
 grep -v '^default_properties' "$conf/openssl.cnf" > "$conf/loose.cnf"
-# OpenSSL's own provider beside the module, with the property and without.
+# OpenSSL's `default` provider and the module, with the default property and
+# without it.
 sed 's/^base = base_sect/&\ndefault = base_sect/' "$conf/openssl.cnf" > "$conf/beside.cnf"
 sed 's/^base = base_sect/&\ndefault = base_sect/' "$conf/loose.cnf" > "$conf/both.cnf"
-# And with a random generator of that provider's, made before the property is set.
+# The same with a random number generator of the `default` provider, which
+# OpenSSL creates before it sets the default property.
 for way in default none; do
   {
     sed 's/^\[init\]/&\nrandom = random_sect/' "$conf/beside.cnf"
     printf '[random_sect]\nrandom_provider = %s\nproperties = provider=default,-fips\n' "$way"
   } > "$conf/random-$way.cnf"
 done
-# A second provider that says `fips=yes` too, which the tests build. OpenSSL takes
-# them by name and by their order here. It is before the
-# module, after it, and only known, for a process that loads it later.
+# A second provider that also claims `fips=yes`. The tests compile it. OpenSSL
+# selects among providers by their names and their order in the configuration.
+# The provider is before the module, after it, or only configured, so that a
+# process can load it later.
 second() {
   sed "$1" "$conf/openssl.cnf"
   printf '[second_sect]\nmodule = %s/second.so\n%s\n' "$conf" "$2"

@@ -1,5 +1,5 @@
-//! Policies and data from folders, files, and bundles, put together as OPA does
-//! it. The folders that lead to a data file are its path in the data.
+//! Reads policies and data from folders, files, and bundles, and merges them as OPA
+//! does. The folders that lead to a data file form its path in the data.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -17,9 +17,10 @@ use crate::signature::Keys;
 use crate::texts::Module;
 use crate::weight;
 
-/// How deep folders are read, which ends a loop of links.
+/// The deepest level of nested folders that is read. The limit also ends loops of
+/// symbolic links.
 pub(crate) const DEEPEST: usize = 32;
-/// The most files of one folder or bundle.
+/// The largest number of files in one folder or bundle.
 pub(crate) const MOST_FILES: usize = 100_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +31,8 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    /// By the end of a file's name, and `None` for what isn't read.
+    /// Determines the kind of a file by its extension. Returns `None` for files that
+    /// aren't read.
     pub fn of(name: &str) -> Option<Kind> {
         match name.rsplit_once('.')?.1 {
             "rego" => Some(Kind::Policy),
@@ -41,11 +43,12 @@ impl Kind {
     }
 }
 
-/// Reads a data file whose values can take so much memory, and gives what they take. An
-/// error says nothing of what is in it.
+/// Parses a data file whose value may take up to `most` bytes of memory. Returns the
+/// value and its size in memory. Errors don't quote the content.
 pub(crate) fn data_of(kind: Kind, text: &str, most: usize) -> Result<(Value, usize), String> {
     let too_large = || "the data takes more memory than data-bytes allows".to_owned();
-    // While it's read it can take twice as much, and the text says only about how much.
+    // The size is estimated from the text first. The estimate may be up to twice the
+    // limit, because a parsed value can take twice the memory of the packed one.
     let is_yaml = kind == Kind::Yaml;
     if body::weight(text, is_yaml) > most.saturating_mul(2) {
         return Err(too_large());
@@ -64,7 +67,7 @@ pub(crate) fn data_of(kind: Kind, text: &str, most: usize) -> Result<(Value, usi
     Ok((value, weight))
 }
 
-/// Data that is put together from several files.
+/// Data that is merged from several files.
 #[derive(Debug, Clone)]
 pub(crate) enum Tree {
     Leaf(Value),
@@ -78,11 +81,11 @@ impl Default for Tree {
 }
 
 impl From<Value> for Tree {
-    /// An object is a node, so that others can add to it. Its members stay as they
-    /// are until something is added to them.
+    /// Converts an object to a node, so that other values can be added to it. Its
+    /// members stay leaves until something is added below them.
     fn from(value: Value) -> Tree {
         match value.entries() {
-            // Every key of JSON and YAML is a string.
+            // The JSON and YAML parsers return objects with string keys.
             Some(entries) => Tree::Node(
                 entries
                     .filter_map(|(key, value)| {
@@ -96,8 +99,8 @@ impl From<Value> for Tree {
 }
 
 impl Tree {
-    /// Adds a value at a path. The error is the path of the first value that is
-    /// there twice.
+    /// Adds a value at a path. The error is the path of the first conflict with a value
+    /// that is already there.
     pub fn add(&mut self, path: &[String], value: Value) -> Result<(), String> {
         let new = path.iter().rev().fold(Tree::Leaf(value), |below, name| {
             Tree::Node(BTreeMap::from([(name.clone(), below)]))
@@ -131,7 +134,7 @@ impl Tree {
         Ok(())
     }
 
-    /// Whether something is at a path.
+    /// Returns whether the data has a value at a path. An empty node doesn't count.
     fn has(&self, path: &[String]) -> bool {
         match (self, path.split_first()) {
             (Tree::Node(members), None) => !members.is_empty(),
@@ -158,29 +161,30 @@ impl Tree {
     }
 }
 
-/// All that is read for one load.
+/// Everything that one load has read.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Sources {
     pub modules: Vec<Module>,
     pub data: Tree,
     pub bundles: Vec<Bundle>,
     pub data_files: usize,
-    /// The bytes of all policies.
+    /// The size of all policies outside bundles, in bytes.
     policy_bytes: usize,
-    /// The bytes of all data files.
+    /// The size of all data in memory, in bytes.
     pub data_bytes: usize,
     digests: Vec<Digest>,
 }
 
-/// A file below a folder: where it is, and the names that lead to it.
+/// A file that was found in a folder.
 pub(crate) struct Found {
     pub path: PathBuf,
-    /// Those of the folders, and the file's own.
+    /// The names of the folders that lead to the file, and then the file's own name.
     pub names: Vec<String>,
 }
 
-/// The files of a folder and of those in it, in the order of their names. Dot
-/// names are left out: a Kubernetes volume has the same files again there.
+/// Returns the files in a folder and its subfolders, sorted by name. Names that start
+/// with a dot are left out unless `keeps` accepts them, because a mounted Kubernetes
+/// volume repeats its files in such folders.
 pub(crate) fn files_of(folder: &Path, keeps: impl Fn(&str) -> bool) -> Result<Vec<Found>, Failure> {
     let mut found = Vec::new();
     let mut folders = vec![(folder.to_owned(), Vec::<String>::new())];
@@ -203,7 +207,7 @@ pub(crate) fn files_of(folder: &Path, keeps: impl Fn(&str) -> bool) -> Result<Ve
             }
             let mut names = names.clone();
             names.push(name.to_owned());
-            // This follows a link.
+            // `metadata` follows symbolic links.
             let data = std::fs::metadata(&path).map_err(|error| Failure::of(&path, error))?;
             if data.is_dir() {
                 folders.push((path, names));
@@ -222,10 +226,10 @@ pub(crate) fn files_of(folder: &Path, keeps: impl Fn(&str) -> bool) -> Result<Ve
     Ok(found)
 }
 
-/// The last name of a path, which is all that a client may see of it.
+/// Returns the last component of a path. Clients may see only this part.
 fn last_name(path: &Path) -> String {
     let real = path.canonicalize();
-    // `.` has no name of its own.
+    // A path such as `.` has no file name, so the resolved path is used.
     let path = if path.file_name().is_some() {
         path
     } else {
@@ -297,7 +301,8 @@ impl Sources {
         self.digests.push(hash.finish());
     }
 
-    /// Tells whether two loads have read the same.
+    /// Returns a digest of everything that was read. Two loads with the same digest
+    /// have read the same content.
     pub fn digest(&self) -> Digest {
         let mut hash = Context::new(&SHA256);
         self.digests
@@ -327,7 +332,7 @@ impl Sources {
         Ok(())
     }
 
-    /// Adds a bundle. An error names the path.
+    /// Adds a bundle. An error includes the path.
     pub fn add_bundle(&mut self, path: &Path, new: &bundle::Contents) -> Result<(), Failure> {
         for other in &self.bundles {
             if other.name == new.bundle.name {
@@ -343,7 +348,8 @@ impl Sources {
                 return Err(Failure::of(path, text));
             }
         }
-        // What is there already is of files, or of bundles with other roots.
+        // The existing policies and data come from files, or from bundles with other
+        // roots, so none of them may be below a root of this bundle.
         let roots = &new.bundle.roots;
         let is_owned = |module: &&Module| {
             let package = module.package.as_ref();

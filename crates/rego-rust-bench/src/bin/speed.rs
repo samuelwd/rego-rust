@@ -8,19 +8,21 @@
 //!
 //! `--names` leaves out the token checks, which regorus can't do.
 //!
-//! One run is one engine and one workload, so that nothing else runs beside
-//! it and the peak memory is its own. What is timed is one evaluation of a
-//! policy already loaded, on data and input already read: no parsing, and
-//! for no engine the setting up of the engine. Loading is reported apart.
+//! Each run has one engine and one workload, so that nothing else runs beside
+//! it and the peak memory is that of this engine alone. The timed work is one
+//! evaluation of a policy that is already loaded, on data and input that are
+//! already read. Parsing and the engine's setup are not included. The loading
+//! times are reported separately.
 //!
-//! For our engine there are more figures, since it keeps lookups in the data
-//! and the input it is given again and again. `first_us` is the very first
-//! evaluation, and `building_us` the slowest of the first 50, in which it made
-//! its lookups. For `new_input_us` the input is read from its JSON text for
-//! each evaluation, as a service would, and nothing is kept for it: the time
-//! of the evaluation alone, and `read_and_eval_us` with the reading in it.
-//! `read_us` is the reading alone, and `read_data_us` that of the data.
-//! `ours-plain` is our engine with no lookups at all.
+//! Our engine has additional figures, because it keeps lookups in the data and
+//! the input when the same ones are used again. `first_us` is the very first
+//! evaluation. `building_us` is the slowest of the first 50 evaluations, during
+//! which the engine builds its lookups. For `new_input_us`, the input is read
+//! from its JSON text for each evaluation, as in a service, so no lookups are
+//! kept for it. That figure is the evaluation alone, and `read_and_eval_us`
+//! includes the reading. `read_us` is the reading of the input alone, and
+//! `read_data_us` the reading of the data. `ours-plain` is our engine without
+//! any lookups.
 
 use rego_rust as core;
 use rego_rust_bench::workload::{self, RULE, Workload};
@@ -32,16 +34,18 @@ use std::time::{Duration, Instant};
 
 type Failure = Box<dyn std::error::Error>;
 
-/// An engine ready to evaluate: gives whether the policy allows.
+/// An engine that is ready to evaluate. A call returns whether the policy
+/// allows.
 type Evaluate = Box<dyn FnMut() -> Result<bool, Failure>>;
 
 struct Ready {
     policy: Duration,
     data: Duration,
     evaluate: Evaluate,
-    /// Reads the input anew and evaluates: the time of each.
+    /// Reads the input again and evaluates. Returns the time of each of the
+    /// two.
     anew: Option<Anew>,
-    /// The bytes that lookups take in the data and the input.
+    /// Returns how many bytes the lookups in the data and the input take.
     lookups: Box<dyn Fn() -> usize>,
 }
 
@@ -94,12 +98,14 @@ fn run(name: &str, engine: &str, seconds: &str) -> Result<(), Failure> {
         }
         first.push(time);
     }
-    // A tenth of the time to warm up, then every evaluation timed alone.
+    // Warms up for a tenth of the time, and then times each evaluation
+    // separately.
     let warm = Instant::now();
     while warm.elapsed() < budget / 10 {
         black_box((ready.evaluate)()?);
     }
-    // Taken here: the list of times below is not the engine's.
+    // Reads the peak memory here, so that the list of times below is not
+    // included.
     let peak = peak_mb();
     let mut times: Vec<Duration> = Vec::new();
     let start = Instant::now();
@@ -156,7 +162,7 @@ fn run(name: &str, engine: &str, seconds: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The time that this share of the sorted times is below.
+/// Returns the time below which this share of the sorted times lies.
 fn at(times: &[Duration], share: f64) -> String {
     #[allow(
         clippy::cast_possible_truncation,
@@ -171,7 +177,7 @@ fn micros(time: Duration) -> String {
     format!("{:.2}", time.as_secs_f64() * 1_000_000.0)
 }
 
-/// The most memory this process ever held, by Linux's count.
+/// Returns the peak memory of this process in MiB, as Linux reports it.
 fn peak_mb() -> f64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let line = status.lines().find(|l| l.starts_with("VmHWM:"));
@@ -185,7 +191,7 @@ fn timed<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<(T, Duration), 
     Ok((out, start.elapsed()))
 }
 
-/// Our engine, with its limits on, as they always are.
+/// Prepares our engine with its default limits, which are always on.
 fn ours(workload: &Workload, plain: bool) -> Result<Ready, Failure> {
     let ((engine, query), policy) = timed(|| {
         let engine = core::Engine::load(&[("policy.rego", &workload.policy)])?;
@@ -224,7 +230,9 @@ fn ours(workload: &Workload, plain: bool) -> Result<Ready, Failure> {
     })
 }
 
-/// A regorus engine with the policy and data in it, and the input beside it.
+/// Compiles the policy and data with regorus. Returns the compiled policy, the
+/// data, the input, and the times for the policy and for reading the data and
+/// input.
 fn loaded(
     workload: &Workload,
 ) -> Result<
@@ -250,8 +258,9 @@ fn loaded(
     Ok((compiled, data, input, [policy, read]))
 }
 
-/// regorus's interpreter by its compiled policy, its way to evaluate one
-/// policy many times. It has no limit set, as is its default.
+/// Prepares regorus's interpreter with a compiled policy, which is how regorus
+/// evaluates one policy many times. It has no limits set, as is regorus's
+/// default.
 fn interpreter(workload: &Workload) -> Result<Ready, Failure> {
     let (compiled, _, input, [policy, data]) = loaded(workload)?;
     let evaluate = move || {
@@ -267,8 +276,8 @@ fn interpreter(workload: &Workload) -> Result<Ready, Failure> {
     })
 }
 
-/// regorus's interpreter as its README uses it: one engine, given each input
-/// in turn.
+/// Prepares regorus's interpreter as its README uses it: one engine that is
+/// given each input in turn.
 fn engine_kept(workload: &Workload) -> Result<Ready, Failure> {
     let ((data, input), read) = timed(|| {
         let data = regorus::Value::from_json_str(&workload.data)?;
@@ -280,7 +289,7 @@ fn engine_kept(workload: &Workload) -> Result<Ready, Failure> {
         engine.add_policy("policy.rego".into(), workload.policy.clone())?;
         engine.add_data(data)?;
         engine.set_input(input.clone());
-        // The first evaluation compiles.
+        // The first evaluation compiles the policy.
         engine.eval_rule(RULE.into())?;
         Ok(())
     })?;
@@ -298,15 +307,16 @@ fn engine_kept(workload: &Workload) -> Result<Ready, Failure> {
     })
 }
 
-/// regorus's virtual machine, kept between evaluations as in regorus's own
-/// `hot` benchmark.
+/// Prepares regorus's virtual machine, which is kept between evaluations as in
+/// regorus's own `hot` benchmark.
 fn rvm(workload: &Workload) -> Result<Ready, Failure> {
     let (compiled, data, input, [policy, read]) = loaded(workload)?;
     let (mut vm, program) = timed(|| {
         let program =
             regorus::languages::rego::compiler::Compiler::compile_from_policy(&compiled, &[RULE])?;
         let mut vm = RegoVM::new();
-        // Its own default, 25,000 instructions, ends two of the workloads.
+        // Two of the workloads need more than regorus's default limit of 25,000
+        // instructions.
         vm.set_max_instructions(100_000_000);
         vm.load_program(program);
         vm.set_data(data)?;

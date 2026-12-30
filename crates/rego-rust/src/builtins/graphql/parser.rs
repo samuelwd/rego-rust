@@ -1,9 +1,9 @@
-//! GraphQL's text into the trees OPA gives, by gqlparser's grammar.
+//! Parses GraphQL into the trees that OPA returns, by gqlparser's grammar.
 //!
-//! apollo-parser's own trees are not used, since gqlparser takes and refuses
-//! other texts: `fragment f($x: Int) on T {x}` and an empty document are
-//! read, and a description of a query is not. It also keeps the comments
-//! that stand before some tokens and drops the others.
+//! apollo-parser's own trees aren't used, because gqlparser accepts other texts:
+//! it reads `fragment f($x: Int) on T {x}` and an empty document, and refuses a
+//! description of a query. gqlparser also keeps the comments before some tokens
+//! and drops all others.
 
 use super::super::{Context, Failure};
 use super::lexer::{Kind, Lexer, Token};
@@ -14,7 +14,7 @@ use crate::value::{Repr, Value};
 type Made<T> = Result<T, Failure>;
 type Fields = Vec<(&'static str, Value)>;
 
-/// How deep selections, values and types may nest.
+/// How deep selections, values, and types may nest.
 const MAX_DEPTH: u32 = 200;
 
 /// gqlparser's numbers for the kinds of values.
@@ -56,13 +56,13 @@ const LOCATIONS: [&str; 19] = [
 struct Parser<'t, 'c> {
     lexer: Lexer<'t>,
     context: &'c mut Context,
-    /// The token to come, and the comments right before it.
+    /// The next token, and the comments directly before it.
     token: Token,
     comment: Value,
     depth: u32,
 }
 
-/// The tree of a document with operations and fragments.
+/// Returns the tree of a document with operations and fragments.
 pub fn query(context: &mut Context, text: &str) -> Made<Value> {
     let mut parser = Parser::new(context, text)?;
     let (mut operations, mut fragments) = (Vec::new(), Vec::new());
@@ -82,7 +82,7 @@ pub fn query(context: &mut Context, text: &str) -> Made<Value> {
     parser.made(&shape::QUERY, fields)
 }
 
-/// The tree of a document with types and directives.
+/// Returns the tree of a document with types and directives.
 pub fn schema(context: &mut Context, text: &str) -> Made<Value> {
     let mut parser = Parser::new(context, text)?;
     let mut lists: [(&'static str, Vec<Value>); 5] = [
@@ -120,7 +120,7 @@ pub fn schema(context: &mut Context, text: &str) -> Made<Value> {
     parser.made(&shape::SCHEMA, fields)
 }
 
-/// A description and the comments before it.
+/// A description, and the comments before it.
 type Description = (Value, Value);
 
 impl<'t, 'c> Parser<'t, 'c> {
@@ -139,7 +139,7 @@ impl<'t, 'c> Parser<'t, 'c> {
         Ok(parser)
     }
 
-    /// Goes to the next token, and gives the one passed and its comments.
+    /// Advances to the next token. Returns the previous token and its comments.
     fn next(&mut self) -> Made<(Token, Value)> {
         let mut comments = Vec::new();
         let token = loop {
@@ -165,7 +165,8 @@ impl<'t, 'c> Parser<'t, 'c> {
     }
 
     fn made(&mut self, shape: &Shape, fields: Fields) -> Made<Value> {
-        // An object, with a place for each field, the empty ones too.
+        // The size of an object with room for every field, including the empty
+        // ones.
         self.context.grow(64 + 48 * shape.fields.len() as u64)?;
         Ok(complete(shape, fields))
     }
@@ -219,8 +220,9 @@ impl<'t, 'c> Parser<'t, 'c> {
         Ok(self.next()?.0.text.into())
     }
 
-    /// What stands between two marks, at least one, or nothing at all. Gives
-    /// the comments before the closing mark too.
+    /// Reads the items between two marks. There must be at least one item if
+    /// the opening mark is there. Also returns the comments before the closing
+    /// mark. Returns two nulls if there is no opening mark.
     fn some(&mut self, marks: [u8; 2], read: fn(&mut Self) -> Made<Value>) -> Made<(Value, Value)> {
         if !self.skip(marks[0])? {
             return Ok((Value(Repr::Null), Value(Repr::Null)));
@@ -236,7 +238,7 @@ impl<'t, 'c> Parser<'t, 'c> {
         Ok((Value::array(out), comment))
     }
 
-    /// One more level of nesting.
+    /// Runs `read` one level deeper, and fails at [`MAX_DEPTH`].
     fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Made<T>) -> Made<T> {
         if self.depth >= MAX_DEPTH {
             let message = "the GraphQL document nests too deep";
@@ -251,7 +253,8 @@ impl<'t, 'c> Parser<'t, 'c> {
     fn operation(&mut self) -> Made<Value> {
         let mut fields = vec![];
         if self.is(b'{') {
-            // gqlparser loses the comments before this kind.
+            // gqlparser drops the comments before an operation without a
+            // keyword.
             fields.push(("Operation", "query".into()));
         } else {
             let (word, comment) = self.next()?;
@@ -432,7 +435,7 @@ impl<'t, 'c> Parser<'t, 'c> {
             (Kind::Name, _) => kinds::ENUM,
             _ => return self.unexpected(),
         };
-        // gqlparser loses the comments before a plain value.
+        // gqlparser drops the comments before a scalar value.
         let raw = self.next()?.0.text;
         let fields = vec![("Raw", raw.into()), ("Kind", Value::int(kind))];
         self.made(&shape::VALUE, fields)
@@ -446,8 +449,9 @@ impl<'t, 'c> Parser<'t, 'c> {
         Ok((token.text.into(), comment))
     }
 
-    /// The fields each part of a definition starts with. The comments of a
-    /// description that is empty are lost.
+    /// Returns the first fields of a part of a definition, such as a field or
+    /// an enum value. As in gqlparser, the comments before an empty description
+    /// are dropped.
     fn described(&mut self) -> Made<Fields> {
         let (text, comment) = self.description()?;
         let mut fields = vec![("AfterDescriptionComment", self.comment.clone())];
@@ -459,7 +463,7 @@ impl<'t, 'c> Parser<'t, 'c> {
         Ok(fields)
     }
 
-    /// The fields a definition starts with, its keyword taken.
+    /// Returns the first fields of a definition, and skips its keyword.
     fn opened(&mut self, description: Description, extends: Option<Value>) -> Made<Fields> {
         if self.token.kind != Kind::Name {
             return self.unexpected();
@@ -516,11 +520,12 @@ impl<'t, 'c> Parser<'t, 'c> {
         fields.push(("Kind", kind.into()));
         fields.push(("Name", self.name()?));
         let own = fields.len();
-        // An extended interface takes no other interfaces.
+        // gqlparser accepts no `implements` in the extension of an interface.
         if kind == "OBJECT" || kind == "INTERFACE" && !is_extension {
             fields.push(("Interfaces", self.interfaces()?));
         }
-        // gqlparser lets an extended input's directives take variables.
+        // gqlparser accepts variables in the directives of an extended input
+        // type.
         let constant = !(is_extension && kind == "INPUT_OBJECT");
         fields.push(("Directives", self.directives(constant)?));
         let (name, read): (_, fn(&mut Self) -> Made<Value>) = match kind {

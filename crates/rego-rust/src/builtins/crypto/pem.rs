@@ -1,5 +1,5 @@
-//! PEM as Go's `encoding/pem` reads it: a block that is malformed is passed
-//! over, and so is any text outside a block.
+//! Reads PEM like Go's `encoding/pem`: malformed blocks and text outside blocks
+//! are ignored.
 
 use super::secret::{self, Secret};
 use super::{Context, Failure, STANDARD};
@@ -13,7 +13,8 @@ pub struct Block<'a> {
     pub bytes: Secret,
 }
 
-/// The first line without its end or the blanks before it, and the rest.
+/// Returns the first line without its line end and trailing blanks, and the
+/// text after it.
 fn line(data: &[u8]) -> (&[u8], &[u8]) {
     let (line, rest) = match data.iter().position(|b| *b == b'\n') {
         Some(at) => {
@@ -26,7 +27,8 @@ fn line(data: &[u8]) -> (&[u8], &[u8]) {
     (&line[..kept.map_or(0, |at| at + 1)], rest)
 }
 
-/// The next block, and what follows it. `None` when there is none.
+/// Returns the next block and the text after it, or `None` if there's no
+/// further block.
 pub fn decode<'a>(
     context: &mut Context,
     data: &'a [u8],
@@ -45,7 +47,8 @@ pub fn decode<'a>(
     Ok(None)
 }
 
-/// A block from its `-----BEGIN `; its `\n-----END ` is at `end`.
+/// Parses a block that starts with `-----BEGIN ` and has its `\n-----END ` at
+/// `end`.
 fn block(data: &[u8], end: usize) -> Option<(Block<'_>, &[u8])> {
     let (first, mut rest) = line(&data[START.len()..]);
     let kind = first.strip_suffix(DASHES)?;
@@ -59,7 +62,9 @@ fn block(data: &[u8], end: usize) -> Option<(Block<'_>, &[u8])> {
         rest = next;
     }
     let from = data.len() - rest.len();
-    // A block with no lines ends where its first line does.
+    // If a block has no lines, the line end after its first line is also the
+    // start of the end marker. After a header, the end marker needs a line end
+    // of its own.
     if from > end && headers {
         return None;
     }

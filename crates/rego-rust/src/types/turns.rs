@@ -1,11 +1,12 @@
 //! The order in which OPA checks the types of rules (`Graph.Sort` in
-//! `v1/ast/compile.go`): as they stand in the sources, but each after those it
+//! `v1/ast/compile.go`): source order, but each rule after the rules that it
 //! may read (`GetRulesDynamicWithOpts`).
 //!
-//! What a key finds in a document depends on which rules of it were checked
-//! before, so one and the same rule may have an error in one place and none in
-//! another. Those that a rule certainly doesn't read may come later: with
-//! `s[1].b`, neither `s.a` nor `s[k].c` has to be known.
+//! The type that a reference finds in a document depends on which rules of the
+//! document were checked before. The same rule may therefore have an error in
+//! one position and none in another. Rules that a rule certainly doesn't read
+//! may come later: a rule that reads `s[1].b` doesn't need the types of `s.a`
+//! and `s[k].c`.
 
 use super::form::Term;
 use super::rules::{One, Policy};
@@ -13,18 +14,21 @@ use crate::plan::NodeId;
 use crate::value::Value;
 use std::collections::HashMap;
 
-/// Among how many groups of rules may be told apart by the keys after a
-/// variable. Past that, a rule comes after all rules of those it reads.
+/// The most groups that are looked at, over all paths, to tell their rules
+/// apart by the keys after a variable. A group counts each time a path reaches
+/// it. Beyond this number, a rule comes after all rules of the groups that it
+/// reads.
 const MAX_APART: usize = 1_000_000;
 
-/// The places are the groups of rules, the functions, all there is at each node
-/// and below it, and then what paths lead to.
+/// A vertex of the graph. The first are the groups of rules, then the
+/// functions, then one for each node with everything below it, and then those
+/// that `Turns::place` makes for paths.
 type Place = usize;
 
 pub fn turns(policy: &Policy, rules: &[One]) -> Vec<usize> {
     let mut turns = Turns::new(policy, rules);
     for start in 0..rules.len() {
-        // The check ends then, whatever the order.
+        // The check ends without a result, so the order doesn't matter.
         if policy.meter.is_spent() {
             break;
         }
@@ -36,53 +40,54 @@ pub fn turns(policy: &Policy, rules: &[One]) -> Vec<usize> {
 struct Turns<'a> {
     policy: &'a Policy<'a>,
     rules: &'a [One],
-    /// Where the places of nodes begin.
+    /// The index of the first node's place.
     base: usize,
     /// The rules of each group and function.
     of: Vec<Vec<usize>>,
-    /// For the groups that have some, their rules by the keys that come after
-    /// a variable in their heads.
+    /// The rules of a group by the keys that come after a variable in their
+    /// heads. Only for groups in which such a key is constant.
     apart: HashMap<usize, Apart>,
-    /// What each place that paths lead to is made of.
+    /// The parts of each place that `place` made.
     made: Vec<Vec<Place>>,
     paths: Vec<Path>,
     looks: usize,
     met: Vec<bool>,
-    /// How many rules of each group and function weren't met yet.
+    /// How many rules of each group and function haven't been visited.
     unmet: Vec<usize>,
     order: Vec<usize>,
-    /// The places all of whose rules were met, and the last rule that looked
-    /// at each.
+    /// `done` tells whether all rules of a place were visited. `seen` is the
+    /// last rule that looked at the place.
     done: Vec<bool>,
     seen: Vec<usize>,
 }
 
-/// The rules with a constant as such a key: by the place of their first, and
-/// then by the constant. And the others.
+/// The rules of a group by their first constant key: its position after the
+/// path, and then its value. `rest` has the rules without such a key.
 #[derive(Default)]
 struct Apart {
     by_key: Vec<(usize, HashMap<Value, Vec<usize>>)>,
     rest: Vec<usize>,
 }
 
-/// What a path leads to.
+/// The nodes and rules that a path leads to.
 #[derive(Default)]
 struct Path {
     nodes: Vec<NodeId>,
-    /// The rules met on the way: all of them, and those of the groups whose
-    /// rules can't be told apart.
+    /// The rules at the nodes on the way. `every` has all of them. `plain`
+    /// leaves out the groups in `Turns::apart`, whose rules can be told apart.
     every: Option<Place>,
     plain: Option<Place>,
-    /// The groups met last whose rules can be.
+    /// The groups in `Turns::apart` at the last key of the path.
     apart: Vec<usize>,
-    /// All there is at its nodes, once that was asked.
+    /// Everything at and below the path's nodes. Set when it is first needed.
     all: Option<Place>,
     longer: HashMap<Option<Value>, usize>,
-    /// The nodes' children by their key, once that was asked.
+    /// The children of all nodes by key. Set when it is first needed.
     by_key: Option<HashMap<Value, Vec<NodeId>>>,
 }
 
-/// A rule that waits for those it reads, the first of them last.
+/// A rule that waits for the rules it reads. `reads` is in reverse order, as
+/// rules are taken from its end.
 struct Waiting {
     rule: usize,
     reads: Vec<usize>,
@@ -148,7 +153,7 @@ impl<'a> Turns<'a> {
         }
     }
 
-    /// Puts a rule in the order, and before it those it reads.
+    /// Adds a rule to the order, after the rules that it reads.
     fn visit(&mut self, start: usize) {
         if !self.meet(start) {
             return;
@@ -167,14 +172,14 @@ impl<'a> Turns<'a> {
         }
     }
 
-    /// Whether a rule was not met before.
+    /// Marks a rule as visited. Returns `true` if it wasn't visited before.
     fn meet(&mut self, rule: usize) -> bool {
         let new = !std::mem::replace(&mut self.met[rule], true);
         self.unmet[self.rules[rule].group] -= usize::from(new);
         new
     }
 
-    /// Finds the rules that a rule reads and that aren't in the order yet.
+    /// Finds the rules that a rule reads and that weren't visited yet.
     fn look(&mut self, rule: usize) -> Waiting {
         let one = &self.rules[rule];
         let meter = self.policy.meter;
@@ -188,7 +193,8 @@ impl<'a> Turns<'a> {
             .collect();
         let mut reads = Vec::new();
         for path in &one.rule.reads.paths {
-            // To read any member of a document is to read all of it.
+            // A path that ends in unknown keys reads the whole document before
+            // them.
             let known = path.iter().rposition(Option::is_some);
             let path = &path[..known.map_or(0, |last| last + 1)];
             self.reach(path, &mut left, &mut reads);
@@ -225,7 +231,8 @@ impl<'a> Turns<'a> {
         }
     }
 
-    /// Finds what a path may read: places, and single rules.
+    /// Finds what a path may read: places, and single rules of the groups in
+    /// `apart`.
     fn reach(&mut self, path: &[Option<Value>], places: &mut Vec<Place>, rules: &mut Vec<usize>) {
         let meter = self.policy.meter;
         let (mut at, mut apart) = (0, Vec::new());
@@ -267,7 +274,7 @@ impl<'a> Turns<'a> {
         places.extend(self.paths[at].all);
     }
 
-    /// The path one key longer; without a key it may be any.
+    /// Returns the path that is one key longer. `None` stands for any key.
     fn step(&mut self, at: usize, key: Option<&Value>) -> usize {
         let (meter, nodes) = (self.policy.meter, self.policy.nodes);
         let here = &mut self.paths[at];
@@ -321,7 +328,8 @@ impl<'a> Turns<'a> {
         self.paths.len() - 1
     }
 
-    /// A place that leads to these.
+    /// Returns a place that leads to all of these places, or `None` if there
+    /// are none.
     fn place(&mut self, to: Vec<Place>) -> Option<Place> {
         if to.len() <= 1 {
             return to.first().copied();
@@ -332,13 +340,15 @@ impl<'a> Turns<'a> {
         Some(self.done.len() - 1)
     }
 
-    /// The rules of a group whose heads fit what comes after its path.
+    /// Adds the unvisited rules of a group whose heads may match the keys after
+    /// the group's path.
     fn apart(&self, group: usize, path: &[Option<Value>], out: &mut Vec<usize>) {
         let meter = self.policy.meter;
         let Some(apart) = self.apart.get(&group).filter(|_| self.unmet[group] > 0) else {
             return;
         };
-        // Whether a rule's head has none but the path's keys (`refsMayIntersect`).
+        // Whether no constant key of the rule's head differs from the path's
+        // key at the same position (`refsMayIntersect` in OPA).
         let fits = |rule: &&usize| {
             meter.work(1);
             let keys = self.rules[**rule].rule.tail.iter().zip(path);

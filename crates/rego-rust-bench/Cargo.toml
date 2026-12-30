@@ -1,6 +1,6 @@
 [package]
 name = "rego-rust-bench"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 publish = false
 rust-version.workspace = true
@@ -10,12 +10,14 @@ description = "Development only: OPA's own cases, and the comparison with regoru
 workspace = true
 
 [dependencies]
-# `rustls-webpki` is the other judge of the chains that `chains` compares. The
-# two come with rustls all the same.
+# `chains` compares this engine's decisions about certificate chains with those
+# of `rustls-webpki`. That crate and `rustls-pki-types` are dependencies of
+# rustls anyway.
 base64 = "0.23.1"
 rustls-pki-types = "1.16.0"
 webpki = { package = "rustls-webpki", version = "0.103.17", default-features = false, features = ["aws-lc-rs", "std"] }
-# The opponent in the comparison. The engine never depends on it.
+# The engine that the benchmarks compare ours with. Our engine never depends on
+# it.
 regorus = { version = "0.15.0", features = ["rvm"] }
-# OPA has cases that call `http.send`, all answered on this machine.
+# Some of OPA's cases call `http.send`. This machine answers all of those calls.
 rego-rust = { path = "../rego-rust", features = ["network", "unstable"] }

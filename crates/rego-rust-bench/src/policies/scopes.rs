@@ -1,5 +1,5 @@
-//! Nested bodies that use the same few names, most with a value: which body's
-//! variable a name stands for shows in the answers.
+//! Nested bodies that use the same few names, most of which have a value. The
+//! answers show which body's variable a name refers to.
 
 use super::Case;
 use crate::calls::Draw;
@@ -10,7 +10,7 @@ fn name(draw: &mut Draw) -> &'static str {
     draw.of(NAMES)
 }
 
-/// A term with one value, or a list of them.
+/// Returns a term with one value, or a list of values.
 fn value(draw: &mut Draw, depth: usize) -> String {
     match draw.below(12) {
         0..3 => draw.of(&["1", "2", "3"]).into(),
@@ -23,7 +23,7 @@ fn value(draw: &mut Draw, depth: usize) -> String {
     }
 }
 
-/// A list, most often one that a body of its own makes.
+/// Returns a collection. Most come from a comprehension with a body of its own.
 fn list(draw: &mut Draw, depth: usize) -> String {
     if depth > 2 || draw.below(4) == 0 {
         return match draw.below(4) {
@@ -63,7 +63,7 @@ fn statement(draw: &mut Draw, depth: usize) -> String {
             format!("some {what} in {}", list(draw, depth))
         }
         13 => format!("some {one}; {one} = {}", value(draw, depth)),
-        // With `==`, so that the answers can be compared.
+        // With `==` in place of `=`, so that the answers can be compared.
         14 | 15 if depth < 3 => format!(
             "every {one} in {} {{ {} }}",
             list(draw, depth),
@@ -98,7 +98,7 @@ pub fn case(draw: &mut Draw) -> Case {
         }
         _ => lines.push(format!("p := r if {{ {given}; r := {} }}", list(draw, 0))),
     }
-    // What a name stands for where no body has it.
+    // Gives `z` a meaning outside the bodies.
     match draw.below(4) {
         0 => lines.push("z := 3".into()),
         1 => lines.insert(1, "import input.k as z".into()),

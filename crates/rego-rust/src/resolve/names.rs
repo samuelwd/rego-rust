@@ -1,4 +1,4 @@
-//! The names a body uses and declares, before any is looked up.
+//! Collects the names that a body uses and declares, before they are resolved.
 
 use crate::ast::{Name, Stmt, StmtKind, TemplatePart, Term, TermKind};
 use crate::builtins;
@@ -7,7 +7,8 @@ use crate::value::{Repr, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-/// A term that is only a name, such as `io.jwt.decode`.
+/// Returns the parts of a term that is only a name, such as `io.jwt.decode`, or `None` for any
+/// other term.
 pub fn written(term: &Term) -> Option<Vec<Name>> {
     match &term.kind {
         TermKind::Var(name) => Some(vec![name.clone()]),
@@ -28,19 +29,19 @@ pub fn written(term: &Term) -> Option<Vec<Name>> {
     }
 }
 
-/// How far names are looked for.
+/// Which names are collected.
 #[derive(Clone, Copy)]
 pub enum Reach<'a> {
-    /// Outside any nested body: what a body itself uses.
+    /// Only names outside of nested bodies.
     Direct(&'a [Function]),
-    /// In the bodies of comprehensions, of `every` and so on, too.
+    /// Also the names in nested bodies, such as those of comprehensions and `every`.
     All(&'a [Function]),
-    /// There too, but for what such a body declares.
+    /// Also the names in nested bodies, except for those that the nested bodies declare.
     Free(&'a Hidden<'a>),
 }
 
 impl<'a> Reach<'a> {
-    /// The functions that the host adds, whose names are no variables.
+    /// Returns the functions that the host adds. Their names aren't variables.
     fn added(self) -> &'a [Function] {
         match self {
             Reach::Direct(added) | Reach::All(added) => added,
@@ -48,7 +49,7 @@ impl<'a> Reach<'a> {
         }
     }
 
-    /// Whether the name is that of a function which is not the policy's.
+    /// Returns whether the name is that of a built-in function or of one that the host adds.
     fn is_function(self, name: &str) -> bool {
         builtins::find(name).is_some()
             || builtins::unsupported(name).is_some()
@@ -56,8 +57,8 @@ impl<'a> Reach<'a> {
     }
 }
 
-/// What each `some … in` declares, by its place in memory, once that was asked:
-/// it takes going through the whole domain, and each body around it asks.
+/// A cache of the names that each `some … in` declares, by the statement's address. Each
+/// enclosing body asks for these names. Caching avoids searching the whole domain each time.
 pub struct Known<'a> {
     declared: RefCell<HashMap<*const Stmt, Vec<Name>>>,
     added: &'a [Function],
@@ -70,7 +71,8 @@ impl Known<'_> {
     }
 }
 
-/// What the bodies declare that a walk is in, each name as often as it is.
+/// The names that are declared by the bodies around the current place in a search, with the
+/// number of declarations of each.
 pub struct Hidden<'a> {
     names: RefCell<HashMap<Name, usize>>,
     known: &'a Known<'a>,
@@ -106,14 +108,14 @@ impl Hidden<'_> {
     }
 }
 
-/// The names a term uses, to look for many in them.
+/// Returns the names that a term uses, as a set.
 pub fn set_of_term(term: &Term, reach: Reach) -> HashSet<Name> {
     let mut names = Vec::new();
     of_term(term, reach, &mut names);
     names.into_iter().collect()
 }
 
-/// The names a term uses, `_` among them.
+/// Adds the names that a term uses to `out`, including `_`.
 pub fn of_term(term: &Term, reach: Reach, out: &mut Vec<Name>) {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match &term.kind {
         TermKind::Const(_) => {}
@@ -148,16 +150,17 @@ pub fn of_term(term: &Term, reach: Reach, out: &mut Vec<Name>) {
     });
 }
 
-/// The names of a body within, and of what it gives. `own` are those that it has
-/// from the start.
+/// Adds the names that a nested body and its heads use to `out`. `own` are the names that the
+/// body has from the start, such as the key and value of an `every`.
 fn of_nested(heads: &[&Term], body: &[Stmt], own: Vec<Name>, reach: Reach, out: &mut Vec<Name>) {
     let Reach::Free(hidden) = reach else {
         heads.iter().for_each(|head| of_term(head, reach, out));
         body.iter().for_each(|stmt| of_stmt(stmt, reach, out));
         return;
     };
-    // A statement may read a name from around that itself or one after it
-    // declares: `y := [1 | x > 0]; x := 1`, `x := [1 | x > 0]`.
+    // A name refers to an outer variable if the same statement or a later one declares it, as in
+    // `y := [1 | x > 0]; x := 1` and `x := [1 | x > 0]`. A name is therefore hidden only from
+    // its declaration on.
     hidden.add(&own);
     let mut all = own;
     for stmt in body {
@@ -173,7 +176,7 @@ fn of_nested(heads: &[&Term], body: &[Stmt], own: Vec<Name>, reach: Reach, out: 
     hidden.remove(&all);
 }
 
-/// The names a statement uses.
+/// Adds the names that a statement uses to `out`.
 pub fn of_stmt(stmt: &Stmt, reach: Reach, out: &mut Vec<Name>) {
     match &stmt.kind {
         StmtKind::Term(t) => of_term(t, reach, out),
@@ -215,18 +218,18 @@ pub fn of_stmt(stmt: &Stmt, reach: Reach, out: &mut Vec<Name>) {
         StmtKind::Some(_) | StmtKind::Not(_, true) | StmtKind::And(..) | StmtKind::Or(..) => {}
     }
     for (target, value) in &stmt.with {
-        // A target may name a function, which is no variable.
+        // A target that is only a name is a path or a function, and not a variable.
         if written(target).is_none() {
             of_term(target, reach, out);
         }
-        // `with f as count`: the replacement names a function.
+        // In `with f as count`, the value is the name of a function.
         if !written(value).is_some_and(|name| reach.is_function(&name.join("."))) {
             of_term(value, reach, out);
         }
     }
 }
 
-/// The names a statement declares.
+/// Adds the names that a statement declares to `out`.
 pub fn declared(stmt: &Stmt, known: &Known, out: &mut Vec<Name>) {
     fn pattern(term: &Term, out: &mut Vec<Name>) {
         match &term.kind {
@@ -247,7 +250,7 @@ pub fn declared(stmt: &Stmt, known: &Known, out: &mut Vec<Name>) {
             key.iter().for_each(|k| pattern(k, &mut names));
             pattern(value, &mut names);
             let read = set_of_term(domain, Reach::All(known.added));
-            // See `Resolver::some_in`.
+            // A name that the domain also has isn't declared. See `Resolver::some_in`.
             names.retain(|name| !read.contains(name));
             out.extend_from_slice(&names);
             known.declared.borrow_mut().insert(stmt, names);
@@ -256,11 +259,10 @@ pub fn declared(stmt: &Stmt, known: &Known, out: &mut Vec<Name>) {
     }
 }
 
-/// The names that stand for no rule or import in the whole of a statement's
-/// body: all in the pattern of a `:=` or a `some … in`, whether the pattern
-/// declares them or not (`declaredVars` in OPA's `v1/ast/compile.go`). So
-/// `some input.xs[k] in ys` goes through the keys of `input.xs`, whatever
-/// rule is called `k`.
+/// Adds the names that can't refer to a rule or import anywhere in the body of this statement
+/// to `out`. These are all names in the pattern of a `:=` or a `some … in`, whether the pattern
+/// declares them or not (`declaredVars` in OPA's `v1/ast/compile.go`). For example,
+/// `some input.xs[k] in ys` iterates over the keys of `input.xs`, even if there is a rule `k`.
 pub fn hidden(stmt: &Stmt, added: &[Function], out: &mut Vec<Name>) {
     match &stmt.kind {
         StmtKind::Assign(left, _) => of_term(left, Reach::All(added), out),
@@ -269,8 +271,8 @@ pub fn hidden(stmt: &Stmt, added: &[Function], out: &mut Vec<Name>) {
             key.iter().for_each(|k| of_term(k, Reach::All(added), out));
             of_term(value, Reach::All(added), out);
         }
-        // Also what a body within this one declares for itself: with `y := 1` in
-        // the body of an `every`, no `y` around it is a rule.
+        // This includes the names that a nested body declares for itself. If the body of an
+        // `every` has `y := 1`, `y` doesn't refer to a rule in the outer body either.
         StmtKind::Every(_, _, _, body) | StmtKind::Not(body, _) => {
             body.iter().for_each(|s| hidden(s, added, out));
         }
@@ -281,8 +283,9 @@ pub fn hidden(stmt: &Stmt, added: &[Function], out: &mut Vec<Name>) {
     }
 }
 
-/// The names that the pattern of a `some … in` may give a value: all outside a
-/// nested body but an object's keys and what a reference starts with.
+/// Adds the names that the pattern of a `some … in` can give a value to `out`. These are all
+/// names outside of nested bodies, except for those in the keys of objects and at the start of
+/// references.
 pub fn given(term: &Term, out: &mut Vec<Name>) {
     match &term.kind {
         TermKind::Var(name) => out.push(name.clone()),
@@ -295,8 +298,8 @@ pub fn given(term: &Term, out: &mut Vec<Name>) {
     }
 }
 
-/// The references in the pattern of a `some … in`, each by its head, with the
-/// names in their keys.
+/// Adds the references in the pattern of a `some … in` to `out`, each as the name at its start
+/// and the names in its keys.
 pub fn references(term: &Term, added: &[Function], out: &mut Vec<(Name, Vec<Name>)>) {
     match &term.kind {
         TermKind::Ref(head, path) => {

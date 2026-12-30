@@ -1,8 +1,9 @@
 #![no_main]
-//! Built-ins that read a language of their own, on strings from the fuzzer: an
-//! answer or an error, within the limits. A zero byte parts the two strings, and
-//! they need not be UTF-8.
-//! Nothing in them changes what a pattern of the policy's own answers.
+//! Tests built-in functions, most of which parse a language of their own, with
+//! strings from the fuzzer. Each call must end within the limits and without a
+//! panic. The first zero byte separates the two strings, which can be invalid
+//! UTF-8. Without a zero byte, each string is the whole input. The strings must
+//! not change the results of the policy's own patterns.
 
 use libfuzzer_sys::fuzz_target;
 use rego_rust::{Engine, EvalCode, Limits, Options, Query, Value};
@@ -50,7 +51,8 @@ part := substring(input.a, 1, 3)
 places := indexof_n(input.a, input.b)
 id := uuid.parse(input.a)";
 
-/// One answer each, whatever the engine has kept of the fuzzer's patterns.
+/// Each of these queries must have one result, whatever patterns from the
+/// fuzzer the engine has cached.
 const FIXED: &str = "package fixed
 p if {
 	glob.match(\"a*\", [], \"ab\")
@@ -60,7 +62,7 @@ p if {
 	not regex.match(\"^a*$\", \"b\")
 }
 
-# Of any two strings.
+# These statements are true for any two strings.
 q if {
 	hex.decode(hex.encode(input.a)) == input.a
 	base64.decode(base64.encode(input.b)) == input.b
@@ -80,7 +82,8 @@ q if {
 static ENGINE: LazyLock<(Engine, Vec<Query>, [Query; 2])> = LazyLock::new(|| {
     let engine =
         Engine::load(&[("fuzz.rego", POLICY), ("fixed.rego", FIXED)]).expect("the policy loads");
-    // A rule each, since the first error ends an evaluation.
+    // Each call is in a rule of its own and has its own query, because a call
+    // that reaches a limit ends the evaluation.
     let names = POLICY.lines().filter_map(|line| line.split_once(" := "));
     let queries = names.map(|(name, _)| engine.query(&format!("data.fuzz.{name} = x")));
     let queries = queries.collect::<Result<_, _>>().expect("each query loads");
@@ -114,7 +117,8 @@ fuzz_target!(|both: &[u8]| {
     }
     for query in fixed {
         let answers = engine.eval(query, &data, Some(&input), &options);
-        // A long input can reach a limit in the second.
+        // With a long input, a query can reach a limit, so any error except
+        // `Internal` is allowed.
         let found = match answers {
             Err(error) if both.len() > 1000 && error.code != EvalCode::Internal => continue,
             answers => answers.map_or(0, |answers| answers.len()),

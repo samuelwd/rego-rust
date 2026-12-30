@@ -1,5 +1,5 @@
-//! What the listeners share: the policies and data in use, the threads for
-//! evaluations, and the way of each HTTP request to its answer.
+//! The state that the listeners share: the policies and data in use, and the threads for
+//! evaluations. Also handles each HTTP request, from its checks to the response.
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -35,22 +35,22 @@ use crate::loads::{LONGEST_LOAD, Loads};
 use crate::shares::Who;
 use crate::target::{self, Parameters, Route};
 
-/// Which listener a connection is from.
+/// The listener that accepted a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Main,
     Admin,
-    /// For monitoring alone: nothing there reads a policy or data, or evaluates.
+    /// For monitoring only: none of its paths read a policy or data, or start an evaluation.
     Metrics,
 }
 
-/// The other end of a connection.
+/// The client side of a connection.
 pub(crate) struct Peer {
     pub side: Side,
     /// The address and port, or `unix`.
     pub address: String,
     pub ip: Option<IpAddr>,
-    /// What its certificate says, if it has shown one.
+    /// The identity from the client certificate, if the client presented one.
     pub certificate: Option<Certified>,
     pub place: Place,
 }
@@ -64,29 +64,32 @@ pub(crate) struct Server {
     pub downloads: Downloads,
     loads: Loads,
     hosts: [Hosts; 3],
-    /// Held by a reload that a client has asked for, so there's one of these at a time.
+    /// Held by a reload that a client requested, so that only one of these runs at a time.
     reloading: Arc<tokio::sync::Mutex<()>>,
-    /// The admin listener has a thread of its own, so clients can't keep it busy.
+    /// The first is for decisions. The other is for the admin listener, which has its own
+    /// thread so that clients that ask for decisions can't block it.
     gates: [Gate; 2],
     requests: AtomicU64,
 }
 
-/// What came of a reload.
+/// The result of a reload.
 pub(crate) struct Reloaded {
     pub is_complete: bool,
-    /// A line for each part.
+    /// One line for each part.
     pub text: String,
 }
 
-/// What is left of a body that is too large is read up to this size, and for this
-/// long. After a longer rest the connection ends.
+/// If a request's body isn't needed to its end, the server reads and discards the rest before
+/// it responds, so that the connection can be used again. It does so only if the rest has at
+/// most this many bytes and arrives within this time. Otherwise the server closes the
+/// connection.
 const SHORT_REST: usize = 256 << 10;
 const REST_TIME: Duration = Duration::from_secs(1);
 
-/// How many requests of the admin listener wait for its thread.
+/// How many requests of the admin listener can wait for its thread.
 const ADMIN_QUEUE: usize = 16;
 
-/// Whether a method is one that a route has on a side. The error is the answer.
+/// Checks that the listener offers the route with this method. The error is the response.
 fn check_method(config: &Config, side: Side, route: &Route, method: &Method) -> Result<(), Answer> {
     let is_get = method == Method::GET;
     let is_change = matches!(*method, Method::PUT | Method::PATCH | Method::DELETE);
@@ -108,7 +111,7 @@ fn check_method(config: &Config, side: Side, route: &Route, method: &Method) -> 
             }
         }
         (_, Route::Data(path)) if is_change => match side {
-            // As in OPA, which has no such route.
+            // As in OPA, the root document can't be deleted.
             _ if path.is_empty() && method == Method::DELETE => {
                 Err(wrong_method("GET, POST, PUT, PATCH"))
             }
@@ -133,7 +136,7 @@ fn check_method(config: &Config, side: Side, route: &Route, method: &Method) -> 
                 _ => Err(wrong_method(allowed)),
             }
         }
-        // It has its own check, before a path is taken for a route.
+        // The metrics listener checks its paths before a path is matched to a route.
         (Side::Metrics, _) => Err(target::not_found()),
         (Side::Admin, Route::Metrics) => {
             if is_get {
@@ -150,7 +153,7 @@ fn check_method(config: &Config, side: Side, route: &Route, method: &Method) -> 
             }
         }
         (Side::Admin, Route::Data(_)) => Err(wrong_method("PUT, PATCH, DELETE")),
-        // The crate checks the method.
+        // The crate `authzen-rust` checks the method.
         (Side::Main, Route::Authzen) => match config.authzen {
             Some(_) => Ok(()),
             None => {
@@ -179,7 +182,7 @@ fn check_method(config: &Config, side: Side, route: &Route, method: &Method) -> 
     }
 }
 
-/// Ends evaluations that nobody waits for any more.
+/// Cancels an evaluation when dropped, so that it stops if the client disconnects.
 struct Gone(Cancel);
 
 impl Drop for Gone {
@@ -188,7 +191,8 @@ impl Drop for Gone {
     }
 }
 
-/// Reads the rest of a body that nobody needs, if it's short, and says whether that worked.
+/// Reads and discards the rest of an unneeded body. Returns `false` if the body is too long,
+/// too slow, or broken.
 async fn dropped(mut body: Incoming) -> bool {
     if body.size_hint().lower() > SHORT_REST as u64 {
         return false;
@@ -228,7 +232,8 @@ impl Server {
         server
     }
 
-    /// Says if no request can be let in, or no AuthZEN request permitted.
+    /// Reports if there's no rule to authorize requests, so that all of them are refused, or
+    /// no rule for AuthZEN requests, so that none is permitted.
     pub fn look_for_rules(&self) {
         let path = ["system", "authz", "allow"].map(str::to_owned);
         let world = self.files.current.world();
@@ -244,7 +249,9 @@ impl Server {
         }
     }
 
-    /// Loads all parts again, side by side. What fails stays as it was.
+    /// Loads all parts again, concurrently. If a part fails, what was in use stays in use. A
+    /// load that exceeds the time limit counts as failed, but can still succeed later and
+    /// replace the part.
     pub async fn reload(self: Arc<Self>) -> Reloaded {
         let parts: Vec<Part> = Part::of(&self.config).collect();
         let loads: Vec<_> = parts
@@ -289,12 +296,14 @@ impl Server {
         self.loads.load(part, load, report).await
     }
 
-    /// Whose memory a request takes.
+    /// Returns whose share of the memory a request uses.
     pub fn payer(&self, peer: &Peer, client: Option<&Client>) -> Payer {
         if peer.side != Side::Main {
             return Payer::Admin;
         }
-        // With a policy for access, a client may be one that it refuses.
+        // If a policy authorizes requests, it may still refuse a client that has no
+        // authenticated identity, so such a client counts as a stranger until its connection
+        // is recognized.
         let is_known = client.is_some() || !self.config.is_authorized || peer.place.is_known();
         let who = Who::of(client, peer.ip);
         if is_known {
@@ -304,19 +313,21 @@ impl Server {
         }
     }
 
-    /// Whether something in use is older than its files.
+    /// Returns whether the last load of any part failed, so that what is in use may be older
+    /// than the files.
     pub fn has_failed_load(&self) -> bool {
         self.loads
             .histories()
             .any(|(_, history)| history.failed_at.is_some())
     }
 
-    /// Answers a request of either listener.
+    /// Answers a request of any listener.
     pub async fn answer(self: Arc<Self>, peer: Arc<Peer>, request: Request<Incoming>) -> Answer {
         let is_authzen = peer.side == Side::Main && self.config.authzen.is_some();
         let ids = is_authzen.then(|| authzen::ids(request.uri().path(), request.headers()));
         let (head, body) = request.into_parts();
-        // One that waits for `100 Continue` sends no body to an answer that doesn't need it.
+        // A client that waits for `100 Continue` doesn't send its body if the response doesn't
+        // need it.
         let is_waiting = head.headers.contains_key(EXPECT);
         let (head, mut body) = (Request::from_parts(head, ()), Some(body));
         let length = body.as_ref().map_or(0, |body| body.size_hint().lower());
@@ -336,9 +347,10 @@ impl Server {
             Some(ids) => authzen::finished(answer, ids),
             None => answer,
         };
-        // Nobody holds the few connections of the other listeners. And once the server stops,
-        // a client that would go on here has time to connect to another one. After a body that
-        // wasn't read to its end, it isn't sure where the next request begins.
+        // The other listeners have few connections, so each response there closes its
+        // connection. During a shutdown, closing gives a client time to connect to another
+        // server. If the body wasn't read to its end, the start of the next request is
+        // unknown, so the connection can't be reused.
         let ends = peer.side != Side::Main || self.is_stopping.load(Relaxed);
         let ends = ends || answer.headers().contains_key(CONNECTION);
         let is_read = match body {
@@ -354,8 +366,8 @@ impl Server {
         answer
     }
 
-    /// What holds for every path. Gives the client, if there's a way to know it.
-    /// The error is the answer.
+    /// Performs the checks that apply to every path. Returns the client if it is
+    /// authenticated. The error is the response.
     fn check(&self, peer: &Peer, request: &Request<()>) -> Result<Option<Client>, Answer> {
         let headers = request.headers();
         let refused =
@@ -369,8 +381,8 @@ impl Server {
                 }
                 _ => refused(status, "The request must have one Host header"),
             })?;
-        // Hyper takes the last coding alone, and would pass on what another one has made of
-        // the body as the body (RFC 9112, section 6.1).
+        // Hyper looks only at the last transfer coding. If there were others, it would pass
+        // the encoded bytes on as the body (RFC 9112, section 6.1).
         let mut codings = headers.get_all(TRANSFER_ENCODING).iter();
         if let Some(coding) = codings.next()
             && (!coding.as_bytes().eq_ignore_ascii_case(b"chunked") || codings.next().is_some())
@@ -378,10 +390,12 @@ impl Server {
             let message = "The only Transfer-Encoding is chunked";
             return Err(refused(StatusCode::NOT_IMPLEMENTED, message));
         }
-        // A browser sends these for a page: `Origin` with a `POST` or a script's request,
-        // `Sec-Fetch-Site` with any, and no page can leave it out. Without the second, a
-        // page could measure how long an answer takes that it can't read. No page is a client
-        // of this server, but somebody can type an address.
+        // Browsers add these headers to the requests of web pages, and pages can't remove
+        // them: `Origin` to every `POST` and to cross-origin requests of scripts, and
+        // `Sec-Fetch-Site` to every request. Without the check of `Sec-Fetch-Site`, a page
+        // could measure how long a response takes that it isn't allowed to read. No web page
+        // is a legitimate client of this server, but a user may type its address into a
+        // browser.
         let sites = headers.get_all("sec-fetch-site");
         let is_own = |site: &HeaderValue| matches!(site.as_bytes(), b"none" | b"same-origin");
         if headers.contains_key(ORIGIN) || !sites.iter().all(is_own) {
@@ -395,7 +409,8 @@ impl Server {
             client: None,
             headers: Some(headers),
         };
-        // The handshake may have been long ago.
+        // The handshake may have been long ago, so the certificate may have expired or its CA
+        // may have been replaced.
         if let Some(certificate) = &peer.certificate
             && !certificate.holds(self.files.access().authority)
         {
@@ -407,7 +422,7 @@ impl Server {
             let message = "The client certificate is no longer valid. Connect again with a new one";
             return Err(closing(Refused::unauthorized(message).answer()));
         }
-        // Whoever asks for the health needs no token, as in OPA.
+        // As in OPA, the health check needs no token.
         let is_health = request.uri().path() == "/health";
         let client = self.authenticate(headers, peer);
         if client.is_none() && !is_health {
@@ -426,8 +441,8 @@ impl Server {
         Ok(client)
     }
 
-    /// Refuses a body, or the rest of it. If that is short it's read and dropped, so
-    /// that the client can go on.
+    /// Refuses a body that is too large. If the rest is short, it's read and discarded so that
+    /// the client can keep using the connection.
     async fn too_large(&self, body: Incoming) -> Answer {
         let limit = self.config.request_bytes;
         let message = format!("request body too large: the limit is {limit} bytes");
@@ -440,8 +455,9 @@ impl Server {
         }
     }
 
-    /// The client of a request, `Some(None)` if nobody asks who it is, or `None` if
-    /// it must say so and doesn't. Only the listener for decisions asks.
+    /// Returns the client of a request. `Some(None)` means that no authentication is required,
+    /// and `None` means that it's required but missing or invalid. Only the listener for
+    /// decisions authenticates clients.
     fn authenticate(&self, headers: &HeaderMap, peer: &Peer) -> Option<Option<Client>> {
         let certificate = peer
             .certificate
@@ -474,7 +490,7 @@ impl Server {
         let method = request.method().clone();
         let (side, is_authorized) = (peer.side, self.config.is_authorized);
         let route = Route::of(&names);
-        // A policy that lets a request in comes before what it's for.
+        // If a policy authorizes requests, it's evaluated before this error or route is used.
         let route = match route {
             Ok(route) => match check_method(&self.config, side, &route, &method) {
                 Ok(()) => Ok(route),
@@ -487,7 +503,8 @@ impl Server {
             Ok(_) => false,
         };
         let known = route.as_ref().ok().cloned();
-        // An ID is the same with `%2F` in it, and so is what a policy for access sees.
+        // A policy ID is the same whether its slashes are encoded as `%2F` or not. The policy
+        // that authorizes requests must see the same path in both cases.
         let names = match &route {
             Ok(Route::Policy(_)) => target::split(&names),
             _ => names,
@@ -501,7 +518,7 @@ impl Server {
                 Err(answer) => answer,
             };
         }
-        // As in OPA, on every answer that can be compressed for another client.
+        // As in OPA, set on every response that could be compressed for another client.
         let varies = matches!(known, Some(Route::Data(_) | Route::OldData(_)))
             && matches!(method, Method::GET | Method::POST);
         let mut answer = match self
@@ -522,7 +539,8 @@ impl Server {
         answer
     }
 
-    /// Reads a request, waits for a thread, and answers there.
+    /// Reads the body of a request, waits for a thread, and answers the request on that
+    /// thread.
     async fn evaluate(
         self: &Arc<Self>,
         peer: &Arc<Peer>,
@@ -556,12 +574,16 @@ impl Server {
             self.events.report(&Event::Refused(refusal));
             refuse(Refused::busy("Too many requests are waiting"))
         };
-        // Taken after the body has come, so a slow client holds no place.
+        // The place is taken after the body has arrived, so that a slow client doesn't hold
+        // one.
         let gate = &self.gates[usize::from(peer.side != Side::Main)];
         let who = Who::of(client.as_ref(), peer.ip);
-        // With a policy for access, it's the one to say whether the client is known. Until
-        // here it isn't, as it could send its body for as long as it likes. Only so many
-        // wait for the thread of the admin listener, so health checks have connections left.
+        // If a policy authorizes requests, that policy decides whether the client is
+        // recognized. Otherwise the client is recognized here, after its body has arrived,
+        // because a client that sends its body slowly shouldn't keep its connection. A client
+        // with a certificate was already recognized after the TLS handshake. On the admin
+        // listener, the queue limits how many connections are recognized, so some are left for
+        // health checks.
         let is_health = matches!(route, Ok(Route::Health | Route::HealthRule(_)));
         let recognize = || {
             if !self.config.is_authorized && !is_health {
@@ -588,21 +610,22 @@ impl Server {
             cancel: Cancel::new(),
             long_calls: turn.long_calls(),
         };
-        // This future is dropped once the client has gone.
+        // This future is dropped if the client disconnects, which cancels the evaluation.
         let _gone = Gone(ask.cancel.clone());
         let server = Arc::clone(self);
         let work = tokio::task::spawn_blocking(move || {
-            // They go with the work, which goes on for a moment if the client hangs up.
+            // The work can continue for a moment after the client disconnects, so it owns its
+            // place and its memory.
             let _held = (turn, held);
             api::run(&server, ask, route)
         });
-        // An error is a panic.
+        // An error means that the work panicked or was canceled.
         work.await
             .unwrap_or_else(|_| refuse(Refused::internal("An internal error occurred")))
     }
 
-    /// Answers a request of the listener for monitoring. No policy for access is asked, as
-    /// that would be an evaluation.
+    /// Answers a request of the metrics listener. The policy that authorizes requests isn't
+    /// used here, because this listener never evaluates anything.
     fn monitored(&self, method: &Method, path: &str) -> Answer {
         match path {
             "/health" | "/metrics" if method != Method::GET => wrong_method("GET"),
@@ -625,7 +648,7 @@ impl Server {
         )
     }
 
-    /// Answers what needs no evaluation.
+    /// Answers a request that needs no evaluation.
     async fn simple(self: &Arc<Self>, peer: &Peer, route: &Route) -> Answer {
         match route {
             Route::Metrics => self.metrics(),
@@ -634,8 +657,8 @@ impl Server {
         }
     }
 
-    /// The state of each part isn't for the listener for decisions: that a load failed
-    /// says that a new policy may not hold yet.
+    /// Returns the health of the server. The listener for decisions doesn't show the state of
+    /// each part, because a failed load reveals that a new policy may not be in effect yet.
     fn health(&self, side: Side) -> Answer {
         if self.is_stopping.load(Relaxed) {
             return json_answer(
@@ -644,7 +667,7 @@ impl Server {
             );
         }
         let is_complete = self.files.current.world().policies.are_complete;
-        // Without it no decision is made.
+        // If the audit log isn't ready, no decisions are returned.
         let audit = self.events.audit.as_ref();
         let is_logged = audit.is_none_or(Audit::is_ready);
         if side == Side::Main {
@@ -685,9 +708,9 @@ impl Server {
             )
             .answer();
         };
-        // Only one runs, so this takes one place at most.
+        // Only one reload runs at a time, so this recognizes at most one connection.
         peer.place.recognize(None);
-        // The turn goes with the work, which goes on if the client hangs up.
+        // The reload continues if the client disconnects, so the task owns the lock.
         let own = Arc::clone(self);
         let work = tokio::spawn(async move {
             let _turn = turn;
@@ -704,8 +727,8 @@ impl Server {
         answer(status, "text/plain; charset=utf-8", reloaded.text)
     }
 
-    /// Reads a body into one piece of memory. Hyper's pieces would each keep the
-    /// 8 KB or more that they were read into, for one byte too.
+    /// Reads a body into one buffer. Each of hyper's chunks would keep the 8 KB or more that
+    /// it was read into, even for a single byte.
     async fn read_body(&self, mut body: Incoming, payer: Payer) -> Result<(Vec<u8>, Held), Answer> {
         let most = self.config.request_bytes;
         let refused = |refused: Refused| closing(refused.answer());
@@ -713,8 +736,9 @@ impl Server {
             self.events.report(&Event::Refused(Refusal::NoMemory));
             refused(Refused::busy("The memory for requests is in use"))
         };
-        // `Content-Length`, or `most` without one. Memory is taken as the bytes come, or a
-        // client could hold it by the length alone.
+        // The expected length is `Content-Length`, or `most` without that header. Memory is
+        // reserved only as bytes arrive. Otherwise a client could occupy memory just by
+        // announcing a length.
         let length = body.size_hint().exact().map(usize::try_from);
         let length = length.and_then(Result::ok).unwrap_or(most).min(most);
         let mut held = self.buffers.open(&payer);

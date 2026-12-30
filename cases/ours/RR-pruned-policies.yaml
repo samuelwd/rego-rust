@@ -1,15 +1,16 @@
 # OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
 #
-# Chains whose authority maps a policy that it holds through anyPolicy alone. The
-# mapped policy then stands after anyPolicy of the same depth. When it leads to
-# nothing and is taken away, the policies beside it must stay. The keys were made
-# for this case and thrown away.
+# Certificate chains in which an authority maps a policy that it holds only through
+# anyPolicy. The mapped policy then stands after anyPolicy in the list of
+# its depth. When the mapped policy has no children and is pruned, the policies beside
+# it must stay. The keys were made for this case and thrown away.
 # Source: verify.go of Go's crypto/x509 (`policiesValid`), and RFC 5280, 6.1.3 (d) (3)
 #         and 6.1.4 (b).
-# Why: a faster way to prune refused two of these chains, and no test noticed.
+# Why: a faster way to prune refused two of these chains, and no other test detected it.
 ---
 cases:
-  # Good are all whose policy goes back to anyPolicy or to one that is named above.
+  # A chain is valid if its policy goes back to anyPolicy or to a policy that is named
+  # above it.
   - note: "RR-x509-pruned-policy-beside-any"
     query: data.test.p = x
     modules:

@@ -1,6 +1,6 @@
 #![no_main]
-//! Any text at all, as a policy, a query, JSON and YAML: an answer or an
-//! error, never a panic, a hang or a stack that runs out.
+//! Parses any text as a policy, a query, JSON, and YAML. Each must return a
+//! result or an error, and must never panic, hang, or overflow the stack.
 
 use libfuzzer_sys::fuzz_target;
 use rego_rust::{Engine, json, parse_yaml};
@@ -11,7 +11,7 @@ fuzz_target!(|text: &str| {
         let _ = engine.query(text);
     }
     if let Ok(value) = json::parse(text) {
-        // What was written reads back as the same value.
+        // JSON that was written must be parsed as the same value.
         assert_eq!(json::parse(&json::to_json(&value)).as_ref(), Ok(&value));
     }
     let _ = parse_yaml(text);

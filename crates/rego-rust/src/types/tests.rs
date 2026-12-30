@@ -1,4 +1,5 @@
-//! What the check counts, and what it keeps, which no policy shows by itself.
+//! Tests of how many steps the type check counts and which results it caches.
+//! No policy shows either directly.
 
 use super::form::{Former, Head, Term};
 use super::*;
@@ -7,7 +8,7 @@ use crate::ir;
 
 const MANY: u64 = 1 << 40;
 
-/// How many steps this takes.
+/// Returns how many steps the meter counts while `run` runs.
 fn steps<T>(run: impl FnOnce(&Meter) -> T) -> u64 {
     let meter = Meter::of(MANY);
     run(&meter);
@@ -18,7 +19,8 @@ fn number(n: usize) -> Value {
     Value::from(i64::try_from(n).expect("a small number"))
 }
 
-/// An array of so many numbers, which nothing else holds.
+/// Returns a new array of `n` numbers, which shares no storage with other
+/// values.
 fn long(n: usize) -> Value {
     Value::array((0..n).map(number).collect())
 }
@@ -27,8 +29,8 @@ fn keyed(meter: &Meter, key: Value) -> Type {
     Type::object(meter, vec![(key, Some(Type::Number))], None)
 }
 
-/// A key can be as long as the source, and is gone through where it is made,
-/// compared or looked for. Twice as long is twice as many steps.
+/// A key can be as long as the source. Creating, comparing, or finding a key
+/// counts steps in proportion to its length.
 #[test]
 fn a_key_counts_by_its_length() {
     const LONG: usize = 100_000;
@@ -85,13 +87,14 @@ fn a_key_counts_by_its_length() {
             steps(|meter| work(meter, LONG)),
             steps(|meter| work(meter, 2 * LONG)),
         );
-        // A step goes through no more than a few dozen numbers.
+        // One step covers at most a few dozen numbers.
         assert!(once > few + LONG as u64 / 100, "{what}: {few}, {once}");
         assert!(twice > once + LONG as u64 / 100, "{what}: {once}, {twice}");
     }
 }
 
-/// Each `else` has the arguments anew. To make a term is more work than to look at it.
+/// The arguments are formed again for each `else`. Forming a term counts more
+/// steps than reading it.
 #[test]
 fn each_else_counts_its_arguments() {
     const TERMS: usize = 1000;
@@ -117,15 +120,17 @@ fn each_else_counts_its_arguments() {
     assert!(many - few > 10 * 4 * TERMS as u64, "{few}, {many}");
 }
 
-/// The parts of a term are listed each time it is gone through.
+/// Listing the parts of a term counts steps for each part, every time it is
+/// done.
 #[test]
 fn parts_count_by_how_many_they_are() {
     let of = |n: usize| steps(|meter| check::listed(meter, 0..n));
     assert!(of(200_000) > of(100_000) + 10_000);
 }
 
-/// Each statement waits for the one after it, so all that are left are gone through
-/// again for each that finds its place. It is no more work to say what each gives.
+/// Each statement here needs the variable that the next statement defines.
+/// Every pass over the remaining statements therefore places only the last of
+/// them, and the count grows with the square of their number.
 #[test]
 fn statements_that_wait_count_each_time() {
     let ordered = |n: usize| {
@@ -148,13 +153,15 @@ fn statements_that_wait_count_each_time() {
     assert!(many > 3 * few, "{few}, {many}");
 }
 
-/// Types that many share: those of an engine's policy. Whatever is asked of them
-/// when the steps run out, whoever asks next gets the right answer.
+/// A type caches answers about its parts, and an engine's queries share the
+/// types of its policy. An answer that was computed after the meter ran out may
+/// be wrong, so it must not be cached for later callers.
 #[test]
 fn an_answer_of_a_spent_check_is_not_kept() {
     let free = Meter::of(MANY);
     let text = |n: usize| Value::string(format!("k{n}"));
-    // Each type in it is another one: a number, a text and a boolean last.
+    // The type at position `n`: a number up to 37, a string at 38, and a
+    // boolean at 39. An answer that stops early can lack the last types.
     let one = |n: usize| match n {
         38 => Some(Type::String),
         39 => Some(Type::Boolean),
@@ -198,7 +205,7 @@ fn an_answer_of_a_spent_check_is_not_kept() {
             );
         }
     }
-    // The rules' types as one object.
+    // The types of all rules as one object type.
     let tree = || {
         let mut tree = Tree::default();
         for n in 0..40 {

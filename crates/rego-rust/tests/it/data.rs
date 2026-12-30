@@ -1,5 +1,5 @@
-//! What a reference finds in the data given, and beside a `with`. Every answer
-//! here is OPA 1.22.2's.
+//! Tests which keys a reference finds in the original data, and in data that a
+//! `with` replaces. The expected results are those of OPA 1.22.2.
 
 use crate::{agree, evaluated};
 use rego_rust::{Engine, Options, json};
@@ -44,13 +44,14 @@ fn a_number_finds_a_text_key_wherever_it_comes_in_the_reference() {
             ),
             ("p := data.b.a[input.f]", "\"text\""),
             ("p := [x | x := data[_].a[7].c]", "[true]"),
-            // A value that a variable or a call was given is no such data.
+            // A value that was assigned to a variable or passed to a function
+            // isn't original data, so a number doesn't find a string key in it.
             ("p if { x := data.b.a; x[7] }", "undefined"),
             ("p if { x := data.b.a; x[_].c; x[input.id] }", "undefined"),
             ("p if { some x in data.b; x[input.id] }", "undefined"),
             ("f(x) if x[7]\np if f(data.b.a)", "undefined"),
             ("p := object.get(data.b.a, 7, 0)", "0"),
-            // The key that a loop gives is the one that is there.
+            // A loop returns the key as it is in the data.
             ("p := [k | some k; data.b.a[k].c; k == 7]", "[]"),
         ],
     );
@@ -83,7 +84,8 @@ fn a_text_finds_an_item_of_an_array() {
             ("p := [z | z := data[_][\"0\"].z]", "[true]"),
             ("p := [x | x := data.deep[_][\"0\"][input.n]]", "[\"y\"]"),
             ("p if not data.arr[input.k]", "undefined"),
-            // The input and a value given to a variable have no such keys.
+            // In the input, and in values assigned to variables, a string
+            // doesn't find an item of an array.
             ("p := input.b[\"1\"]", "undefined"),
             ("p if { x := data.arr; x[input.k] }", "undefined"),
         ],
@@ -104,7 +106,7 @@ fn a_place_in_an_array_goes_by_how_the_number_is_written() {
             ("p := input.b[1.5]", "undefined"),
             ("p := input.b[-1]", "undefined"),
             ("p := [x | some i; x := input.b[i]; i == 1e0]", "[20]"),
-            // A set gives the key as it was written.
+            // A set returns the key as the reference writes it.
             ("p := {1, 2}[1.0]", "1.0"),
             ("p := {1.0, 2}[1]", "1"),
         ],
@@ -127,7 +129,7 @@ fn what_a_with_puts_in_the_data_has_keys_of_its_own() {
                 "true",
             ),
             ("p if data.b.a[input.id] with data.b.q as 1", "true"),
-            // The place that was replaced is `data.o["1"]`, and no other.
+            // Only `data.o["1"]` was replaced, and no other place.
             (
                 "p := x if x := data.o[input.n].x with data.o[\"1\"] as {\"x\": \"new\"}",
                 "\"old\"",
@@ -148,7 +150,8 @@ fn what_a_with_puts_in_the_data_has_keys_of_its_own() {
                 "p := x if x := data.arr with data.arr[\"0\"] as 5",
                 "{\"0\": 5}",
             ),
-            // Read as a whole, objects are joined; read at the place itself, not.
+            // The replacement is merged into an object if the reference reads
+            // the whole object, but not if it reads the replaced place itself.
             (
                 "p := x if x := data.o with data.o.b.z as {\"m\": 1}",
                 "{\"1\": {\"x\": \"old\"}, \"b\": {\"y\": 2, \"z\": {\"k\": 1, \"m\": 1}}, \"c\": 3}",
@@ -171,9 +174,9 @@ fn what_a_with_puts_in_the_data_has_keys_of_its_own() {
 
 #[test]
 fn a_table_is_made_for_the_steps_it_is_asked_for() {
-    // The same lists, once by a path of the reference and once by one of a
-    // variable: only the first finds the text keys with numbers, and an array's
-    // places with texts.
+    // The rules read the same lists, once through a path of the reference and
+    // once through a variable. Only the first way finds string keys with
+    // numbers, and items of an array with strings.
     let policy = r#"
         package t
         times := numbers.range(1, 30)
@@ -205,7 +208,8 @@ fn a_table_is_made_for_the_steps_it_is_asked_for() {
 }
 
 /// Of members that are equal, a set keeps the first in OPA's order of terms:
-/// constants, then variables, references and calls, each kind by its text.
+/// constants, then variables, references, and calls. Local variables are in the
+/// order of their declarations, whatever their names are.
 #[test]
 fn a_set_keeps_the_member_that_opa_puts_first() {
     agree(
@@ -239,8 +243,9 @@ fn a_set_keeps_the_member_that_opa_puts_first() {
     );
 }
 
-/// `[1.0]` finds an item of an array and `[1e0]` does not, though the numbers
-/// are equal: neither the rule index nor a list's tables may take them for one.
+/// `[1.0]` finds an item of an array and `[1e0]` doesn't, although the numbers
+/// are equal. Neither the rule index nor a list's lookup tables may treat them
+/// as the same key.
 #[test]
 fn keys_that_are_equal_numbers_are_places_of_their_own() {
     let row = r#"{"t": ["a", "b"], "o": {"1": "b"}}"#;
@@ -288,7 +293,7 @@ fn a_patch_replaces_nothing_in_a_member_of_a_set() {
             r#"[{[1]}], [{"op": "replace", "path": [0, [1], 0], "value": 2}]"#,
             "undefined",
         ),
-        // The whole document, taken away and given anew.
+        // The whole document is removed and then added again.
         (
             r#"{"a": 1}, [{"op": "remove", "path": ""}, {"op": "add", "path": "", "value": 2}]"#,
             "2",

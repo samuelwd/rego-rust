@@ -1,6 +1,7 @@
 #![no_main]
-//! A policy body from the fuzzer, evaluated under small limits: it ends, and
-//! ends the same way twice.
+//! Evaluates a policy body from the fuzzer twice, with small limits. Both
+//! evaluations must end. If neither ends with an error, and the policy uses no
+//! random numbers or UUIDs, their results must be the same.
 
 use libfuzzer_sys::fuzz_target;
 use rego_rust::{Engine, Limits, Options, json};
@@ -25,7 +26,7 @@ fuzz_target!(|body: &str| {
         )
         .with_strict(false)
         .with_now_ns(0);
-    // What is drawn at random differs from one evaluation to the next.
+    // Random numbers and UUIDs differ between evaluations.
     let drawn = body.contains("rand") || body.contains("uuid");
     let first = engine.eval(&query, &data, Some(&input), &options);
     let second = engine.eval(&query, &data, Some(&input), &options);

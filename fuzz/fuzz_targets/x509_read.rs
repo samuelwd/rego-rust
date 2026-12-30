@@ -1,6 +1,7 @@
 #![no_main]
-//! Certificates, requests and private keys from raw bytes, as DER, as PEM of
-//! each kind, and as text. The first byte says how the bytes are dressed.
+//! Tests certificates, certificate requests, and private keys from raw bytes:
+//! as PEM of each kind, as DER in Base64, and as text. The first byte selects
+//! the form.
 #[path = "common.rs"]
 mod common;
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};

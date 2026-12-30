@@ -1,12 +1,12 @@
-//! Room on the stack for what goes through a value level by level.
+//! Provides enough stack for recursive functions over values.
 
-/// What must be free. A value nests 1,000 levels at most, and to write one as
-/// YAML, or to make one of two, takes the most for each: 360 KiB in all. A
-/// build that isn't optimised takes several times that.
+/// The stack space in bytes that must be free before a recursive function starts. This assumes
+/// a value nested at most 1,000 levels. Writing YAML and merging two values use the most stack
+/// per level, up to 360 KiB in total, and several times as much without optimization.
 const FREE: usize = if cfg!(debug_assertions) { 4096 } else { 512 } * 1024;
 
-/// Runs `body` with enough of the stack for any one function over a value: on
-/// a new piece of it, when little is left of this one.
+/// Runs `body` with enough stack for one recursive function over a value. Allocates a new stack
+/// segment if the current one has less than [`FREE`] bytes left.
 #[inline]
 pub fn with_room<T>(body: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(FREE, 4 * FREE, body)

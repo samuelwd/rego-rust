@@ -1,9 +1,10 @@
-//! What an evaluation gives when it asks for the same thing again, and a call in
-//! it could give something else each time.
+//! Tests what an evaluation returns if it evaluates the same thing again, and a
+//! call in it can return a different value each time.
 //!
-//! OPA's command line has one such call, a signature: `recorded/repeated.jsonl`
-//! holds OPA 1.22.2's answers with `io.jwt.encode_sign` and ES256 in the place of
-//! `acme.next`, which here counts its calls.
+//! OPA's command line has one such function, which creates a signature.
+//! `recorded/repeated.jsonl` has the results of OPA 1.22.2 with
+//! `io.jwt.encode_sign` and ES256 instead of `acme.next`, which counts its
+//! calls here.
 
 use super::empty;
 use rego_rust::{
@@ -12,7 +13,8 @@ use rego_rust::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-/// Gives how often it was called before.
+/// Returns a function whose result is the number of its earlier calls, and the
+/// counter.
 fn next() -> (Function, Arc<AtomicI64>) {
     let calls = Arc::new(AtomicI64::new(0));
     let own = calls.clone();
@@ -21,7 +23,8 @@ fn next() -> (Function, Arc<AtomicI64>) {
     (next.with_nondeterministic(true), calls)
 }
 
-/// What `data.t.p` comes to, or the error's code.
+/// Returns the value of `data.t.p` as JSON, `undefined` if there is none, or
+/// the code of the error.
 fn answer(modules: &[(&str, &str)], functions: &[Function], options: &Options) -> String {
     let add = |host: Host, function: &Function| host.with_function(function.clone());
     let host = functions.iter().fold(Host::default(), add);
@@ -65,8 +68,9 @@ fn a_function_that_signs_gives_one_token() {
     }
 }
 
-/// Rules, read one by one and as parts of the package they are in. OPA evaluates
-/// `o[1]` for its key alone, and all of `o` anew: here the two are one.
+/// Reads rules one by one, and as parts of their package. OPA evaluates `o[1]`
+/// only for its key, and evaluates all of `o` separately. Here both use the
+/// same value.
 #[test]
 fn a_rule_gives_one_value_however_it_is_read() {
     let rules = "package u
@@ -100,8 +104,8 @@ f(_) := s";
     }
 }
 
-/// What a `with` replaces may be in the value, so nothing from around it is found
-/// there, nor the other way round. As in OPA.
+/// A value can depend on what a `with` replaces. Values from outside the `with`
+/// are therefore not reused inside, and the reverse, as in OPA.
 #[test]
 fn a_value_is_kept_for_one_world() {
     let policy = "d := 1\nf(x) := [acme.next(x), d]\n\
@@ -109,9 +113,10 @@ fn a_value_is_kept_for_one_world() {
     assert_eq!(one(policy, &[next().0]), "[[0,1],[1,2],[0,1]]");
 }
 
-/// One result for all of a statement whose `with` puts such a function in the place of
-/// another, whichever of its replacements that is. `docs/differences.md` has it: in OPA
-/// the parts of a statement can differ.
+/// A `with` replaces a function that `h` calls with one that can return
+/// different values. Equal calls of `h` in a statement still share one result,
+/// in whatever order the `with` names the replacements. In OPA, they can differ
+/// (`docs/differences.md`).
 #[test]
 fn any_replacement_may_give_something_else_each_time() {
     let calls = "[h(\"a\"), h(\"a\")]";
@@ -126,7 +131,8 @@ fn any_replacement_may_give_something_else_each_time() {
     }
 }
 
-/// How often the function runs. As in OPA, no value isn't kept.
+/// Checks how often the function runs. As in OPA, a call without a value isn't
+/// cached.
 #[test]
 fn only_a_value_is_kept() {
     for (policy, want, runs) in [
@@ -155,7 +161,7 @@ fn only_a_value_is_kept() {
             "[[],[]]",
             2,
         ),
-        // The first call gives nothing, and the next one something.
+        // The first call has no value, and the next one has a value.
         (
             "f(x) if acme.next(x) > 0\np := [[1 | f(1)], [1 | f(1)], [1 | f(1)]]",
             "[[],[1],[1]]",
@@ -166,7 +172,8 @@ fn only_a_value_is_kept() {
             "[7,7]",
             1,
         ),
-        // Of a function that calls none of these, no more than before.
+        // `g` doesn't call `acme.next`, so equal calls of `g` don't share a
+        // result: `g(1)` and `g(1.0)` keep their spelling.
         (
             "g(x) := x\nf(x) := acme.next(x)\np := [g(1), g(1.0), f(1)]",
             "[1,1.0,0]",
@@ -179,7 +186,8 @@ fn only_a_value_is_kept() {
     }
 }
 
-/// What can lead to such a call beside a call: `with`, and keys known only later.
+/// Tests how a function can reach `acme.next` indirectly through replacements,
+/// computed keys, comprehensions, template strings, and nested statements.
 #[test]
 fn every_way_to_such_a_call_is_seen() {
     for rest in [
@@ -206,7 +214,7 @@ fn every_way_to_such_a_call_is_seen() {
         let ours = answer(&modules, &[next().0], &Options::default());
         assert_eq!(ours, "[true,[]]", "{rest}");
     }
-    // The query's own `with`.
+    // The `with` belongs to the query.
     let host = Host::default().with_function(next().0);
     let policy = "package t\nf(x) := count([x])\np := [f(1) == f(1), [1 | not f(1) == f(1)]]";
     let engine = Engine::load_with_host(&[("t.rego", policy)], host).expect("it loads");
@@ -234,8 +242,8 @@ fn an_error_ends_it_as_before() {
     }
 }
 
-/// Nothing is kept of a call that failed, so the next one's error is in the same
-/// place as the first.
+/// A failed call isn't cached, so the next call has an error with the same
+/// location as the first.
 #[test]
 fn a_repeated_error_has_the_same_place() {
     let host = Host::default()
@@ -259,7 +267,8 @@ fn a_repeated_error_has_the_same_place() {
     }
 }
 
-/// An evaluation that is cancelled in the middle keeps nothing for the next.
+/// An evaluation that is cancelled halfway doesn't leave cached values for the
+/// next one.
 #[test]
 fn nothing_is_kept_past_an_evaluation() {
     let cancel = Cancel::new();
@@ -300,7 +309,7 @@ fn what_is_kept_counts_toward_the_size() {
     assert_eq!(of("acme.next(x) >= 0"), "size_exceeded");
 }
 
-/// To look for long arguments takes steps, at each call.
+/// Looking up long arguments counts steps at every call.
 #[test]
 fn long_arguments_count_toward_the_steps() {
     let policy = "package t\nf(x) := count(x) if acme.next(1) >= 0
@@ -325,8 +334,9 @@ p if every i in numbers.range(1, 1000) { i > 0; f(input.x) > 0 }";
     assert_eq!(error.unwrap_err().code, EvalCode::Budget);
 }
 
-/// The index has a rule whose condition stands behind a call that can fail in two of
-/// its lists in strict mode, and gives it once: twice would be two values.
+/// In strict mode, a rule whose condition comes after a call that can fail is
+/// in two lists of the index. The rule must only be tried once, because trying
+/// it twice would give two values.
 #[test]
 fn a_rule_is_tried_once_in_strict_mode() {
     let input = json::parse(r#"{"b": "x", "k": "a", "n": 1}"#).expect("the input is JSON");
@@ -390,7 +400,8 @@ fn a_rule_is_tried_once_in_strict_mode() {
     }
 }
 
-/// The same with OPA's own function that signs. OPA's answers are a token and `1`.
+/// Tests the same with `io.jwt.encode_sign`. OPA's results are a token and `1`.
+/// The first policy only checks how its token starts.
 #[cfg(any(feature = "crypto", feature = "fips"))]
 #[test]
 fn a_rule_that_signs_is_tried_once_in_strict_mode() {

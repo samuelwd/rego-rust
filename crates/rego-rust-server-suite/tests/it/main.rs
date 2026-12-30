@@ -1,5 +1,6 @@
-//! Tests of the suite itself, without OPA: a small server that plays the
-//! recorded answers back passes every case, and fails it with any one fault.
+//! Tests of the suite itself, without OPA. A small server plays back the
+//! recorded answers. In strict mode, every case must pass with them, and must
+//! fail if any one answer has a fault.
 
 mod faults;
 mod files;

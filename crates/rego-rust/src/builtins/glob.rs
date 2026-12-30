@@ -1,4 +1,5 @@
-//! Globs as `gobwas/glob` reads them, turned into a regular expression.
+//! `glob.match` and `glob.quote_meta`. A glob is read as `gobwas/glob` reads
+//! it, and becomes a regular expression.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/glob>
 
 use super::regexes::syntax::{Cost, Written};
@@ -9,7 +10,7 @@ use std::fmt::Write as _;
 
 pub fn matches(context: &mut Context, args: &[Value]) -> Out {
     let (pattern, value) = (text(args, 0)?, text(args, 2)?);
-    // No delimiters given are `.`, and `null` is none at all.
+    // An empty array of delimiters means `.`, and `null` means no delimiters.
     let delimiters: String = match &args[1] {
         Value(Repr::Null) => String::new(),
         _ => {
@@ -39,9 +40,11 @@ fn literal(c: char, out: &mut String) {
     let _ = write!(out, "\\x{{{:X}}}", u32::from(c));
 }
 
-/// The glob as a regular expression, whose tree may take what is left.
+/// Translates the glob into a regular expression. Fails if the expression's
+/// syntax tree would exceed the size that the evaluation has left.
 fn translated(context: &mut Context, pattern: &str, delimiters: &str) -> Result<Written, Failure> {
-    // Each `*` holds all of them, so none is written twice.
+    // Each single `*` becomes a class of all characters except the delimiters,
+    // so duplicates are removed first.
     context.tick(delimiters.len() as u64)?;
     context.room(delimiters.len() * 8)?;
     let mut delimiters: Vec<char> = delimiters.chars().collect();
@@ -111,7 +114,7 @@ fn translated(context: &mut Context, pattern: &str, delimiters: &str) -> Result<
     Ok(Written::done(out, cost, pattern.len(), deepest))
 }
 
-/// One range (`a-z`), or the characters listed.
+/// Writes the content of a class: one range (`a-z`), or a list of characters.
 fn class(inner: &str, out: &mut String) -> Result<(), Failure> {
     let chars: Vec<char> = inner.chars().collect();
     match chars.as_slice() {

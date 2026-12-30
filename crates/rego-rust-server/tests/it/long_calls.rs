@@ -1,9 +1,10 @@
-//! The memory of calls that nothing interrupts: which are refused while some still run
-//! that nobody waits for, and which never are.
+//! The memory limit for calls that can't be interrupted. While abandoned calls still
+//! run, further calls can be refused. Without abandoned calls, none is.
 
 use crate::support::{JSON, OPA_LOG, Server, folder_with};
 
-/// `search` leaves a call behind that goes on for minutes. The others make short ones.
+/// `search` leaves an abandoned call that runs for minutes. The other rules make short
+/// calls.
 const POLICY: &str = r#"package app
 
 search if regex.match("[01]*1[01]{900}(?:2|3|[a-z])", input.text)
@@ -19,7 +20,8 @@ guarded if not is_bad
 is_bad if yaml.unmarshal(input.text) == 0
 "#;
 
-/// Bits in no order, as a search remembers what it has seen.
+/// Returns pseudorandom bits. The search caches states, so a repetitive text would be
+/// fast.
 fn bits(length: usize) -> String {
     let mut last = 7_u32;
     let bit = |_| {
@@ -36,12 +38,13 @@ fn ask(server: &Server, rule: &str, text: &str) -> (u16, String) {
     (answer.status, answer.body)
 }
 
-/// A list as YAML, long enough for a thread of its own.
+/// Returns a YAML list that is long enough to be parsed on a separate thread.
 fn list() -> String {
     "- 1\n".repeat(20_000)
 }
 
-/// Asks from as many clients at once as there are threads, and gives what isn't 200.
+/// Sends requests from four clients at once, which is the number of threads, and
+/// returns the responses with a status other than 200.
 fn refused(server: &Server, times: usize, rule: &str, text: &str) -> Vec<(u16, String)> {
     let some = || {
         let all = (0..times).map(|_| ask(server, rule, text));
@@ -54,8 +57,8 @@ fn refused(server: &Server, times: usize, rule: &str, text: &str) -> Vec<(u16, S
     })
 }
 
-/// One client on all threads, with the largest texts, while nobody has given up: the
-/// limit is a byte, and doesn't count.
+/// One client uses all threads for large texts, and no call was abandoned. The limit
+/// of 1 byte therefore doesn't apply.
 #[test]
 fn an_evaluation_that_somebody_waits_for_is_never_refused_for_memory() {
     let server = Server::start(
@@ -71,7 +74,7 @@ fn an_evaluation_that_somebody_waits_for_is_never_refused_for_memory() {
     assert_eq!(refused(&server, 10, "parsed", &list()), []);
 }
 
-/// The same client goes on with its short calls beside a long one that it has left.
+/// A client can still make short calls while a long call that it abandoned continues.
 #[test]
 fn an_abandoned_call_leaves_room_for_short_ones() {
     let server = Server::start(
@@ -88,7 +91,8 @@ fn an_abandoned_call_leaves_room_for_short_ones() {
     assert_eq!(refused(&server, 20, "parsed", &list()), []);
 }
 
-/// Without room the whole evaluation ends, and a `not` doesn't make a permit of it.
+/// A refused call ends the whole evaluation with an error, so `not` can't turn the
+/// refusal into a permit.
 #[test]
 fn without_room_an_evaluation_ends_with_an_error() {
     let access = "package system.authz\n\nallow if input.path[3] != \"closed\"\n\n\
@@ -118,10 +122,10 @@ fn without_room_an_evaluation_ends_with_an_error() {
     let (status, body) = ask(&server, "closed", &list());
     let why = "authorization policy failed: engine_busy";
     assert!(status == 503 && body.contains(why), "{status}: {body}");
-    // What needs no such call has its answer.
+    // A request that makes no such call is still answered.
     assert_eq!(ask(&server, "plain", "abc").0, 200);
 
-    // One for each that access let in.
+    // There's one record for each request that the policy for access allowed.
     let lines = server.decisions(5);
     let busy: Vec<_> = lines
         .iter()

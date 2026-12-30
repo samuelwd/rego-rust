@@ -1,11 +1,12 @@
-//! After Go 1.27's `fmt`: `sprintf`, Go's verbs for the values that OPA hands
-//! to `fmt.Sprintf`.
+//! `sprintf`, with the verbs of Go 1.27's `fmt` for the values that OPA passes to
+//! `fmt.Sprintf`.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/strings>
 //! <https://pkg.go.dev/fmt>
 //!
-//! OPA gives Go a whole number as an `int64` or a `*big.Int`, another number as
-//! a `float64`, a string as a string, and anything else as its text in Rego's
-//! notation.
+//! OPA passes an integer as an `int64` or a `*big.Int`. A number written with a
+//! decimal point or an exponent is passed as a `float64`, or as its text if it is
+//! outside the range of a `float64`. A string is passed as a string, and any other
+//! value as its text in Rego's notation.
 
 use super::raw::bytes as string;
 use super::{Context, Failure, Out, array, regexes};
@@ -19,16 +20,19 @@ use num_traits::Signed;
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-/// Go reads no width and no precision past this, but for one digit more.
+/// The largest width or precision that Go accepts. As in Go, the limit is
+/// checked before each digit, so a number in the format can have one more
+/// digit.
 const LARGEST: i64 = 1_000_000;
 
 type Done = Result<(), Failure>;
 
-/// What a verb can print.
+/// An argument that a verb can print.
 pub(super) trait Shown {
-    /// The width or precision it gives to a `*`.
+    /// Returns the width or precision that the argument gives for a `*`.
     fn size(&self) -> Option<i64>;
-    /// `int64=5`: how Go names an argument that no verb asked for.
+    /// Writes the argument as Go reports one that no verb used, such as
+    /// `int64=5`.
     fn extra(&self, context: &mut Context, out: &mut Buffer) -> Done;
     fn shown(&self, verb: char, spec: &Spec, context: &mut Context, out: &mut Buffer) -> Done;
 }
@@ -63,8 +67,9 @@ pub(super) enum Arg<'v> {
     Text(Cow<'v, [u8]>),
 }
 
-/// What OPA gives Go for the value, as a text no longer than `most`. What it
-/// costs is counted before.
+/// Returns the argument that OPA passes to Go for the value. The limit of
+/// `most` bytes applies when writing a value in Rego's notation. The steps
+/// are counted first.
 fn arg<'v>(value: &'v Value, context: &mut Context, most: u64) -> Result<Arg<'v>, Failure> {
     Ok(match value {
         Value(Repr::Number(n)) => {
@@ -89,7 +94,8 @@ fn arg<'v>(value: &'v Value, context: &mut Context, most: u64) -> Result<Arg<'v>
     })
 }
 
-/// Go's kind of number goes by how the number is written: `1.0` is no integer.
+/// Returns the number in the type that Go gets. The type depends on how the
+/// number is written: `1.0` isn't an integer.
 fn go_number(n: &Number) -> Arg<'static> {
     if let Number(Digits::Int(n)) = n {
         return Arg::Int(*n);
@@ -98,7 +104,7 @@ fn go_number(n: &Number) -> Arg<'static> {
     if text.contains(['.', 'e', 'E']) {
         return match text.parse::<f64>() {
             Ok(n) if n.is_finite() => Arg::Float(n),
-            // Past a `float64` OPA keeps to the number's text.
+            // OPA passes a number outside the range of a `float64` as text.
             _ => Arg::Text(text.into_bytes().into()),
         };
     }
@@ -115,23 +121,26 @@ pub(super) struct Spec {
     pub sharp: bool,
     space: bool,
     zero: bool,
-    /// `+` and `#` of a `%v`, which mean something else than of other verbs.
+    /// The flags `+` and `#` of a `%v`, which have another meaning there than
+    /// for other verbs.
     plus_v: bool,
     pub sharp_v: bool,
     width: Option<usize>,
     precision: Option<usize>,
 }
 
-/// The format as it is read, and which argument is next.
+/// The reader of a format, with the index of the next argument.
 struct Reader<'f, T> {
     format: &'f [u8],
     at: usize,
     values: &'f [T],
     next: usize,
-    /// Whether an argument was asked for by its place: then none is `EXTRA`.
+    /// Whether the format attempted to select an argument by position.
+    /// Even an invalid index suppresses the report of unused arguments.
     placed: bool,
     good_place: bool,
-    /// Whether no `]` is left, so that it is looked for once.
+    /// Whether the rest of the format has no `]`, so that it isn't searched for
+    /// one again.
     unclosed: bool,
 }
 
@@ -199,7 +208,7 @@ impl<T: Shown> Reader<'_, T> {
         found
     }
 
-    /// Prints one verb, the `%` being read.
+    /// Prints one verb, whose `%` was already read.
     fn verb(&mut self, context: &mut Context, out: &mut Buffer) -> Done {
         let mut spec = Spec::default();
         self.good_place = true;
@@ -221,7 +230,7 @@ impl<T: Shown> Reader<'_, T> {
                 out.push_str("%!(BADWIDTH)")?;
             }
             if width.is_some_and(|width| width < 0) {
-                // No zeros after the number.
+                // A left-aligned number isn't padded with zeros.
                 (spec.minus, spec.zero) = (true, false);
             }
             spec.width = width.and_then(|w| usize::try_from(w.abs()).ok());
@@ -279,7 +288,8 @@ impl<T: Shown> Reader<'_, T> {
         value.shown(verb, &spec, context, out)
     }
 
-    /// `[2]`: the place of the argument to read next, from 1.
+    /// Reads a position such as `[2]`, which selects the next argument,
+    /// counting from 1.
     fn place(&mut self) -> bool {
         if self.peek() != Some(b'[') {
             return false;
@@ -308,7 +318,8 @@ impl<T: Shown> Reader<'_, T> {
         place.is_some()
     }
 
-    /// A number before `end`. One that is too long takes all until there.
+    /// Reads a number before `end`. If the number is too large, skips
+    /// everything up to `end`.
     fn digits(&mut self, end: usize) -> Option<usize> {
         let mut number: Option<i64> = None;
         while let Some(digit) = self.peek().filter(|b| self.at < end && b.is_ascii_digit()) {
@@ -323,7 +334,7 @@ impl<T: Shown> Reader<'_, T> {
         number.and_then(|number| usize::try_from(number).ok())
     }
 
-    /// The number that a `*` takes from the next argument.
+    /// Returns the number that a `*` takes from the next argument.
     fn asked(&mut self) -> Option<i64> {
         let value = self.values.get(self.next)?;
         self.next += 1;
@@ -351,7 +362,8 @@ pub(super) fn verbed(verb: char, spec: &Spec, arg: &Arg, out: &mut Buffer) -> Do
                 size: n.unsigned_abs(),
                 negative: *n < 0,
             };
-            // Go takes a number below zero for one far past all characters.
+            // Go converts a negative number to one that is larger than any
+            // character's.
             let c = u32::try_from(*n).ok().and_then(char::from_u32);
             let c = c.unwrap_or(char::REPLACEMENT_CHARACTER);
             match verb {
@@ -399,7 +411,7 @@ fn write_char(out: &mut Buffer, before: &str, c: char) -> Done {
     Ok(out.push(c)?)
 }
 
-/// `%!z(int64=5)`: a verb that the argument has not.
+/// Writes `%!z(int64=5)`, for a verb that the argument doesn't support.
 fn bad(verb: char, spec: &Spec, arg: &Arg, out: &mut Buffer) -> Done {
     write_char(out, "%!", verb)?;
     out.push('(')?;
@@ -409,14 +421,15 @@ fn bad(verb: char, spec: &Spec, arg: &Arg, out: &mut Buffer) -> Done {
     Ok(out.push(')')?)
 }
 
-/// The text in Go's quotes.
+/// Returns the text in quotation marks, as Go writes it.
 pub(super) fn quoted(text: &str) -> String {
     let mut out = String::new();
     crate::value::quote_go(text, &mut out);
     out
 }
 
-/// After Go's `strconv.Quote`, and `QuoteToASCII` when `ascii`.
+/// Escapes a character as Go's `strconv.Quote` does, or as `QuoteToASCII` does
+/// if `ascii` is true.
 fn escaped(c: char, quote: char, ascii: bool, out: &mut String) {
     let code = u32::from(c);
     let _ = match c {
@@ -443,7 +456,8 @@ fn quoted_character(c: char, ascii: bool) -> String {
     out
 }
 
-/// A byte that is part of no character is written as `\xff`.
+/// Writes a quoted string. Each invalid byte becomes a hexadecimal escape,
+/// such as `\xff` for byte 255.
 fn quoted_text(text: &[u8], spec: &Spec, out: &mut Buffer) -> Done {
     let text = cut(text, spec);
     let plain = |c: char| !matches!(c, '`' | '\u{7f}' | '\u{feff}') && (c == '\t' || c >= ' ');
@@ -467,7 +481,7 @@ fn quoted_text(text: &[u8], spec: &Spec, out: &mut Buffer) -> Done {
     padded(&made, spec, out)
 }
 
-/// The characters that the precision leaves.
+/// Cuts the text to the number of characters that the precision allows.
 fn cut<'t>(text: &'t [u8], spec: &Spec) -> &'t [u8] {
     let Some(most) = spec.precision else {
         return text;
@@ -476,7 +490,7 @@ fn cut<'t>(text: &'t [u8], spec: &Spec) -> &'t [u8] {
     &text[..end]
 }
 
-/// The string, no longer than the precision.
+/// Writes the string, cut to the precision.
 fn shortened(text: &[u8], spec: &Spec, out: &mut Buffer) -> Done {
     padded(cut(text, spec), spec, out)
 }
@@ -496,7 +510,7 @@ pub(super) fn padded(text: impl AsRef<[u8]>, spec: &Spec, out: &mut Buffer) -> D
     Ok(out.push_bytes(text)?)
 }
 
-/// `%x` of a text: its bytes.
+/// Writes the bytes of a text in hexadecimal, for `%x` and `%X`.
 fn bytes(verb: char, text: &[u8], spec: &Spec, out: &mut Buffer) -> Done {
     let count = text.len().min(spec.precision.unwrap_or(usize::MAX));
     let text = &text[..count];
@@ -526,7 +540,8 @@ fn bytes(verb: char, text: &[u8], spec: &Spec, out: &mut Buffer) -> Done {
     padded(made.done(), spec, out)
 }
 
-/// `U+0041`, and ` 'A'` after it when asked.
+/// Writes a code point such as `U+0041`. With `#`, appends the quoted
+/// character, such as ` 'A'`, if the code point is valid and printable.
 fn unicode(n: i64, spec: &Spec, out: &mut Buffer) -> Done {
     let least = spec.precision.unwrap_or(0).max(4);
     out.room(least)?;
@@ -544,15 +559,15 @@ fn unicode(n: i64, spec: &Spec, out: &mut Buffer) -> Done {
     padded(&made, &spec, out)
 }
 
-/// A whole number of 64 bits.
+/// A 64-bit integer.
 #[derive(Clone, Copy)]
 struct Whole {
     size: u64,
     negative: bool,
 }
 
-/// A sign, a mark such as `0x`, zeros and digits, in that order, with the
-/// spaces that the width asks for around them.
+/// Writes a sign, a prefix such as `0x`, zeros, and digits, in this order,
+/// padded with spaces to the width.
 fn aligned(parts: [&str; 2], zeros: usize, digits: &str, spec: &Spec, out: &mut Buffer) -> Done {
     let length = parts[0].len() + parts[1].len() + zeros + digits.len();
     let lacking = spec.width.unwrap_or(0).saturating_sub(length);
@@ -604,7 +619,8 @@ fn integer(verb: char, n: Whole, spec: &Spec, out: &mut Buffer) -> Done {
     aligned([sign, mark], zeros, &digits, spec, out)
 }
 
-/// After Go's `big.Int.Format`, which has rules of its own.
+/// Writes a large integer as Go's `big.Int.Format` does, which has rules of its
+/// own.
 fn big(verb: char, n: &BigInt, spec: &Spec, out: &mut Buffer) -> Done {
     let sharp = spec.sharp || spec.sharp_v;
     let (base, mark) = match verb {
@@ -641,7 +657,8 @@ fn big(verb: char, n: &BigInt, spec: &Spec, out: &mut Buffer) -> Done {
     aligned([sign, mark], zeros, &digits, spec, out)
 }
 
-/// A `big.Int` as Go shows any structure: `%w` never asks it for its own text.
+/// Writes a `big.Int` as Go prints any struct, because `%w` doesn't use the
+/// number's own format.
 fn words(n: &BigInt, spec: &Spec, out: &mut Buffer) -> Done {
     let (_, words) = n.to_u64_digits();
     let named = spec.sharp_v || spec.plus_v;
@@ -678,8 +695,8 @@ fn words(n: &BigInt, spec: &Spec, out: &mut Buffer) -> Done {
     Ok(out.push_str(if spec.sharp_v { "}}" } else { "]}" })?)
 }
 
-/// The most places after the point that a `float64` has digits for. All after
-/// them are zeros.
+/// An upper bound on the number of decimal places at which a `float64` can have a
+/// digit other than zero. All further places are filled with zeros.
 const PLACES: usize = 1100;
 
 fn float(verb: char, n: f64, spec: &Spec, usual: Option<usize>, out: &mut Buffer) -> Done {
@@ -696,20 +713,21 @@ fn float(verb: char, n: f64, spec: &Spec, usual: Option<usize>, out: &mut Buffer
     if verb.is_ascii_uppercase() {
         digits.make_ascii_uppercase();
     }
-    // What follows the digits: `e+06`, `p-02`.
+    // The exponent after the digits, such as `e+06` or `p-02`.
     let tail = match lower {
         'x' => digits.find(['p', 'P']),
         'b' => None,
         _ => digits.find(['e', 'E']),
     };
     let tail = digits.split_off(tail.unwrap_or(digits.len()));
-    // Zeros past the digits that there are.
+    // The zeros after the last digit that is computed.
     let mut zeros = match lower {
         'x' | 'e' | 'f' => precision.unwrap_or(0).saturating_sub(PLACES),
         _ => 0,
     };
     if spec.sharp && lower != 'b' {
-        // A point always, and with `g` the zeros that it leaves out.
+        // The `#` flag always adds a point. With `g`, it also keeps the zeros
+        // at the end.
         let mut wanted = match verb {
             'g' | 'G' | 'x' => precision.unwrap_or(6),
             _ => 0,
@@ -751,16 +769,17 @@ fn float(verb: char, n: f64, spec: &Spec, usual: Option<usize>, out: &mut Buffer
     Ok(())
 }
 
-/// `4503599627370496p-52`: the bits and their power as they are held.
+/// Returns the integer mantissa and the binary exponent, such as
+/// `4503599627370496p-52`.
 fn binary(n: f64) -> String {
     let (bits, held) = (n.to_bits(), (1u64 << 52) - 1);
     let power = i64::try_from(bits >> 52).unwrap_or(0);
-    // Below the smallest normal number there is no hidden first digit.
+    // A subnormal number has no implicit first digit.
     let digits = (bits & held) | u64::from(power > 0) << 52;
     format!("{digits}p{:+}", power.max(1) - 1075)
 }
 
-/// `0x1.8p+00`: the binary digits as they are held.
+/// Returns the number in hexadecimal notation, such as `0x1.8p+00`.
 fn hexadecimal(n: f64, precision: Option<usize>) -> String {
     let bits = n.to_bits();
     let mut fraction = bits & ((1 << 52) - 1);
@@ -769,7 +788,8 @@ fn hexadecimal(n: f64, precision: Option<usize>) -> String {
     if n == 0.0 {
         power = 0;
     } else if power == -1023 {
-        // Below the smallest normal number the first digit is moved up to 1.
+        // The mantissa of a subnormal number is shifted until its first digit
+        // is 1.
         let shift = fraction.leading_zeros() - 11;
         fraction = (fraction << shift) & ((1 << 52) - 1);
         power = -1022 - i64::from(shift);
@@ -778,7 +798,7 @@ fn hexadecimal(n: f64, precision: Option<usize>) -> String {
     match precision {
         None => digits.truncate(digits.trim_end_matches('0').len()),
         Some(places) if places < 13 => {
-            // Rounded to the nearest, and halves to the even digit.
+            // Rounds to the nearest value, and a half to the even digit.
             let cut = 52 - 4 * places;
             let all = (whole << 52) | fraction;
             let (kept, rest) = (all >> cut, all & ((1 << cut) - 1));
@@ -800,14 +820,15 @@ fn hexadecimal(n: f64, precision: Option<usize>) -> String {
     format!("0x{whole}{dot}{digits}p{sign}{:02}", power.abs())
 }
 
-/// `1.5e+06`, Go's exponents having two digits at least.
+/// Returns the number with an exponent of at least two digits, as in Go:
+/// `1.5e+06`.
 fn exponent(n: f64, places: Option<usize>) -> String {
     let text = match places {
         Some(places) => format!("{n:.places$e}"),
         None => {
             let short = format!("{n:e}");
-            // Where the fewest digits lie between two such texts Go takes the even
-            // one, as rounding to so many digits does.
+            // If two of the shortest texts are equally near, Go uses the one with the
+            // even last digit, as rounding to that many digits does.
             let digits = short
                 .bytes()
                 .take_while(|b| *b != b'e')
@@ -824,7 +845,9 @@ fn exponent(n: f64, places: Option<usize>) -> String {
     format!("{digits}e{sign}{power:0>2}")
 }
 
-/// `%g`: an exponent only for the very large and the very small.
+/// Formats the number for `%g`, with an exponent only if the exponent is less than
+/// -4 or at least the precision. A precision of 0 counts as 1. Without a
+/// precision, the limit is 6.
 fn shortest(n: f64, precision: Option<usize>) -> String {
     if n == 0.0 {
         return "0".into();
@@ -833,7 +856,7 @@ fn shortest(n: f64, precision: Option<usize>) -> String {
     let text = exponent(n, places);
     let (digits, power) = text.split_once('e').unwrap_or((&text, "0"));
     let power: i32 = power.parse().unwrap_or(0);
-    // Without a precision Go turns to an exponent at a million.
+    // Without a precision, Go uses an exponent from one million on.
     let most = precision.map_or(6, |p| i32::try_from(p.max(1)).unwrap_or(i32::MAX));
     let cut = |text: &str| -> String {
         if text.contains('.') {
@@ -847,7 +870,8 @@ fn shortest(n: f64, precision: Option<usize>) -> String {
     }
     match precision {
         None => {
-            // Not `{n}`, which has the other of two texts equally near.
+            // `{n}` isn't used, because it can produce the other of two equally
+            // near texts.
             let count = digits.bytes().filter(u8::is_ascii_digit).count();
             let after = i32::try_from(count).unwrap_or(0) - 1 - power;
             format!("{n:.*}", usize::try_from(after).unwrap_or(0))

@@ -6,8 +6,9 @@ use rego_rust::Options;
 
 #[test]
 fn an_error_is_not_lost_when_the_other_side_has_no_value() {
-    // As OPA 1.22.2: what stands on the left is evaluated first, and the list
-    // of a loop before what its members are compared with.
+    // The results are those of OPA 1.22.2. It evaluates the left side first,
+    // and the list of a loop before the value that its members are compared
+    // with.
     let rules = "c := 1 if true\nc := 2 if true\nr contains x if { some x in data.xs; c == 1 }\n";
     for (body, error) in [
         ("[x | some x in r; x == input.gone]", true),
@@ -150,9 +151,10 @@ fn a_rule_index_changes_no_answer() {
     assert_eq!(p_with(&policy, r#"{"n": 8}"#), r#"{"all"}"#);
 }
 
-/// Each with OPA 1.22.2's answer. An object pattern gets nothing from a
-/// comprehension on its right, but OPA takes the statement when the comprehension
-/// reads a variable of the same body and nothing but the head needs the result.
+/// The expected results are those of OPA 1.22.2. When OPA checks for unsafe
+/// variables, an object pattern gets no values from a comprehension on its
+/// right. But OPA accepts the statement if the comprehension reads a variable
+/// of the same body and only the head uses the result.
 #[test]
 fn an_object_pattern_takes_its_values_from_a_comprehension() {
     const INPUT: &str = r#"{"x": {"name": "bob"}, "y": {"name": "bob", "z": 1}, "xs": [{"name": "a"}, {"name": "b"}]}"#;
@@ -163,14 +165,14 @@ fn an_object_pattern_takes_its_values_from_a_comprehension() {
     };
     for (policy, want) in [
         (of("x", ""), "\"bob\""),
-        // Another key, or none.
+        // An object with another key, and one with only `name`.
         (of("y", ""), "undefined"),
         (of("xs[0]", ""), "\"a\""),
-        // The next statement compares what this one gave.
+        // The next statement compares the value of `n`.
         (of("x", "; n = \"bob\""), "\"bob\""),
         (of("x", "; n = \"eve\""), "undefined"),
         (of("x", "; {\"name\": n} = {k: \"eve\" | some k, _ in x}"), "undefined"),
-        // The comprehension reads what a later statement gives.
+        // A later statement gives the comprehension the value of `x`.
         (
             "p := n if { {\"name\": n} = {k: v | some k, v in x}; x = input.x }".into(),
             "\"bob\"",
@@ -187,7 +189,7 @@ fn an_object_pattern_takes_its_values_from_a_comprehension() {
             "p := [n, z] if { x := input.y; {\"name\": n, \"z\": z} = {k: v | some k, v in x} }".into(),
             "[\"bob\", 1]",
         ),
-        // One within the other.
+        // A comprehension that contains another such statement.
         (
             "p := n if { x := input.x; {\"name\": n} = {k: v | y := x; k := \"name\"; {\"name\": v} = {j: u | some j, u in y}} }".into(),
             "\"bob\"",

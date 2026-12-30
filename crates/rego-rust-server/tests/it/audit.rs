@@ -1,4 +1,4 @@
-//! The audit log: on standard output as OPA writes it, and in files.
+//! The audit log: on standard output in OPA's format, and in files.
 
 use std::io::{Read as _, Write as _};
 
@@ -29,7 +29,7 @@ fn text<'v>(line: &'v Value, name: &str) -> &'v str {
         .unwrap_or_default()
 }
 
-/// A detail of a line in OPA's format.
+/// Returns a member of a record's details, from a line in OPA's format.
 fn detail(line: &Value, name: &str) -> String {
     let details = line
         .get_str("audit_log")
@@ -64,7 +64,7 @@ fn each_decision_has_a_line() {
     );
     server.post("/v1/data/app/no", &[JSON], b"{\"input\":{}}");
     server.get("/v1/query?q=x:=1");
-    // What isn't a decision has no line.
+    // Requests that aren't decisions have no line.
     server.get("/health");
     server.get("/v1/policies");
     server.post("/v1/data/app/allow", &[JSON], b"{");
@@ -122,11 +122,12 @@ drop if to_number(input.input.count) > 1
         "{\"input\":{\"password\":\"secret\",\"user\":\"alice\",\"given\":{\"token\":\"secret\",\"n\":1}}}",
     );
     ask("{\"input\":{\"quiet\":true,\"given\":\"secret\"}}");
-    // A mask that can't be applied takes out everything that it could have meant.
+    // If a mask can't be applied, the whole input and result are removed.
     ask("{\"input\":{\"wrong\":true,\"given\":\"secret\"}}");
-    // So does a rule that can't say whether there's a record.
+    // The same happens if the `drop` rule has a value that isn't a boolean.
     ask("{\"input\":{\"broken\":true,\"given\":\"secret\"}}");
-    // And one that fails, where a rule of a decision would be undefined.
+    // The same happens if a built-in function fails in the `mask` or `drop` rule. In the rule
+    // of a decision, the expression would only be undefined by default.
     ask("{\"input\":{\"path\":\"x\",\"given\":\"secret\"}}");
     ask("{\"input\":{\"count\":\"x\",\"given\":\"secret\"}}");
     let lines = lines(&server, 5);
@@ -158,10 +159,11 @@ drop if to_number(input.input.count) > 1
     }
 }
 
-/// All masks of a request have one time together, and what is left is recorded without values.
+/// All masks of a request share one time limit. The records after that are written without
+/// values.
 #[test]
 fn a_batch_has_one_time_for_its_masks() {
-    // Longer than a decision may take.
+    // Evaluating this mask takes longer than the time limit of a decision.
     let mask = "package system.log
 mask contains \"/input/subject/properties\" if {
   print(\"begins\")
@@ -190,7 +192,7 @@ mask contains \"/input/subject/properties\" if {
     );
     let answer = server.post("/access/v1/evaluations", &[JSON], body.as_bytes());
     assert_eq!(answer.status, 200, "{}", answer.body);
-    // With a time of its own, each mask would begin.
+    // If each mask had its own time limit, all 20 would begin.
     server.wait_until_begun(1);
     let begun = server.log().matches("begins").count();
     assert!((1..20).contains(&begun), "{begun}");
@@ -203,7 +205,7 @@ mask contains \"/input/subject/properties\" if {
     }
 }
 
-/// The message of an error can quote what a mask has taken out.
+/// An error message can quote a value that a mask removes.
 #[test]
 fn a_mask_covers_errors() {
     let policy = "package app\nat := time.parse_rfc3339_ns(input.password)\n";
@@ -229,7 +231,7 @@ fn a_mask_covers_errors() {
     );
 }
 
-/// Who reads the log is gone, so nothing would tell what was decided.
+/// Nothing reads standard output, so decisions couldn't be recorded.
 #[test]
 fn without_a_log_there_is_no_decision() {
     let mut server = Server::start_with_closed_output(&folder_with(POLICY), &[&strict_log()]);
@@ -259,7 +261,7 @@ fn without_a_log_there_is_no_decision() {
         server.metric("rego_audit_failing{destination=\"stdout\"}"),
         1
     );
-    // A change isn't made either.
+    // Changes of data and policies are refused too.
     assert_eq!(server.change("PUT", "/v1/data/x", "1").status, 503);
     assert!(!server.get("/v1/data/x").body.contains('1'));
     let policy = server.change("PUT", "/v1/policies/new", "package new\nx := 1");
@@ -269,7 +271,7 @@ fn without_a_log_there_is_no_decision() {
     assert!(server.runs());
 }
 
-/// A client could make lines of its own in the log.
+/// Otherwise a client could add forged lines to the log.
 #[test]
 fn what_a_policy_prints_is_one_line() {
     let policy = "package app\nallow if print(input.x)\n";
@@ -278,7 +280,7 @@ fn what_a_policy_prints_is_one_line() {
     server.wait_for_log(r"a\nb INFO");
 }
 
-/// Lines that wait are written before the process ends.
+/// Records that still wait are written before the process ends.
 #[test]
 fn no_line_is_lost_at_the_end() {
     let mut server = Server::start(&folder_with(POLICY), &OPA_LOG);
@@ -290,7 +292,8 @@ fn no_line_is_lost_at_the_end() {
     assert_eq!(server.decisions(200).len(), 200);
 }
 
-/// The default: the log says what it lost, and decisions go on.
+/// By default, decisions continue if records can't be written, and a metric reports the
+/// failure.
 #[test]
 fn decisions_go_on_without_a_reader() {
     let mut server = Server::start_with_closed_output(&folder_with(POLICY), &OPA_LOG);
@@ -302,7 +305,7 @@ fn decisions_go_on_without_a_reader() {
     assert!(server.runs());
 }
 
-/// A server that writes its records to a file, and what the file has at the end.
+/// A server that writes its records to a file, and the path of that file.
 struct Recorded {
     server: Server,
     file: std::path::PathBuf,
@@ -319,7 +322,7 @@ impl Recorded {
         Recorded { server, file }
     }
 
-    /// The records of a type.
+    /// Stops the server, and returns the records of a type.
     fn records(mut self, kind: &str) -> Vec<Value> {
         self.server.signal("TERM");
         assert!(self.server.end().success(), "{}", self.server.log());
@@ -334,7 +337,7 @@ impl Recorded {
     }
 }
 
-/// The text at a path in a record, or its JSON.
+/// Returns the text at a path in a record, or the JSON of a value that isn't a string.
 fn text_at(record: &Value, path: &str) -> String {
     let mut names = path.split('/').skip(1);
     let value = names.try_fold(record.clone(), |value, name| match value.items() {
@@ -347,7 +350,7 @@ fn text_at(record: &Value, path: &str) -> String {
         .map_or_else(|| json::to_json(&value), str::to_owned)
 }
 
-/// Without a setting that names it, no value of a request is in a record.
+/// Records contain values from the input, the result, or a query only if a setting names them.
 #[test]
 fn values_are_left_out_unless_the_settings_name_them() {
     let ask = |settings: &str| {
@@ -386,7 +389,7 @@ fn values_are_left_out_unless_the_settings_name_them() {
     );
 }
 
-/// Who did what, from the start to the end.
+/// The start and stop of the server, changes, and loads are recorded.
 #[test]
 fn what_happens_beside_decisions_is_recorded() {
     let policies = folder_with(ALLOWS);
@@ -441,7 +444,7 @@ fn what_happens_beside_decisions_is_recorded() {
         "{:?}",
         loads[1]
     );
-    // Those that fail in the same way are counted together.
+    // Failures with the same reason are recorded together, with a count.
     assert!(
         loads.iter().any(|load| text_at(load, "/count") == "2"),
         "{loads:?}"
@@ -475,7 +478,7 @@ fn what_happens_beside_decisions_is_recorded() {
     );
 }
 
-/// A stranger can't fill the log.
+/// Repeated refusals are counted in a few records, so that a stranger can't fill the log.
 #[test]
 fn refused_callers_are_counted_together() {
     let token = "0123456789abcdef0123456789abcdef";
@@ -520,7 +523,7 @@ fn refused_callers_are_counted_together() {
     assert!(!all.contains("23456789abcdef"), "{all}");
 }
 
-/// Nothing is there to read a decision by, and nothing says that there was a log.
+/// Without an audit log, a decision ID would refer to nothing, so responses don't include one.
 #[test]
 fn without_a_destination_there_is_no_id() {
     let server = Server::start(&folder_with(POLICY), &[]);
@@ -536,7 +539,8 @@ fn without_a_destination_there_is_no_id() {
     );
 }
 
-/// One client's batches leave the others half of the queue.
+/// A batch adds no more records once the queue is about half full, so that the records of
+/// other requests still fit.
 #[test]
 fn a_batch_leaves_room_for_the_records_of_others() {
     let batch = |server: &Server, count: usize| {
@@ -544,7 +548,7 @@ fn a_batch_leaves_room_for_the_records_of_others() {
         let body = format!(r#"{{"evaluations":[{}]}}"#, vec![one; count].join(","));
         server.post("/access/v1/evaluations", &[JSON], body.as_bytes())
     };
-    // A receiver that takes connections and never answers.
+    // A receiver that accepts connections but never responds.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let address = silent.local_addr().expect("its address");
     let start = |on_full: &str| {
@@ -563,13 +567,13 @@ fn a_batch_leaves_room_for_the_records_of_others() {
     let dropped = "rego_audit_records_total{destination=\"http\",result=\"dropped\"}";
     assert!((300..=400).contains(&omitted), "{omitted}");
     assert!(server.metric(waiting) < 160 && server.metric(dropped) == 0);
-    // Others get their records in.
+    // Records of other requests still fit into the queue.
     for _ in 0..30 {
         assert_eq!(server.decide(EMPTY).status, 200);
     }
     assert_eq!(server.metric(dropped), 0);
 
-    // One that has room gets all of them.
+    // A destination with room gets all records, even if the queue of another one is full.
     let config = format!(
         r#"{{"destinations":[{{"type":"http","url":"http://{address}","queue_records":200}},{{"type":"file","path":{:?}}}]}}"#,
         folder().join("audit.log")
@@ -599,7 +603,7 @@ fn a_batch_leaves_room_for_the_records_of_others() {
     assert_eq!(server.decide(EMPTY).status, 200);
 }
 
-/// Nor do a few large ones take the memory that others need.
+/// Batches with a few large records also leave memory to others.
 #[test]
 fn a_batch_has_a_quarter_of_the_bytes_of_a_queue() {
     let start = |on_full: &str| {
@@ -611,7 +615,7 @@ fn a_batch_has_a_quarter_of_the_bytes_of_a_queue() {
         Server::start(&folder_with(POLICY), &arguments)
     };
     let batch = |server: &Server, count: usize| {
-        // Each evaluation has the context of all.
+        // Each evaluation inherits the shared context, so each record contains it.
         let body = format!(
             r#"{{"subject":{{"type":"user","id":"alice"}},"action":{{"name":"read"}},"context":{{"x":"{}"}},"evaluations":[{}]}}"#,
             "x".repeat(40_000),
@@ -635,7 +639,8 @@ fn a_batch_has_a_quarter_of_the_bytes_of_a_queue() {
     assert_eq!(server.decide(EMPTY).status, 200);
 }
 
-/// What nobody will find in the log is said at the end.
+/// Dropped records that no record in the audit log reports are reported in the operational log
+/// when the server stops.
 #[test]
 fn the_end_tells_of_drops_that_no_record_tells_of() {
     let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
@@ -692,7 +697,7 @@ fn wrong_settings_end_the_server_before_it_listens() {
             "{arguments:?}: {code:?} {found}"
         );
     }
-    // The first load is in the log too.
+    // A failure of the first load is recorded too.
     let log = folder().join("audit.log");
     let config = audit_config(&format!(
         r#"{{"destinations":[{{"type":"file","path":{log:?}}}]}}"#
@@ -711,7 +716,8 @@ fn wrong_settings_end_the_server_before_it_listens() {
     assert!(text.contains("server.process.stop"), "{text}");
 }
 
-/// `stop` holds until a record was taken in. What its receiver refuses is told.
+/// `stop` refuses decisions only while records can't be queued. A receiver that refuses
+/// records doesn't stop decisions, but the log and a metric report it.
 #[test]
 fn a_receiver_that_refuses_records_is_told_of() {
     let receiver = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");

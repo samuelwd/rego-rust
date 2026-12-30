@@ -1,5 +1,7 @@
-//! Certificates and requests as Go's `encoding/json` writes them, which is how
-//! a policy sees them. A list with nothing in it is `null`.
+//! Converts certificates and requests to the values that a policy sees, which
+//! are the same as the output of Go's `encoding/json`. An empty list is `null`,
+//! except for `PolicyIdentifiers`, which is an empty array if a certificate has
+//! policies but none can be represented.
 
 use super::cert::{Attribute, Cert, Extension, Request, numbers, record};
 use super::extensions::{Range, Subtrees, dotted, dotted_cost, lossy, short};
@@ -28,7 +30,8 @@ fn name(attributes: &[Attribute]) -> Value {
         let values: Vec<Value> = texts_of(number).collect();
         list(&values, Value::clone)
     };
-    // Of a common name or a serial number, the last counts.
+    // If a name has several common names or serial numbers, the last one is
+    // used.
     let last = |number| texts_of(number).next_back().unwrap_or_else(|| "".into());
     let pair = |a: &Attribute| record([("Type", numbers(&a.oid)), ("Value", a.value.clone())]);
     record([
@@ -94,7 +97,8 @@ fn subtrees(out: &mut Vec<(Value, Value)>, kind: &str, from: Option<&Subtrees>) 
     out.extend(parts.map(|(key, value)| (format!("{kind}{key}").into(), value)));
 }
 
-/// A certificate. OPA adds the text of its URIs in some answers.
+/// Returns the value of a certificate. In some results, OPA adds the texts of
+/// its URIs, which `uri_texts` enables.
 pub fn cert(context: &mut Context, cert: &Cert<'_>, uri_texts: bool) -> Out {
     let from = &cert.extensions;
     let mapped = from.mappings.iter().flat_map(|(from, to)| [*from, *to]);

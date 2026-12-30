@@ -1,9 +1,9 @@
 //! `graphql.*`.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/graphql>
 //!
-//! OPA reads and judges GraphQL with gqlparser and gives gqlparser's trees.
-//! Here `parser.rs` makes the same trees, and apollo-compiler judges them,
-//! `judge.rs` with what gqlparser sees otherwise.
+//! OPA parses and validates GraphQL with gqlparser, and returns gqlparser's
+//! trees. Here, `parser.rs` makes the same trees, and apollo-compiler validates
+//! them. `judge.rs` adjusts the result where gqlparser's rules differ.
 
 mod build;
 mod judge;
@@ -28,7 +28,7 @@ pub static TABLE: &[Builtin] = table! {
     "graphql.schema_is_valid" 1 schema_is_valid;
 };
 
-/// About how many bytes a part of a kept schema takes.
+/// The approximate size in bytes of one part of a cached schema.
 const PART: u64 = 512;
 
 fn query_tree(context: &mut Context, args: &[Value]) -> Out {
@@ -62,7 +62,7 @@ fn read(context: &mut Context, shape: &shape::Shape, tree: &Value) -> Out {
     made.map_err(Failure::Failed)
 }
 
-/// A schema and its tree, kept from one call to the next.
+/// Returns the validated schema and its tree, from the cache if possible.
 fn schema(context: &mut Context, args: &[Value], at: usize) -> Result<Arc<Schema>, Failure> {
     let cache = context.cache.clone();
     context.tick(args[at].reading())?;
@@ -77,7 +77,8 @@ fn schema(context: &mut Context, args: &[Value], at: usize) -> Result<Arc<Schema
     Ok(schema)
 }
 
-/// The trees of a query and a schema, when the query fits the schema.
+/// Returns the trees of a query and a schema if the query is valid for the
+/// schema.
 fn verified(context: &mut Context, args: &[Value]) -> Result<[Value; 2], Failure> {
     let query = query_tree(context, args)?;
     let schema = schema(context, args, 1)?;
@@ -117,7 +118,8 @@ pub fn schema_is_valid(context: &mut Context, args: &[Value]) -> Out {
     is_ok(schema(context, args, 0))
 }
 
-/// What is wrong with a document is an answer; a limit is not.
+/// Returns `true` for a valid document and `false` for an invalid one. A limit
+/// isn't an answer, and still ends the evaluation.
 fn is_ok<T>(made: Result<T, Failure>) -> Out {
     match made {
         Ok(_) => Ok(Value(Repr::Bool(true))),

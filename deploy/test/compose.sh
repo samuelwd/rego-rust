@@ -18,7 +18,7 @@ trap finish EXIT
 status() { curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8000/report?user=$1"; }
 is() { [ "$2" = "$3" ] || { echo "FAILED: $1: $2, not $3" >&2; exit 1; }; echo "ok: $1"; }
 
-# With the memory and the settings of the smallest size
+# Uses the memory and the settings of the smallest size.
 compose up --build --detach --wait
 is "the memory" "$(docker inspect --format '{{.HostConfig.Memory}}' "$(compose ps --quiet pdp)")" 1073741824
 is "the threads" "$(docker inspect --format '{{.Config.Env}}' "$(compose ps --quiet pdp)" | grep -o 'REGO_SERVER_THREADS=[0-9]*')" REGO_SERVER_THREADS=1

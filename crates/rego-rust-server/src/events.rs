@@ -1,7 +1,7 @@
-//! What happens in the server, reported in one place: [`Events::report`] gets
-//! each event once, with all that is known of it. Behind it are the counters and
-//! the operational log, and the audit log for what it has beside decisions and changes: these
-//! are recorded before they take effect.
+//! Everything that happens in the server is reported in one place: [`Events::report`]
+//! gets each event once, with all that is known of it. It updates the counters and writes
+//! to the operational log and the audit log. Decisions and changes aren't written to the
+//! audit log here, because they are recorded before they take effect.
 
 use std::fmt::Display;
 
@@ -23,28 +23,31 @@ pub(crate) enum Event<'t> {
         what: &'static str,
         at: &'t str,
     },
-    /// The files of a part are in use, at the start or after a reload.
+    /// The files of a part are in use, after the start or a reload.
     Loaded(&'t Loaded),
     LoadFailed(Part, &'t Failure),
     /// A bundle from the service is in use.
     BundleActive {
         bundle: &'t str,
         revision: Option<&'t str>,
-        /// Uploaded policies whose package is now the bundle's.
+        /// The number of uploaded policies that were removed because their package now
+        /// belongs to a bundle, or because another policy has the same ID.
         dropped_uploads: usize,
     },
-    /// A download failed, for another reason than the last one.
+    /// A download failed, or its bundle can't be used. The same reason isn't reported
+    /// twice in a row.
     DownloadFailed {
         bundle: &'t str,
         reason: &'t str,
     },
-    /// After a failure.
+    /// Downloads work again after a failure.
     DownloadsAgain(&'t str),
-    /// The service gives no bundle, and the copy of an earlier one is in use.
+    /// The first download failed or its bundle can't be used, so the copy of an earlier
+    /// one is in use.
     CopyActive {
         bundle: &'t str,
         revision: Option<&'t str>,
-        /// When it was written, in seconds since 1970.
+        /// When the copy was written, in seconds since 1970.
         saved_at: u64,
         dropped_uploads: usize,
     },
@@ -52,26 +55,27 @@ pub(crate) enum Event<'t> {
         bundle: &'t str,
         reason: &'t str,
     },
-    /// The group of the folder for the copies can write to it.
+    /// The group of the folder with the copies can write to the folder.
     SharedFolder(&'t str),
-    /// A copy can't be written, for another reason than the last time.
+    /// A copy can't be written. The same reason isn't reported twice in a row.
     SaveFailed {
         bundle: &'t str,
         reason: &'t str,
     },
-    /// After a failure.
+    /// Copies can be written again after a failure.
     SavedAgain(&'t str),
-    /// The bundle service doesn't take the status.
+    /// The status couldn't be sent, or the bundle service didn't accept it.
     StatusFailed(&'t str),
     StatusAgain,
-    /// The files are loaded though they still change.
+    /// The files are loaded although they are still changing.
     Restless,
-    /// `system.authz` is asked and has no rule, so every request is refused.
+    /// There is no rule `data.system.authz.allow` although the settings require it, so
+    /// every request is refused.
     NoAuthorization,
     NoAuthzenRule(&'t [String]),
     Refused(Refusal<'t>),
     Decided(Outcome),
-    /// A decision wasn't sent, as it couldn't be recorded.
+    /// A decision wasn't sent, or a change wasn't made, because it couldn't be recorded.
     NotLogged(NotLogged),
     /// A client has changed the data.
     DataChanged {
@@ -87,10 +91,10 @@ pub(crate) enum Event<'t> {
         method: &'t str,
         id: &'t str,
     },
-    /// How much memory all long calls may take while some run that nobody waits for.
+    /// The maximum memory of all long calls while abandoned ones are running.
     LongCalls(u64),
     Stops,
-    /// The time to stop is over for connections that are still open.
+    /// The time for stopping is over, and connections are still open. They are closed.
     CutOff {
         connections: usize,
     },
@@ -105,13 +109,14 @@ fn warn_of_dropped(uploads: usize) {
     }
 }
 
-/// A text from outside, and not too much of it. As a field of the log it must be a text and
-/// not `%`: then the log quotes it, and a line feed in it makes no line of its own.
+/// Shortens a text that comes from outside. In the log it must be a text field, not one
+/// with `%`. Then the log quotes it, so a line feed in it can't start a new line.
 pub(crate) fn shown(text: &str) -> String {
     cut(text, 500).into_owned()
 }
 
-/// The same for a place where nothing quotes it.
+/// Shortens a text and escapes its control characters, for a place where nothing quotes
+/// it.
 pub(crate) fn one_line(text: &str) -> String {
     let mut line = String::new();
     for letter in shown(text).chars() {
@@ -123,7 +128,7 @@ pub(crate) fn one_line(text: &str) -> String {
     line
 }
 
-/// What came of a decision.
+/// The outcome of a decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Defined,
@@ -131,30 +136,32 @@ pub(crate) enum Outcome {
     Failed,
 }
 
-/// Why somebody wasn't answered with a decision. A client can cause each at will.
+/// Why a client got no decision. A client can cause any of these as often as it likes.
 pub(crate) enum Refusal<'t> {
-    /// Neither a token that is valid nor a certificate.
+    /// The client's token isn't valid, or the client has neither a token nor a
+    /// certificate.
     Unauthenticated(Caller<'t>),
     /// `system.authz` refused the request.
     Unauthorized(Caller<'t>),
     /// `system.authz` failed or is undefined.
     AuthorizationFailed(Caller<'t>, &'t dyn Display),
-    /// Its certificate has ended since the handshake, or the client CA has changed.
+    /// The client's certificate has expired since the handshake, or the client CA has
+    /// changed.
     CertificateEnded(Caller<'t>, &'t Client),
     Handshake(Caller<'t>, &'t dyn Display),
     TooManyConnections,
     QueueIsFull,
-    /// No thread was free within the time for a decision.
+    /// No thread was free within the time limit for a decision.
     WaitedTooLong,
-    /// This client has as many requests in the queue as one may have.
+    /// The client already has the maximum number of requests that wait or are evaluated.
     TooManyOfClient(&'t Client),
-    /// The bodies of requests and responses have all their memory in use.
+    /// The memory for the bodies of requests and responses is in use.
     NoMemory,
 }
 
 pub(crate) struct Events {
     pub metrics: Metrics,
-    /// `None` without a destination.
+    /// `None` if there is no destination.
     pub audit: Option<Audit>,
     unauthenticated: Repeated,
     unauthorized: Repeated,
@@ -168,7 +175,7 @@ pub(crate) struct Events {
     log: Repeated,
 }
 
-/// Records what the audit log has of an event.
+/// Records an event in the audit log, if the log has events of this kind.
 fn audited(audit: &Audit, event: &Event<'_>) {
     match event {
         Event::Loaded(loaded) => audit.loaded(loaded),
@@ -189,7 +196,8 @@ fn audited(audit: &Audit, event: &Event<'_>) {
             }
             Refusal::CertificateEnded(caller, _) => audit.refused(*caller, "certificate_ended"),
             Refusal::Handshake(caller, _) => audit.refused(*caller, "handshake"),
-            // Too much at once is in the metrics alone.
+            // Refusals because of a high load are only in the metrics and in the server's
+            // own log.
             _ => {}
         },
         _ => {}
@@ -325,7 +333,7 @@ impl Events {
                     )
                 });
             }
-            // The path is from a client that may change data. It's shown quoted.
+            // The path comes from a client that may change data. It is logged in quotes.
             Event::DataChanged {
                 client,
                 address,
@@ -352,7 +360,8 @@ impl Events {
         }
     }
 
-    /// The answer when the audit log doesn't take the record of something that must have one.
+    /// Reports that the audit log didn't take a required record, and returns the error
+    /// for the client.
     pub fn not_recorded(&self, refused: audit_log::Refused, what: &str) -> Refused {
         self.report(&Event::NotLogged(refused.into()));
         Refused::busy(format!("The {what} can't be logged, so it isn't made"))
@@ -423,14 +432,14 @@ impl Events {
     }
 }
 
-/// 128 random bits.
+/// Returns 128 random bits.
 pub(crate) fn random() -> Option<u128> {
     let mut bytes = [0; 16];
     aws_lc_rs::rand::fill(&mut bytes).ok()?;
     Some(u128::from_be_bytes(bytes))
 }
 
-/// A random UUID (RFC 9562, section 5.4).
+/// Returns a random UUID (RFC 9562, section 5.4).
 pub(crate) fn new_id() -> Option<RecordId> {
     let bits = random()? & !(0xf << 76) & !(0x3 << 62) | 0x4 << 76 | 0x2 << 62;
     Some(RecordId::from_bytes(bits.to_be_bytes()))

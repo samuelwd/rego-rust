@@ -3,13 +3,15 @@
 #
 #   sh crates/rego-rust-bench/differential.sh [seed] [calls of each built-in] [rules] [policies]
 #
-# First calls of every built-in function, with strings that are UTF-8 and with
-# others, then rules of the language, then
-# policies with many rules of one name, for the rule index. The same seed (1 by
-# default) makes the same policies. OPA is the program OPA names, or else is
-# copied out of openpolicyagent/opa:1.22.2-static, which never runs here. It
-# reads the files given and calls nothing. For the last part it is a server on
-# a socket in .local, which nothing off this machine reaches.
+# The script compares calls of built-in functions (first with strings that are
+# UTF-8, then with some that aren't), then rules of the language, then policies
+# with many rules of one name, which test the rule index. The same seed (1 by
+# default) makes the same policies.
+#
+# The variable OPA names the OPA program. If it is unset, the program is copied
+# out of openpolicyagent/opa:1.22.2-static, and that container never runs. OPA
+# reads only the files given and calls nothing. For the last part, OPA runs as a
+# server on a socket in .local, which can't be reached from other machines.
 set -eu
 cd "$(dirname "$0")/../.."
 PATH="$HOME/.cargo/bin:$PATH"
@@ -26,15 +28,16 @@ if [ -z "${OPA:-}" ]; then
   fi
 fi
 case "$OPA" in /*) ;; *) OPA="$PWD/$OPA" ;; esac
-# Our engine has no zone of its own machine: "Local" is UTC.
+# Our engine doesn't read the machine's time zone: `Local` is UTC. OPA uses the
+# machine's zone, so set that to UTC too.
 export TZ=UTC
-# No run needs more memory or time than this, and one that does fails.
-ulimit -v 16000000 2>/dev/null || true # A lower one stands.
+# No run should need more than 16 GB of virtual memory, or more than 10 minutes
+# for a whole file of calls in OPA. A run that does fails.
+ulimit -v 16000000 2>/dev/null || true # A lower limit stays.
 opa_for() {
   timeout 600 "$OPA" "$@" || { echo "OPA stopped, or was stopped" >&2; exit 1; }
 }
 status=0
-# `Local` is UTC here, and is the machine's own zone to OPA.
 export TZ=UTC
 
 "$OPA" capabilities --current > "$dir/capabilities.json"
@@ -42,7 +45,7 @@ export TZ=UTC
 opa_for eval --format json -d "$dir/calls.rego" data.calls > "$dir/opa.json"
 "${CARGO_TARGET_DIR:-target}/release/differential" compare "$dir" || status=1
 
-# The same with strings that are not UTF-8.
+# The same comparison with strings that aren't UTF-8.
 mkdir -p "$dir/raw"
 cp "$dir/capabilities.json" "$dir/raw/"
 "${CARGO_TARGET_DIR:-target}/release/differential" write "$dir/raw" "$calls" "$seed" raw
@@ -50,8 +53,9 @@ opa_for eval --format json -d "$dir/raw/calls.rego" data.calls > "$dir/raw/opa.j
 "${CARGO_TARGET_DIR:-target}/release/differential" compare "$dir/raw" || status=1
 
 "${CARGO_TARGET_DIR:-target}/release/differential" rules "$dir" "$rules" "$seed"
-# One OPA for each rule, four at a time. A refusal or an error is an answer.
-# Without its index, so that each rule is evaluated in full.
+# Runs one OPA process for each rule, four at a time. A refusal or an error
+# counts as an answer. OPA's index is off, so that OPA evaluates each rule in
+# full.
 export OPA dir
 ls "$dir/rules" | sed -n 's/^\(r[0-9]*\)\.rego$/\1/p' | xargs -P 4 -I{} sh -c '
   strict=

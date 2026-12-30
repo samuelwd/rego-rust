@@ -1,4 +1,4 @@
-//! The scopes of a rule: which names its bodies declare, and what each stands for.
+//! The scopes of a rule: which names its bodies declare, and which variable each name refers to.
 
 use super::{Name, Reach, Resolver, Result, Scope, Var, fail, names, unsafe_var};
 use crate::ast::{self, StmtKind, TermKind};
@@ -7,8 +7,9 @@ use crate::ir::Body;
 use std::collections::HashSet;
 
 impl Resolver<'_> {
-    /// An operand of `and`, `or` or the new `not`. One without braces has no
-    /// variables of its own: the statements around it must give them values.
+    /// Resolves an operand of `and`, `or`, or the new `not`. An operand without braces can't
+    /// have variables of its own, except for those that it declares: all others must be known
+    /// outside of it.
     pub(super) fn operand(&mut self, stmts: &[ast::Stmt]) -> Result<Body> {
         if let [stmt] = stmts
             && stmt.operand
@@ -42,7 +43,7 @@ impl Resolver<'_> {
         var
     }
 
-    /// Notes that a statement of this body declares the name.
+    /// Records that a statement of this body declares the name.
     pub(super) fn saw(&mut self, name: &Name) {
         if let Some(scope) = self.scopes.last_mut() {
             scope.seen.insert(name.clone());
@@ -50,7 +51,8 @@ impl Resolver<'_> {
         }
     }
 
-    /// Notes that a pattern uses the name without declaring it.
+    /// Records that a pattern uses the name without declaring it, and adds a variable for the
+    /// name if there is none.
     pub(super) fn keep(&mut self, name: &Name) {
         if self.find(name).is_none() {
             self.declare(name);
@@ -60,9 +62,9 @@ impl Resolver<'_> {
         }
     }
 
-    /// Refuses a name that this body declares further down. It may stand for
-    /// that of a body around this one, where a statement has it already:
-    /// `y := [x | x := x + 1]`.
+    /// Refuses a name that a later statement of this body declares, unless a previous statement
+    /// of an enclosing body has used the name. The name then refers to the outer variable, such
+    /// as the last `x` in `y := [x | x := x + 1]`.
     pub(super) fn not_above(&self, name: &Name, at: &Location) -> Result<()> {
         match self.scopes.last() {
             Some(scope) if scope.pending.contains(name) && !self.is_seen(name) => {
@@ -72,9 +74,11 @@ impl Resolver<'_> {
         }
     }
 
-    /// Refuses `every x in x` unless something declared the `x` in the domain:
-    /// it is the new one, as in OPA, which has no value there. So is what the
-    /// body declares, as in `every x in input.l[i] { i := x }`.
+    /// Refuses an `every` whose domain uses a name that the `every` itself declares, such as
+    /// `every x in x`. As in OPA, the `x` in the domain refers to the new variable, which has no
+    /// value there. The same applies to names that the body declares, as in
+    /// `every x in input.l[i] { i := x }`. If an outer body has declared the name, the domain
+    /// uses that variable, and there is no error.
     pub(super) fn apart(
         &self,
         key: Option<&ast::Term>,
@@ -86,14 +90,14 @@ impl Resolver<'_> {
         let known = &self.known;
         body.iter()
             .for_each(|stmt| names::declared(stmt, known, &mut new));
-        // Of no other name is anything asked.
+        // Only these names have to be looked up.
         let mut asked: HashSet<&Name> = new.iter().collect();
         for term in key.into_iter().chain([value]) {
             if let TermKind::Var(name) = &term.kind {
                 asked.insert(name);
             }
         }
-        // What a comprehension of the domain has for itself stays its own.
+        // Names that a comprehension in the domain declares for itself don't count.
         let hidden = names::Hidden::new(known);
         let mut read = names::set_of_term(domain, Reach::Free(&hidden));
         read.retain(|name| {
@@ -118,7 +122,8 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    /// Starts a body's scope, with the variables it uses without declaring.
+    /// Starts the scope of a body, and adds the variables that the body uses without declaring
+    /// them.
     pub(super) fn enter(&mut self, stmts: &[ast::Stmt], heads: &[&ast::Term]) -> Result<()> {
         let mut used = Vec::new();
         let mut pending = Vec::new();
@@ -148,9 +153,9 @@ impl Resolver<'_> {
             scope.pending = pending;
         }
         for name in used {
-            // In the body of an `every` and of a `not`, the `y` of the
-            // comprehension in `z := [y | y = 1]; y := 2` is that of the body,
-            // as in OPA, and has no value yet.
+            // In `z := [y | y = 1]; y := 2` in the body of an `every` or a `not`, the `y` in the
+            // comprehension refers to the variable of the body, as in OPA. It has no value yet
+            // at that point.
             let pairs = self.scopes.iter().zip(self.scopes.iter().skip(1));
             if let Some(stmt) = stmts.first()
                 && pairs
@@ -170,8 +175,8 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    /// The names that the keys in the pattern of a `some … in` declare, as
-    /// `declare_keys` does when it comes to the statement.
+    /// Adds the names that the keys in the pattern of a `some … in` will declare to `out`.
+    /// `declare_keys` declares them when it processes the statement.
     fn key_names(&self, stmt: &ast::Stmt, out: &mut Vec<Name>) {
         let ast::StmtKind::SomeIn(key, value, domain) = &stmt.kind else {
             return;
@@ -200,7 +205,8 @@ impl Resolver<'_> {
 
     pub(super) fn leave(&mut self) -> Result<()> {
         let scope = self.scopes.pop().unwrap_or_default();
-        // The first as it is written, so that a policy always gets the same error.
+        // Report the unused name with the earliest recorded location. Break ties by name so
+        // that the same policy always gets the same error.
         let place = |(name, at): &(&Name, &Location)| (at.row, at.col, (*name).clone());
         match scope.unused.iter().min_by_key(place) {
             Some((name, location)) => fail(location, format!("declared var {name} unused")),
@@ -208,14 +214,14 @@ impl Resolver<'_> {
         }
     }
 
-    /// The scope a name is in, and its number.
+    /// Returns the innermost scope that has the name, and the name's variable.
     pub(super) fn find(&self, name: &Name) -> Option<(usize, Var)> {
         let mut scopes = self.scopes.iter().enumerate().rev();
         scopes.find_map(|(at, scope)| Some((at, *scope.names.get(name)?)))
     }
 
-    /// Where a reference that begins with this name starts: at `input`, at
-    /// `data` or at a variable.
+    /// Returns what a reference that starts with this name reads: `(0, 0)` for `data`, `(1, 0)`
+    /// for `input`, or 2 and the variable.
     pub(super) fn root(&self, name: &Name) -> Option<(u8, Var)> {
         match (self.find(name), self.global(name)) {
             (Some((_, var)), _) => Some((2, var)),
@@ -224,8 +230,8 @@ impl Resolver<'_> {
         }
     }
 
-    /// Whether a statement of a body has used or declared the name before, for a
-    /// variable that there is.
+    /// Returns whether the name refers to a variable that a previous statement has used or
+    /// declared. In the value of a rule, the rule's body doesn't count (`own`).
     pub(super) fn is_seen(&self, name: &Name) -> bool {
         let mut scopes = self.scopes.iter().skip(self.own);
         self.find(name).is_some() && scopes.any(|scope| scope.seen.contains(name))

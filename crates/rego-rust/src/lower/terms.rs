@@ -1,4 +1,4 @@
-//! Terms into expressions and patterns, and `=` between them.
+//! Lowers terms to expressions and patterns, and lowers `=` and `:=` between terms.
 
 use super::expand::same;
 use super::{Fail, Lower, READ, Res};
@@ -8,11 +8,13 @@ use crate::plan::{Call, Compr, Expr, Iter, Key, Op, Pattern, Root, Step, TextPar
 use crate::value::{Repr, Value};
 use std::collections::BTreeMap;
 
-/// A term's value as something to match: one value, or a reference's many.
+/// The values of a term, which a pattern can be matched against.
 enum Source {
+    /// One value.
     One(Expr),
+    /// The values of a reference that can have several.
     Each(Root, Vec<Key>),
-    /// `walk`'s pairs.
+    /// The pairs of path and value that `walk` returns.
     Walk(Expr),
 }
 
@@ -25,8 +27,8 @@ impl Lower<'_> {
         }
     }
 
-    /// The term as one expression. A reference with several values becomes a
-    /// step before it, which goes through them.
+    /// Lowers a term to one expression. If the term is a reference that can have several
+    /// values, a step that iterates over them is added first.
     pub(super) fn term(&mut self, term: &Term, out: &mut Vec<Step>) -> Res<Expr> {
         stacker::maybe_grow(128 * 1024, 1024 * 1024, || {
             match self.source(term, out)? {
@@ -36,7 +38,8 @@ impl Lower<'_> {
         })
     }
 
-    /// Goes through a term's values in a step of its own.
+    /// Adds a step that goes through the values, and returns the variable that holds each
+    /// value.
     fn each(&mut self, source: Source, out: &mut Vec<Step>) -> Var {
         let var = self.fresh();
         out.push(match source {
@@ -47,7 +50,8 @@ impl Lower<'_> {
         var
     }
 
-    /// Evaluates a term now, and answers a variable for its value.
+    /// Evaluates a term in a step of its own. Returns a variable or constant with its
+    /// value.
     pub(super) fn place(&mut self, term: &Term, out: &mut Vec<Step>) -> Res<Term> {
         Ok(match self.source(term, out)? {
             Source::One(Expr::Slot(slot)) => Term::Var(slot),
@@ -58,10 +62,10 @@ impl Lower<'_> {
 
     fn list(&mut self, terms: &[Term], out: &mut Vec<Step>) -> Res<Vec<Expr>> {
         let mut done: Vec<Option<Expr>> = vec![None; terms.len()];
-        // `foo == input.foos[foo]`: a later term may give a value to an earlier
-        // one's variable. A term is tried again only when a variable got a
-        // value since it failed. Without that it fails in the same way, and
-        // terms within terms would double the work at each level.
+        // A later term can give a value to a variable of an earlier term, as in
+        // `foo == input.foos[foo]`. A term that failed is tried again only if a variable
+        // got a value since then. Otherwise, it would fail in the same way, and nested
+        // terms would double the work at each level.
         let mut failed: Vec<Option<(usize, String)>> = vec![None; terms.len()];
         loop {
             let mut tried = false;
@@ -209,8 +213,8 @@ impl Lower<'_> {
         }))))
     }
 
-    /// A reference's start and keys. A key with no value yet stands for every
-    /// key there is, and gets its value from them.
+    /// Lowers a reference to its root and keys. A key that is a variable without a value
+    /// iterates over all keys, and the variable gets each of them as its value.
     fn reference(
         &mut self,
         head: &Head,
@@ -243,8 +247,8 @@ impl Lower<'_> {
                         Ok(expr) => {
                             let each = path.iter().any(|k| matches!(k, Key::Each(_)));
                             if !steps.is_empty() && each {
-                                // The steps may read what the keys so far give:
-                                // go through those first.
+                                // The steps can read variables that the previous keys give
+                                // a value, so the iteration over those keys comes first.
                                 let var = self.fresh();
                                 let so_far = std::mem::take(&mut path);
                                 out.push(iter(root, so_far, Pattern::Bind(var)));
@@ -274,7 +278,8 @@ impl Lower<'_> {
         Ok((root, path))
     }
 
-    /// Notes what a reference into `data` reads, and answers where it starts.
+    /// Records what a reference into `data` reads. Returns its root, and the number of keys
+    /// that lead there.
     fn data(&mut self, keys: &[Term]) -> Res<(Root, usize)> {
         self.spend(READ + keys.len())?;
         self.reads.push(
@@ -286,7 +291,8 @@ impl Lower<'_> {
                 .collect(),
         );
         let start = self.root(keys);
-        // A function has no value of its own, and one that is empty would hold.
+        // A function has no value. If this were allowed, an empty node could be taken for
+        // a value, and the statement would hold.
         if let Root::Node(node) = start.0
             && self.nodes[node].function
         {
@@ -297,8 +303,8 @@ impl Lower<'_> {
         Ok(start)
     }
 
-    /// Where in the tree of rules a reference into `data` starts, and how many
-    /// of its keys lead there.
+    /// Returns the root of a reference into `data`, and how many of its keys lead there.
+    /// The root is `Root::Data` with 0 keys if there is no rule or package on the path.
     pub(super) fn root(&self, keys: &[Term]) -> (Root, usize) {
         let mut node = 0;
         for (at, key) in keys.iter().enumerate() {
@@ -317,13 +323,15 @@ impl Lower<'_> {
         (Root::Node(node), keys.len())
     }
 
-    /// `a = b`: makes the two sides equal, giving a value to what has none.
+    /// Lowers `a = b`. Variables without a value on either side get one from the other side.
     pub(super) fn unify(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         self.equal(a, b, Gives::Either, out)
     }
 
-    /// `a := b`. In `u := usr; u = "root"` nothing gives `usr` a value, and OPA
-    /// refuses it (`fromAssignment` in `v1/ast/compile.go`).
+    /// Lowers `a := b`. Only variables on the left side can get a value from the other side.
+    /// The right side can only give values to variables in the keys of its references. In `u
+    /// := usr; u = "root"`, nothing gives `usr` a value, so the policy is refused, as in OPA
+    /// (`fromAssignment` in `v1/ast/compile.go`).
     pub(super) fn assign(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         self.equal(a, b, Gives::Right, out)
     }
@@ -340,8 +348,9 @@ impl Lower<'_> {
                 if let Some(pairs) = same_keys(xs, ys) {
                     return self.pairs(pairs, gives, out);
                 }
-                // As in OPA (`unify` in `v1/ast/unify.go`), a key gives the
-                // other side's variable a value only where that side has it.
+                // As in OPA (`unify` in `v1/ast/unify.go`), a variable in the value of a
+                // key gets a value only if the other side has the same key. The values of
+                // all other keys must already be known.
                 for (xs, ys) in [(xs, ys), (ys, xs)] {
                     let known = constant_keys(ys);
                     let has = |key: &Term| match key {
@@ -355,7 +364,8 @@ impl Lower<'_> {
             }
             _ => {}
         }
-        // Whichever side has a value is matched against the other.
+        // The value of the right side is matched against the left side. If the right side
+        // isn't known and this is `=`, the sides are exchanged.
         match self.attempt(out, |l, out| l.match_to(a, b, out)) {
             Err(Fail::Unsafe(name)) if gives == Gives::Either => match self.match_to(b, a, out) {
                 Err(Fail::Unsafe(_)) => Err(Fail::Unsafe(name)),
@@ -365,13 +375,14 @@ impl Lower<'_> {
         }
     }
 
-    /// Whether one side may give the other its values. In a statement that is
-    /// lowered early (`early.rs`), evaluation makes any two equal.
+    /// Returns whether to let one side give the other its values. This is always so in a
+    /// statement that is lowered early (`early.rs`), whatever the shapes of its sides. The
+    /// sides can still turn out to be different.
     pub(super) fn may_give(&self, a: &Term, b: &Term) -> bool {
         self.loose || may_give(a, b)
     }
 
-    /// Compares two sides of which neither gives the other a value.
+    /// Lowers an equation in which neither side gives the other a value.
     pub(super) fn compared(&mut self, a: &Term, b: &Term, out: &mut Vec<Step>) -> Res<()> {
         let a = self.term(a, out)?;
         let b = self.term(b, out)?;
@@ -379,7 +390,8 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// Makes each pair equal, in whatever order their variables allow.
+    /// Lowers an equation for each pair, in an order in which every variable that is read
+    /// has a value.
     fn pairs(&mut self, pairs: Pairs, gives: Gives, out: &mut Vec<Step>) -> Res<()> {
         let mut left = pairs;
         while !left.is_empty() {
@@ -426,8 +438,9 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// The term as a pattern. A part that takes steps of its own to evaluate
-    /// is left as a variable, and compared `later`.
+    /// Lowers a term to a pattern. A part that needs steps of its own to evaluate becomes a
+    /// variable in the pattern, and is added to `later`. The caller has to compare the two
+    /// after the match.
     pub(super) fn pattern(&mut self, term: &Term, later: &mut Vec<(Var, Term)>) -> Res<Pattern> {
         self.spend(1)?;
         Ok(match term {
@@ -449,8 +462,8 @@ impl Lower<'_> {
                     .collect::<Res<_>>()?,
             ),
             Term::Object(entries) => {
-                // Every key is known before any value is matched, as in OPA: a
-                // value of the same pattern gives none of them its variable.
+                // As in OPA, all keys must be known before any value is matched. A key
+                // can't use a variable that gets its value in the same pattern.
                 let mut keys = Vec::with_capacity(entries.len());
                 for (key, _) in entries {
                     let mut steps = Vec::new();
@@ -499,18 +512,20 @@ fn constants(exprs: &[Expr]) -> Option<Vec<Value>> {
         .collect()
 }
 
-/// Which side of `a = b` or `a := b` may give the other its values.
+/// Which side of `a = b` or `a := b` can give the other its values.
 #[derive(Clone, Copy, PartialEq)]
 enum Gives {
+    /// Each side can give values to the other (`=`).
     Either,
+    /// Only the right side gives values to the left (`:=`).
     Right,
 }
 
 type Pairs<'t> = Vec<(&'t Term, &'t Term)>;
 
-/// Whether the variables in one side of a `=` can get values from the other, as
-/// OPA sees it (`unify` in `v1/ast/unify.go`). In `[x] = {"a": 1}` or `[x, y] =
-/// [1]` they get none, and without another statement they are unsafe.
+/// Returns whether variables on one side of `=` can get values from the other side
+/// according to OPA (`unify` in `v1/ast/unify.go`). In `[x] = {"a": 1}` or
+/// `[x, y] = [1]`, they can't. If no other statement gives them a value, they are unsafe.
 pub(super) fn may_give(a: &Term, b: &Term) -> bool {
     match (a, b) {
         (Term::Const(a), Term::Array(_) | Term::Object(_)) => shaped(b, a),
@@ -520,7 +535,9 @@ pub(super) fn may_give(a: &Term, b: &Term) -> bool {
         (Term::Array(_), Term::Object(_)) | (Term::Object(_), Term::Array(_)) => false,
         (Term::Array(_) | Term::Object(_), Term::Set(_))
         | (Term::Set(_), Term::Array(_) | Term::Object(_)) => false,
-        // An array takes any comprehension on its right, an object none.
+        // An array on the left can get values from any comprehension, and an object from
+        // none. A comprehension on the left can give values only to a right side of the
+        // same type.
         (Term::Object(_), Term::ArrayCompr(..) | Term::SetCompr(..) | Term::ObjectCompr(..))
         | (Term::ArrayCompr(..) | Term::SetCompr(..), Term::Object(_))
         | (Term::SetCompr(..) | Term::ObjectCompr(..), Term::Array(_)) => false,
@@ -528,7 +545,9 @@ pub(super) fn may_give(a: &Term, b: &Term) -> bool {
     }
 }
 
-/// The same for the parts of a term and a constant, all the way down.
+/// Returns whether the arrays and objects in a term have the same shape as the constant, at
+/// all levels, so that the constant can give values to the term's variables. An object's
+/// computed keys and all other terms count as matching.
 fn shaped(term: &Term, value: &Value) -> bool {
     match term {
         Term::Array(items) => value.items().is_some_and(|values| {
@@ -548,8 +567,8 @@ fn shaped(term: &Term, value: &Value) -> bool {
     }
 }
 
-/// The values of two object terms by key, when every key is a constant and
-/// both have the same.
+/// Returns the pairs of values that have the same key in two object terms. Returns `None`
+/// if a key isn't a constant, or if `ys` lacks a key of `xs`.
 pub(super) fn same_keys<'t>(xs: &'t [(Term, Term)], ys: &'t [(Term, Term)]) -> Option<Pairs<'t>> {
     let known = constant_keys(ys);
     let constant = ys.iter().all(|(key, _)| matches!(key, Term::Const(_)));
@@ -560,8 +579,8 @@ pub(super) fn same_keys<'t>(xs: &'t [(Term, Term)], ys: &'t [(Term, Term)]) -> O
     xs.iter().map(pair).collect()
 }
 
-/// The values of an object term by those of its keys that are constants, the
-/// first for each.
+/// Returns the values of an object term by key, for its constant keys only. If a key
+/// occurs several times, its first value counts.
 fn constant_keys(entries: &[(Term, Term)]) -> BTreeMap<&Value, &Term> {
     let mut all = BTreeMap::new();
     for (key, value) in entries {

@@ -1,9 +1,9 @@
-//! Each limit ends an evaluation, with an error of its own.
+//! Tests that each limit ends an evaluation with its own error.
 
 use crate::{answers, empty, p, p_with, refusal};
 use rego_rust::{Engine, EvalCode, Limits, LoadCode, Options, Value, json};
 
-/// The code an evaluation under these limits ends with.
+/// Returns the code of the error that ends an evaluation with these limits.
 #[track_caller]
 fn ends(policy: &str, limits: Limits) -> EvalCode {
     let options = Options::default().with_limits(limits);
@@ -36,14 +36,15 @@ fn values_end_when_their_size_runs_out() {
         "p := net.cidr_expand(\"::ffff:10.0.0.1/31\")",
         "p := net.cidr_expand(\"::/0\")",
         "p := sprintf(\"%999999d %999999d\", [1, 1])",
-        // Each step doubles what it is given.
+        // Each step multiplies the length of the text.
         "a := \"0123456789abcdef\"\nb := replace(a, \"\", a)\nc := replace(b, \"\", b)\np := replace(c, \"\", c)",
     ] {
         assert_eq!(ends(policy, limits), EvalCode::Size, "{policy}");
     }
 }
 
-/// Rules that each hold the one before twice: `x0`, `x1 := [x0, x0]` and on.
+/// Returns rules that each hold the previous rule's value twice: `x0`, `x1 :=
+/// [x0, x0]`, and so on.
 fn doubled(name: &str, times: usize) -> String {
     let mut policy = format!("{name}0 := [\"x\"]\n");
     for i in 1..=times {
@@ -69,7 +70,7 @@ fn a_value_ends_at_the_size_it_would_have_written_out() {
         let code = ends(&format!("{policy}{p}"), Limits::default());
         assert_eq!(code, EvalCode::Size, "{p}");
     }
-    // Under the limit it is a value like others.
+    // A value below the limit works like any other value.
     assert_eq!(
         crate::p(&format!("{}p := count(x20)", doubled("x", 20))),
         "2"
@@ -79,7 +80,7 @@ fn a_value_ends_at_the_size_it_would_have_written_out() {
 #[test]
 fn a_template_string_ends_at_the_size_limit_while_it_is_written() {
     let limits = Limits::default().with_size(1_000_000);
-    // The text is a tenth of the limit.
+    // The length of the text is a tenth of the limit.
     let text = "t := replace(sprintf(\"%100000d\", [1]), \" \", \"a\")\n";
     let one = format!("{text}p := count($\"{{t}}\")");
     assert_eq!(crate::p(&one), "100000");
@@ -87,8 +88,8 @@ fn a_template_string_ends_at_the_size_limit_while_it_is_written() {
     assert_eq!(ends(&many, limits), EvalCode::Size);
 }
 
-/// Text inside a list is quoted as Go quotes it, and what Go does not print is
-/// written as its number.
+/// Text inside a list is quoted as Go quotes it. Characters that Go doesn't
+/// print are written as escapes.
 #[test]
 fn text_in_a_template_string_is_quoted_as_go_does() {
     let policy = r#"p := $"{["\u00ad\u200b\u00a0\u2028é日\u0000\u007f\u0378\ufeff😀\"\\\n\t"]}""#;
@@ -98,7 +99,8 @@ fn text_in_a_template_string_is_quoted_as_go_does() {
 
 #[test]
 fn comparing_large_values_takes_steps() {
-    // Two values of 2 MiB and more, in memory of a few hundred bytes.
+    // Two values with a size of at least 2 MiB, which take a few hundred bytes
+    // of memory.
     let policy = doubled("x", 16) + &doubled("y", 16);
     let limits = Limits::default().with_steps(10_000);
     for p in [
@@ -122,7 +124,7 @@ fn comparing_large_values_takes_steps() {
         let code = ends(&format!("{policy}{p}"), limits);
         assert_eq!(code, EvalCode::Budget, "{p}");
     }
-    // What tells them apart at once takes none.
+    // Comparisons that are decided at once count no steps.
     for p in ["p if x16 != y15", "p if x16 != \"a\"", "p if x16 == x16"] {
         let options = Options::default().with_limits(limits);
         let all = answers(&format!("{policy}{p}"), "{}", &options).map_err(|e| e.code);
@@ -171,8 +173,8 @@ fn strict_mode_ends_at_a_built_in_that_fails() {
     assert_eq!(error.code.as_str(), "eval_type_error");
 }
 
-/// Terms within terms, around a variable that never gets a value: found by
-/// fuzzing, where a row of `-` took twice as long for each one more.
+/// Tests nested terms around a variable that never gets a value. Fuzzing found
+/// that the time to refuse such a policy doubled with each further `-`.
 #[test]
 fn a_nested_term_with_an_unsafe_variable_is_refused_at_once() {
     let nested = |open: &str, close: &str| {
@@ -184,7 +186,8 @@ fn a_nested_term_with_an_unsafe_variable_is_refused_at_once() {
         (nested("[1, ", "]"), LoadCode::UnsafeVar),
         (nested("abs(", ")"), LoadCode::UnsafeVar),
         (nested("{1: ", "}"), LoadCode::UnsafeVar),
-        // Each level could give a variable a value, and be tried again.
+        // Every level could give a variable a value, which could cause another
+        // try.
         (nested("[", ", xs[_], xs[v]]"), LoadCode::UnsafeVar),
         (each_level_binds(60), LoadCode::UnsafeVar),
     ] {
@@ -201,7 +204,7 @@ fn each_level_binds(levels: usize) -> String {
     format!("p if {}x{close}", "[".repeat(levels))
 }
 
-/// A variable that a later term gives its value is still found.
+/// A term can use a variable that gets its value from a later term.
 #[test]
 fn a_later_term_gives_an_earlier_one_its_variable() {
     let policy = "xs := [1, 2]\np := {pair | pair := [[[i]], xs[i]]}";
@@ -213,8 +216,9 @@ fn a_later_term_gives_an_earlier_one_its_variable() {
     );
 }
 
-/// A number's range is told without making its value, which takes 100,000 bits.
-/// 20,000 of these took 1.6 s to read; they take 3 ms.
+/// The range of a number must be checked without computing its value, which can
+/// have about 100,000 bits. For 20,000 numbers of that size, that takes 3 ms
+/// instead of 1.6 s.
 #[test]
 fn numbers_with_large_exponents_are_read_quickly() {
     let started = crate::Clock::start();
@@ -225,7 +229,8 @@ fn numbers_with_large_exponents_are_read_quickly() {
     assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
 }
 
-/// The parser comes back to a number each time it reads a `|` another way.
+/// The parser returns to the number each time it tries another meaning of a
+/// `|`, but must read the digits only once.
 #[test]
 fn a_number_is_read_once_however_often_it_is_parsed() {
     let policy = format!(
@@ -238,7 +243,8 @@ fn a_number_is_read_once_however_often_it_is_parsed() {
     assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
 }
 
-/// The least step limit, exact below 20 and a twentieth off above, under which `p` has an answer.
+/// Returns a limit on steps with which `p` has a result. It is the smallest one
+/// if it is below 20, and otherwise at most a twentieth too high.
 #[track_caller]
 fn steps(policy: &str, input: &str) -> u64 {
     let answers_in = |steps: u64| {
@@ -271,14 +277,15 @@ fn steps(policy: &str, input: &str) -> u64 {
     enough
 }
 
-/// Long numbers: `e` is seven bytes of text and 100,000 bits.
+/// Long numbers: `e` has seven bytes of text and almost 100,000 bits.
 fn long_numbers() -> String {
     let (nines, ones) = ("9".repeat(30_000), "1".repeat(30_000));
     format!(r#"{{"e": 1e30000, "d": {nines}, "f": 0.{ones}, "t": 1e-30000, "s": "{nines}"}}"#)
 }
 
-/// Each of these takes from 0.1 ms to some milliseconds, and counted as a few
-/// steps or as the length of a text.
+/// Each of these calls takes between 0.1 ms and several milliseconds, so the
+/// steps must reflect the length of the numbers and not only the length of
+/// their text.
 #[test]
 fn arithmetic_counts_the_length_of_its_numbers() {
     let input = long_numbers();
@@ -316,7 +323,8 @@ fn arithmetic_counts_the_length_of_its_numbers() {
     }
 }
 
-/// A list of numbers costs what they come to, and is not held to the end.
+/// The steps for a list of numbers are counted while the result is computed, so
+/// the evaluation can end before the list does.
 #[test]
 fn long_sums_and_products_end() {
     let started = crate::Clock::start();
@@ -333,7 +341,7 @@ fn long_sums_and_products_end() {
         let code = error.err().map(|error| error.code);
         assert_eq!(code, Some(EvalCode::Budget), "{call}");
     }
-    // Each number is the square of the one before it.
+    // Each number is the square of the previous one.
     let mut policy = String::from("x0 := input.n[0]\n");
     for i in 1..25 {
         policy += &format!("x{i} := x{0} * x{0}\n", i - 1);
@@ -347,8 +355,10 @@ fn long_sums_and_products_end() {
     assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
 }
 
-/// Comparing, sorting and hashing go by the text: a set of four such numbers
-/// took 10 ms, and so these loops 20 s and more. Ordinary numbers cost what they did, whatever their kind.
+/// Numbers are compared, sorted, and hashed by their text. Computing their
+/// values would take 10 ms for a set of four such numbers, and more than 20 s
+/// for these loops. Ordinary numbers of every kind must not count more steps
+/// because of this.
 #[test]
 fn long_numbers_are_compared_quickly_and_ordinary_ones_cost_nothing_more() {
     let started = crate::Clock::start();
@@ -363,7 +373,8 @@ p := count([1 | some i in numbers.range(1, 2000)
     assert_eq!(all, ["2000"]);
     assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 
-    // What each cost before the length of a number counted.
+    // The steps of calls on ordinary numbers, from before the length of a
+    // number counted. They must stay the same.
     for (call, count) in [
         ("1 + 2", 2),
         ("0.1 + 0.2", 2),
@@ -382,8 +393,8 @@ p := count([1 | some i in numbers.range(1, 2000)
     }
 }
 
-/// One long text may stand in a list any number of times, and texts that are
-/// alike are compared to their ends.
+/// A long text can occur many times in a list, and equal texts are compared to
+/// their ends.
 #[test]
 fn sorting_and_sets_count_the_texts_they_compare() {
     let input = format!(r#"{{"s": "{}"}}"#, "a".repeat(1_000_000));
@@ -399,9 +410,9 @@ fn sorting_and_sets_count_the_texts_they_compare() {
     assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
 }
 
-/// Exponents at the ends of 64 bits, where a sum with a length would overflow.
-/// The tests check for that. Zero may have any exponent, as in OPA. The
-/// others are refused.
+/// Tests exponents at the limits of 64 bits, where adding a length would
+/// overflow. Test builds check for overflows. Zero can have any exponent, as in
+/// OPA. All other numbers with such exponents are refused.
 #[test]
 fn exponents_at_the_ends_of_64_bits_are_read_without_an_overflow() {
     let most = "9223372036854775807";
@@ -439,14 +450,16 @@ fn exponents_at_the_ends_of_64_bits_are_read_without_an_overflow() {
             assert!(json::parse(&format!("[{text}]")).is_err(), "{text}");
             assert!(!refusal(&format!("p := {text}")).is_empty(), "{text}");
             let input = format!(r#"{{"t": "{text}"}}"#);
-            // OPA takes some of them for a zero.
+            // OPA reads some of these as zero.
             for call in ["json.unmarshal", "to_number"] {
                 let policy = format!("p := {call}(input.t)");
                 let error = answers(&policy, &input, &Options::default()).expect_err(&text);
                 assert_eq!(error.code, EvalCode::Size, "{call} {text}");
             }
             assert_eq!(p_with("p := units.parse(input.t)", &input), "undefined");
-            // Valid by its grammar, and a `float64` to YAML.
+            // The text is valid JSON. In YAML, a number that is too small for a
+            // `float64` is zero with its sign, and one that is too large is a
+            // string.
             assert_eq!(p_with("p := json.is_valid(input.t)", &input), "true");
             let got = p_with("p := yaml.unmarshal(input.t)", &input);
             let is_small = power.starts_with('-');
@@ -472,8 +485,8 @@ fn an_annotation_that_nests_too_deep_is_not_called_wrong_yaml() {
     assert_eq!(error.code, LoadCode::TooLarge, "{error}");
 }
 
-/// Its value was built before it was refused, for no steps: 20 seconds for a
-/// million of the first.
+/// The steps are counted before the number is computed. When they weren't, a
+/// million calls like the first one took 20 seconds and counted no steps.
 #[test]
 fn a_hexadecimal_text_is_measured_before_it_is_read() {
     let limits = Limits::default().with_steps(1000);
@@ -488,8 +501,9 @@ fn a_hexadecimal_text_is_measured_before_it_is_read() {
     assert!(took.as_secs() < 10, "{took:?}");
 }
 
-/// 20,000 rows against a pattern of 10,000 keys took 41 seconds, for the steps
-/// of 20,000 variables.
+/// Matching counts the length of the pattern. Otherwise, matching 20,000 rows
+/// against a pattern of 10,000 keys takes 41 seconds, and only counts the steps
+/// for 20,000 variables.
 #[test]
 fn a_match_counts_the_length_of_its_pattern() {
     let list = |of: &dyn Fn(usize) -> String| (0..1000).map(of).collect::<Vec<_>>().join(", ");
@@ -514,8 +528,8 @@ fn a_match_counts_the_length_of_its_pattern() {
     }
 }
 
-/// What a parser holds beside the values counts, so the least size that a text needs is
-/// above what its value takes.
+/// The memory that a parser needs in addition to the values counts, so the
+/// smallest sufficient limit is larger than the size of the value.
 #[test]
 fn what_a_parser_holds_counts_in_the_size() {
     let options = |size| Options::default().with_limits(Limits::default().with_size(size));
@@ -545,14 +559,51 @@ fn what_a_parser_holds_counts_in_the_size() {
     let rules = format!("package a\n{}", "a if b\n".repeat(1000));
     let rules = needs(r#"rego.parse_module("a", input.given)"#, rules.into());
     assert!(rules > 2_000_000, "{rules}");
-    // Here 700 KB.
+    // The value alone needs 700 KB.
     let line = format!("package a\na if {{{}b}}\n", "b;".repeat(1000));
     let line = needs(r#"rego.parse_module("a", input.given)"#, line.into());
     assert!(line > 900_000, "{line}");
     if cfg!(any(feature = "crypto", feature = "fips")) {
-        // The token alone needs 41 KB. Its payload is there as JSON too until it is signed.
+        // The token alone needs 41 KB. Until it is signed, its payload also
+        // exists as JSON.
         let sign = r#"io.jwt.encode_sign({"alg": "HS256"}, {"a": input.given}, {"kty": "oct", "k": "bWFkZS11cC1zZWNyZXQ"})"#;
         let token = needs(sign, "a".repeat(30_000).into());
         assert!(token > 60_000, "{token}");
+    }
+}
+
+/// Tests that a policy with too many nested bodies is refused, and doesn't overflow
+/// the stack. The limit must apply to each way to nest a body.
+#[test]
+fn deeply_nested_bodies_are_refused() {
+    const IMPORTS: &str = "import future.keywords.not\nimport future.keywords.and\n\
+                           import future.keywords.or\n\n";
+    let kinds = [
+        ("every x in [1] { x == 1; ", "true", " }"),
+        ("every x in [1] { ", "x == 1", "; x == 1 }"),
+        ("not { ", "false", " }"),
+        ("x := [y | y := 1; ", "true", "]"),
+        ("every x in [y | y := 1; ", "true", "] { x == 1 }"),
+        ("count([1 | ", "true", "]) == 1"),
+        ("true and { ", "true", " }"),
+        ("{ ", "true", " } or true"),
+        ("not (", "true", ")"),
+    ];
+    for (open, middle, close) in kinds {
+        let load = |levels: usize| {
+            let body = format!("{}{middle}{}", open.repeat(levels), close.repeat(levels));
+            let policy = format!("package t\n\n{IMPORTS}p if {{ {body} }}\n");
+            std::thread::Builder::new()
+                .stack_size(1024 * 1024)
+                .spawn(move || Engine::load(&[("t.rego", &policy)]).map(|_| ()))
+                .expect("a thread starts")
+                .join()
+                .expect("the policy is read")
+        };
+        assert!(load(50).is_ok(), "{open}: {:?}", load(50));
+        for levels in [1_000, 20_000] {
+            let error = load(levels).expect_err("the policy is refused");
+            assert_eq!(error.code, LoadCode::TooLarge, "{open}: {error}");
+        }
     }
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Holds THIRD-PARTY.md against the sources: each file whose first comment names
-# a project whose code or behaviour it follows is on the page, and each file on
-# the page is there.
+# Compares THIRD-PARTY.md with the sources. If the first comment of a file in
+# src or examples contains one of the names below, the page must list the file.
+# Each Rust or JSON file that the page lists must exist.
 set -eu
 cd "$(dirname "$0")/.."
 page=THIRD-PARTY.md

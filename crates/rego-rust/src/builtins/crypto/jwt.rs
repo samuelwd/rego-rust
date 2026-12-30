@@ -1,12 +1,13 @@
-//! JSON Web Tokens as OPA 1.22.2 reads, checks and signs them.
+//! Decodes, verifies, and signs JSON Web Tokens like OPA 1.22.2.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/tokens>
-//! After `v1/topdown/tokens.go`, whose order of steps this keeps.
+//! Follows `v1/topdown/tokens.go`, with the same order of steps.
 //!
-//! A token never says how it is checked. In `io.jwt.verify_*` the function
-//! names the algorithm. In `io.jwt.decode_verify` the header names it, and it
-//! holds only for a key of that algorithm's own kind: a public key is never
-//! used as a secret, and `none` is no algorithm. Keys come from the policy
-//! alone: `jwk`, `jku`, `x5u` and `x5c` in a header mean nothing.
+//! A token can't choose freely how it's verified. In `io.jwt.verify_*`, the
+//! function determines the algorithm. In `io.jwt.decode_verify`, the header
+//! names the algorithm, but the algorithm is used only with a key of the
+//! matching kind: a public key is never used as a secret, and `none` isn't
+//! supported. Keys come only from the policy: `jwk`, `jku`, `x5u`, and `x5c` in
+//! a header are ignored.
 
 use super::jwk::{self, Jwk, Material};
 use super::keys::{self, Public};
@@ -28,7 +29,7 @@ struct Token<'a> {
     header: &'a str,
     payload: &'a str,
     signature: &'a str,
-    /// `header.payload`, which is what was signed.
+    /// `header.payload`, which is the signed text.
     signed: &'a str,
 }
 
@@ -45,8 +46,8 @@ fn split(token: &str) -> Result<Token<'_>, Failure> {
     }
 }
 
-/// A part's text, which must be a JSON object. The last of two members with
-/// one name counts, as in Go.
+/// Parses a part's text, which must be a JSON object. As in Go, the last of
+/// several members with the same name is used.
 fn parsed(context: &mut Context, part: &Value) -> Out {
     match jsons::read_json(context, part.as_str().unwrap_or_default())? {
         Ok(value @ Value(Repr::Object(_))) => Ok(value),
@@ -55,7 +56,7 @@ fn parsed(context: &mut Context, part: &Value) -> Out {
     }
 }
 
-/// A part's text. Go reads each byte that is no UTF-8 as U+FFFD.
+/// Decodes a part to text. As in Go, each byte that isn't UTF-8 becomes U+FFFD.
 fn part(encoded: &str) -> Out {
     Ok((&*runes::shown(&from_base64url(encoded)?)).into())
 }
@@ -77,7 +78,7 @@ pub fn decode(context: &mut Context, args: &[Value]) -> Out {
         let header = token.header(context)?;
         let payload = part(token.payload)?;
         match header.get_str("cty") {
-            // The payload is a token of its own, in quotes perhaps.
+            // The payload is itself a token, which may be in quotes.
             Some(Value(Repr::String(cty, _))) if &**cty == "JWT" => {
                 context.tick(1 + token.payload.len() as u64 / 16)?;
                 let inner = payload.as_str().unwrap_or_default();
@@ -94,13 +95,14 @@ pub fn decode(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// The members of a header that OPA looks at.
+/// The members of a header that OPA uses.
 #[derive(Default)]
 struct Header<'a> {
     alg: &'a str,
     kid: &'a str,
     cty: &'a str,
-    /// Whether `crit` names a member OPA does not know.
+    /// Whether `crit` names a member that the header has but OPA doesn't
+    /// support.
     unknown: bool,
 }
 
@@ -119,7 +121,7 @@ fn read_header(header: &Value) -> Result<Header<'_>, Failure> {
                     return failed("crit: must be a list");
                 };
                 let list = value.items().unwrap_or_default();
-                // OPA stops at the first name that is not text.
+                // OPA stops at the first name that isn't a string.
                 let named: Vec<&str> = list.iter().map_while(Value::as_str).collect();
                 if named.is_empty() {
                     return failed("crit: must be a nonempty list");
@@ -140,22 +142,23 @@ fn read_header(header: &Value) -> Result<Header<'_>, Failure> {
     Ok(out)
 }
 
-/// A key a token may be checked with.
+/// A key for verifying a token.
 struct Key {
-    /// Empty when the key names none: a certificate, or a key with no `alg`.
+    /// Empty for a certificate, a public key in PEM, or a JWK without `alg`.
     alg: String,
     kid: String,
     material: Material,
 }
 
-/// The algorithms OPA documents.
+/// The algorithms that OPA documents.
 const SIGNING: [&str; 13] = [
     "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "HS256",
     "HS384", "HS512", "EdDSA",
 ];
 
-/// The keys in a certificate, a public key, a JWK or a set of them. A key for
-/// something other than signing is passed over.
+/// Reads the keys from a certificate, a public key, a JWK, or a JWK set. A JWK
+/// whose `alg` is known but isn't in `SIGNING` is ignored. An unknown `alg` is
+/// an error.
 fn read_keys(context: &mut Context, text: &str) -> Result<Vec<Key>, Failure> {
     if let Some((block, rest)) = pem::decode(context, text.as_bytes())? {
         if !rest.is_empty() {
@@ -166,7 +169,8 @@ fn read_keys(context: &mut Context, text: &str) -> Result<Vec<Key>, Failure> {
             b"PUBLIC KEY" => Some(keys::pkix(context, &block.bytes)?),
             _ => return failed("failed to extract a Key from the PEM certificate"),
         };
-        // A key of a kind Go does not know checks nothing.
+        // If Go doesn't support the kind of key, the key verifies nothing.
+        // X25519 keys have the same effect, so one stands in for it.
         return Ok(vec![Key {
             alg: String::new(),
             kid: String::new(),
@@ -183,8 +187,10 @@ fn read_keys(context: &mut Context, text: &str) -> Result<Vec<Key>, Failure> {
     Ok(kept.collect())
 }
 
-/// Tries the key a token names by `kid`, or else each key in turn. A key that
-/// this engine cannot use ends the evaluation only when no other key fits.
+/// Tries only the key that the token names by `kid`, whatever the key's `alg`
+/// is. If there's no such key, tries each key in turn that has the token's
+/// `alg` or none. In that case, a key that this engine can't use ends the
+/// evaluation only if no other key verifies the token.
 fn any_key(
     keys: &[Key],
     header: &Header<'_>,
@@ -219,7 +225,7 @@ fn verify(context: &mut Context, args: &[Value], scheme: Scheme) -> Out {
     let signed = token.signed.as_bytes();
     let valid = any_key(&keys, &header, |key| match &key.material {
         Material::Public(key) => sign::verify(context, key, scheme, signed, &signature),
-        // These functions take public keys alone.
+        // These functions accept only public keys.
         Material::Private(_) | Material::Mac(_) => Ok(false),
     })?;
     Ok(valid.into())
@@ -258,9 +264,10 @@ verifiers! {
     verify_eddsa verify Scheme::Ed25519;
 }
 
-/// What an algorithm's name stands for. OPA's library also knows each by a
-/// longer name, and a token may use it. `none` is not here, nor is `EDDSA`: the
-/// library knows that name, and then finds that no key fits it.
+/// Returns the scheme for the name of an algorithm. OPA's library also accepts
+/// a longer name for each, which a token may use. `none` isn't supported.
+/// Neither is `EDDSA`: the library accepts this name, but then finds no key for
+/// it.
 fn scheme_of(alg: &str) -> Option<Scheme> {
     use Hash::{Sha256, Sha384, Sha512};
     Some(match alg {
@@ -289,7 +296,7 @@ struct Constraints<'a> {
     alg: &'a str,
     iss: &'a str,
     aud: &'a str,
-    /// In nanoseconds since 1970.
+    /// Nanoseconds since 1970.
     time: Option<f64>,
 }
 
@@ -335,8 +342,8 @@ fn constraints<'a>(context: &mut Context, args: &'a [Value]) -> Result<Constrain
     }
 }
 
-/// Checks a signature by the algorithm the header names, which must be one of
-/// the key's own kind.
+/// Verifies a signature with the algorithm that the header names. Returns false
+/// if the key is of a different kind than the algorithm needs.
 fn signed_by(
     context: &mut Context,
     key: &Material,
@@ -356,7 +363,7 @@ fn signed_by(
             &own
         }
     };
-    // Here a signature must be just as long as the curve has it.
+    // Here, the signature must have exactly the length for the curve.
     if let Public::Ec { curve, .. } = key
         && signature.len() != 2 * curve.size()
     {
@@ -420,7 +427,7 @@ pub fn decode_verify(context: &mut Context, args: &[Value]) -> Out {
     }
 }
 
-/// Whether the claims are what the constraints ask, at the time `now`.
+/// Returns whether the claims meet the constraints at the time `now`.
 fn holds(constraints: &Constraints<'_>, now: f64, payload: &Value) -> Result<bool, Failure> {
     if !constraints.iss.is_empty() {
         match payload.get_str("iss") {
@@ -432,7 +439,8 @@ fn holds(constraints: &Constraints<'_>, now: f64, payload: &Value) -> Result<boo
     }
     let meant = |aud: &Value| aud.as_str() == Some(constraints.aud);
     let aud = match payload.get_str("aud") {
-        // A token for somebody is refused when nobody is named here.
+        // Without a constraint, `constraints.aud` is empty, so a token with an
+        // audience is refused unless the audience is the empty string.
         Some(aud @ Value(Repr::Array(_))) => aud.items().unwrap_or_default().iter().any(meant),
         Some(aud) => meant(aud),
         None => constraints.aud.is_empty(),
@@ -440,7 +448,8 @@ fn holds(constraints: &Constraints<'_>, now: f64, payload: &Value) -> Result<boo
     if !aud {
         return Ok(false);
     }
-    // Seconds, as the shortest decimal that is this `f64`, as OPA has it.
+    // As in OPA, the time is converted to seconds, and then to the shortest
+    // decimal number that represents this `f64`.
     let Some(now) = Number::parse(&(now / 1e9).to_string()) else {
         return failed("token time constraint: out of range");
     };
@@ -449,7 +458,8 @@ fn holds(constraints: &Constraints<'_>, now: f64, payload: &Value) -> Result<boo
         Some(Value(Repr::Number(time))) => Ok(Some(now.cmp(time))),
         Some(_) => failed(format!("{name} value must be a number")),
     };
-    // A token has ended at its `exp`, and has begun at its `nbf`.
+    // A token is no longer valid at the time `exp`, and is already valid at the
+    // time `nbf`.
     if claim("exp")?.is_some_and(|order| order != Ordering::Less) {
         return Ok(false);
     }
@@ -464,7 +474,8 @@ pub fn encode_sign(context: &mut Context, args: &[Value]) -> Out {
         parts.push(part);
     }
     let (header, payload) = (bounded(&parts, 0)?, bounded(&parts, 1)?);
-    // The key is not written out, as its text could not be cleared.
+    // The key isn't converted to JSON text, because that text couldn't be
+    // cleared from memory.
     let key = First::of(context, &args[2])?;
     let keys = jwk::read(context, &key)?;
     signed(context, &keys, header, payload)
@@ -476,12 +487,12 @@ pub fn encode_sign_raw(context: &mut Context, args: &[Value]) -> Out {
     signed(context, &keys, header, payload)
 }
 
-/// As deep as OPA's library reads the header of `io.jwt.encode_sign_raw`, whose
-/// deepest value lies in fewer lists and objects than this.
+/// The limit on the nesting of the header of `io.jwt.encode_sign_raw` in OPA's
+/// library. The deepest value must be inside fewer lists and objects than this.
 const MAX_HEADER_DEPTH: u16 = 300;
 
-/// A header as OPA's library passes over it: it looks at no number and at no
-/// escape, so each is made a plain one here.
+/// Replaces the numbers and escapes in a header with valid ones. OPA's library
+/// skips over them without checking them.
 fn loosely(header: &str) -> String {
     let words = ["nan", "NaN", "NAN", "inf", "Inf", "INF"];
     let header = words
@@ -522,7 +533,7 @@ fn signed(context: &mut Context, keys: &[Jwk], header: &str, payload: &str) -> O
     if !matches!(read.json, Json::Object(_)) || !read.alone || read.depth >= MAX_HEADER_DEPTH {
         return failed(HEADER);
     }
-    // The first of a name given twice, as OPA has it here.
+    // If a member is repeated, OPA uses the first one here.
     let first = |name: &str| {
         let mut entries = read.json.entries().iter();
         entries.find(|(k, _)| k == name)?.1.as_text()

@@ -1,4 +1,4 @@
-//! What a policy asks of `http.send`, read as OPA reads it.
+//! Reads the request object of `http.send` as OPA does.
 
 use super::{Kind, Made, Unsent};
 use crate::builtins::{Context, Failure, time};
@@ -40,13 +40,13 @@ const KEYS: [&str; 28] = [
     "url",
 ];
 
-/// OPA's default time for one request.
+/// OPA's default timeout for one request.
 const TIME: Duration = Duration::from_secs(5);
 
-/// How long an engine keeps a response.
+/// How long an engine caches a response.
 #[derive(Clone, Copy, Debug)]
 pub enum Keep {
-    /// As its headers say.
+    /// As long as the response's headers allow.
     ByHeaders,
     Seconds(i32),
 }
@@ -56,7 +56,7 @@ pub struct Request {
     pub method: String,
     pub headers: BTreeMap<String, String>,
     pub body: Vec<u8>,
-    /// No longer than the evaluation's own time when there is none.
+    /// `None` means that only the evaluation's own limit applies.
     pub time: Option<Duration>,
     pub retries: u32,
     pub follows: bool,
@@ -70,7 +70,8 @@ pub struct Request {
 pub struct Tls {
     pub unverified: bool,
     pub server_name: String,
-    /// The authorities the policy trusts, and whether the usual ones too.
+    /// The certificate authorities that the policy trusts. `with_usual` adds
+    /// the default ones.
     pub authorities: String,
     pub with_usual: bool,
     pub certificate: String,
@@ -88,8 +89,8 @@ fn operand<T>(message: &str, names: &str) -> Made<T> {
     })
 }
 
-/// The request as answers are kept by: without the headers it says to leave
-/// out.
+/// Returns the request as a cache key, without the headers that
+/// `cache_ignored_headers` lists.
 pub fn key(given: &Value) -> Made<Value> {
     let mut fields = given.pairs().unwrap_or_default().to_vec();
     fields.retain(|(name, _)| name.as_str() != Some("cache_ignored_headers"));
@@ -111,15 +112,15 @@ pub fn key(given: &Value) -> Made<Value> {
     Ok(Value::object(fields))
 }
 
-/// A value as Rego writes it, for a message or to be read. It can be longer
-/// than the evaluation may write.
+/// Writes a value as Rego does. Fails if the text exceeds the size that the
+/// evaluation has left.
 fn written(context: &Context, value: &Value) -> Made<String> {
     let mut out = context.buffer();
     let done = value.write_term(&mut out).map(|()| out.done());
     done.map_err(too_long)
 }
 
-/// The same as JSON.
+/// Writes a value as JSON, with the same limit.
 fn as_json(context: &Context, value: &Value) -> Made<String> {
     json::write(value, &json::Layout::default(), context.buffer()).map_err(too_long)
 }
@@ -128,7 +129,7 @@ fn too_long(error: Fault) -> Unsent {
     Unsent::limit(error.code, error.message)
 }
 
-/// `strconv.ParseBool` of the value as Rego writes it.
+/// Applies Go's `strconv.ParseBool` to the value as Rego writes it.
 fn switch(context: &Context, value: &Value) -> Made<bool> {
     let text = written(context, value)?;
     match (value, &*text) {
@@ -147,7 +148,7 @@ fn field(value: &Value, name: &str) -> Made<bool> {
     }
 }
 
-/// A name the way Go writes it: `x-api-key` is `X-Api-Key`.
+/// Returns a header's name as Go writes it: `x-api-key` becomes `X-Api-Key`.
 fn canonical(name: &str) -> String {
     let is_token = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
     if name.is_empty() || !name.bytes().all(is_token) {
@@ -177,7 +178,7 @@ fn headers(context: &Context, value: &Value) -> Made<BTreeMap<String, String>> {
             Some(name) => name.to_owned(),
             None => as_json(context, name)?,
         });
-        // Go writes these from the body, whatever a policy says.
+        // Go sets these headers itself, whatever the policy says.
         if !["Content-Length", "Transfer-Encoding", "Trailer"].contains(&&*name) {
             out.insert(name, value.into());
         }
@@ -237,7 +238,7 @@ impl Request {
     }
 
     fn set(&mut self, context: &mut Context, name: &str, value: &Value) -> Made<()> {
-        // OPA takes the quotes off every string.
+        // As in OPA, quotation marks around a string are removed.
         let text = value.as_str().map(|text| text.trim_matches('"'));
         let must_be_text = matches!(name, "method" | "url" | "raw_body")
             || name.starts_with("tls_")
@@ -250,7 +251,8 @@ impl Request {
             "method" => self.method = text().to_uppercase(),
             "url" => self.url = text(),
             "enable_redirect" => self.follows = switch(context, value)?,
-            // `raw_body` comes later and counts more.
+            // The fields are sorted, so `raw_body` comes later and replaces
+            // `body`.
             "body" => self.body = as_json(context, value)?.into_bytes(),
             "raw_body" => self.body = text().into_bytes(),
             "headers" => self.headers = headers(context, value)?,
@@ -285,7 +287,7 @@ impl Request {
     }
 }
 
-/// Whether, and how, an engine keeps the response.
+/// Returns whether the engine caches the response, and for how long.
 fn keep(context: &Context, given: &Value) -> Made<Option<Keep>> {
     let is_on = |name: &str| given.get_str(name).map_or(Ok(false), |v| field(v, name));
     let cache = is_on("cache")?;
@@ -316,7 +318,8 @@ fn keep(context: &Context, given: &Value) -> Made<Option<Keep>> {
     }
 }
 
-/// Nanoseconds, or a time as Go writes it. None at all is no limit to OPA.
+/// Reads a timeout, in nanoseconds or as a Go duration. As in OPA, 0 means no
+/// timeout.
 fn timeout(context: &mut Context, value: &Value) -> Made<Option<Duration>> {
     let ns = match value {
         Value(Repr::Number(number)) => number.to_i64(),
@@ -346,7 +349,7 @@ fn timeout(context: &mut Context, value: &Value) -> Made<Option<Duration>> {
             invalid(format!("invalid timeout value {value}"))
         }
         Some(0) => Ok(None),
-        // One in the past has run out before it began.
+        // A negative timeout has already expired.
         Some(ns) => Ok(Some(Duration::from_nanos(u64::try_from(ns).unwrap_or(0)))),
     }
 }

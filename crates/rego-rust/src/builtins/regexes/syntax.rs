@@ -1,24 +1,26 @@
-//! After Go 1.27's `regexp/syntax`: reads a pattern as Go does, and writes it
-//! for the `regex` crate.
+//! Parses a pattern as Go 1.27's `regexp/syntax` does, and rewrites it for the
+//! `regex` crate.
 //! <https://pkg.go.dev/regexp/syntax>
 //!
-//! The two syntaxes look alike and mean other things in many places, so that a
-//! pattern is never handed on as it stands. It is read whole, by Go's rules and
-//! with Go's errors, and written anew in the few forms that mean the same to the
-//! crate: characters by their number, classes as ranges, groups without names,
-//! and no flag that reaches further than the part it stands at.
+//! The two syntaxes look alike, but differ in meaning in many places. A pattern is
+//! therefore never passed to the crate unchanged. It is parsed completely, by
+//! Go's rules and with Go's error messages, and written again using only forms
+//! that mean the same to the crate: characters by their number, classes as
+//! ranges, groups without names, and flags that apply only to the part they
+//! belong to.
 
 use super::unicode;
 use std::fmt::Write as _;
 
-/// The most a repetition may ask for in Go, nested ones multiplied.
+/// The highest repetition count that Go accepts. The counts of nested
+/// repetitions are multiplied.
 const MAX_REPEAT: u64 = 1000;
-/// How high Go lets the tree of a pattern grow.
+/// The largest height of a pattern's syntax tree in Go.
 const MAX_HEIGHT: usize = 1000;
-/// How many instructions Go lets a pattern have.
+/// The largest number of instructions of a pattern in Go.
 const MAX_SIZE: u64 = 128 * 1024 * 1024 / 40;
 
-/// Flags as they stand at one place of a pattern.
+/// The flags that apply at a position in a pattern.
 #[derive(Clone, Copy, Default)]
 struct Flags {
     fold: bool,
@@ -27,43 +29,47 @@ struct Flags {
     lazy: bool,
 }
 
-/// A pattern for the crate, with what is known of it.
+/// A pattern rewritten for the crate, and its properties.
 pub struct Written {
     pub text: String,
-    /// Whether the text has the groups as such.
+    /// Whether the text contains the capturing groups.
     pub groups: bool,
-    /// Each group's name by its number, the first the whole match's.
+    /// The name of each group, by its number. The first entry is for the whole
+    /// match.
     pub names: Vec<Option<Box<str>>>,
-    /// About how many instructions it has, as Go counts them.
+    /// The approximate number of instructions, as Go counts them.
     pub size: u64,
-    /// How high its tree is.
+    /// The height of the syntax tree.
     pub height: usize,
-    /// How many bytes can follow a match before it is certain where the match
-    /// ends, when there is a most.
+    /// The largest number of bytes that can follow a match before it is certain
+    /// where the match ends, or `None` if there is no limit.
     pub ahead: Option<u64>,
-    /// It has a `\B`, which the crate takes on bytes alone.
+    /// Whether the pattern uses Go's ASCII `\B` assertion, which requires
+    /// the crate's byte-oriented regular expressions.
     pub bytes: bool,
-    /// It has a `\p{LC}` under `(?i)`. Go leaves U+0345 out of that, though
-    /// another case of it is in, which the crate cannot say.
+    /// Whether the pattern contains a `\p{LC}` under `(?i)`. Go doesn't match
+    /// U+0345 there, although the class contains another case of that
+    /// character. The crate can't express this.
     pub cased: bool,
-    /// What the crate has to do with it before it compiles.
+    /// The cost for the crate to parse the pattern.
     pub cost: Cost,
 }
 
-/// What it takes the crate to read a pattern, as it was measured. The crate
-/// limits what a pattern is compiled to, and neither this nor the time for it.
+/// The measured cost for the crate to parse a pattern. The crate limits the
+/// size of a compiled pattern, but neither the memory nor the time for parsing.
 #[derive(Clone, Copy, Default)]
 pub struct Cost {
-    /// The most bytes that its tree takes, with every range of every class.
+    /// The largest size of the syntax tree in bytes, with every range of every
+    /// class.
     pub held: u64,
-    /// The steps to count each time it is read.
+    /// The steps to count each time the pattern is parsed.
     pub steps: u64,
 }
 
 impl Cost {
-    /// Adds a part, and so many bytes of text for the crate. It puts the first
-    /// texts that can match beside those of the part before, but for a
-    /// character by itself.
+    /// Adds a part with so many bytes of text for the crate. The crate combines
+    /// the first texts that the part can match with those of the part before.
+    /// This costs more steps, unless the part is a single character (`alone`).
     pub fn part(&mut self, text: usize, alone: bool) {
         let text = text as u64;
         let own = if alone { 4 } else { 16 };
@@ -71,8 +77,8 @@ impl Cost {
         self.steps = self.steps.saturating_add(own + text / 2);
     }
 
-    /// Adds a class with so many ranges, and with `(?i)` so many characters that
-    /// the crate goes through one by one.
+    /// Adds a class with so many ranges. With `(?i)`, `characters` is the number of
+    /// characters that the crate visits one by one.
     fn class(&mut self, ranges: u32, characters: u32, fold: bool) {
         let (ranges, characters) = (u64::from(ranges), u64::from(characters));
         let (twice, folded) = if fold { (2, characters / 8) } else { (1, 0) };
@@ -81,12 +87,12 @@ impl Cost {
     }
 }
 
-/// Why a pattern is not read.
+/// The reason why a pattern can't be used.
 #[derive(Debug)]
 pub enum Fault {
-    /// Go refuses it too, with this message.
+    /// Go refuses the pattern too, with this message.
     Go(String),
-    /// Its tree would take more than it may.
+    /// The syntax tree would exceed a limit.
     Large,
 }
 
@@ -97,8 +103,8 @@ impl From<String> for Fault {
 }
 
 impl Written {
-    /// One that is written for the crate already, and asked only whether it
-    /// matches.
+    /// Makes a pattern from text that is already written for the crate and is
+    /// used only to check for a match.
     pub fn done(text: String, cost: Cost, size: usize, height: usize) -> Written {
         Written {
             text,
@@ -114,8 +120,8 @@ impl Written {
     }
 }
 
-/// How a part's text holds together: whether more may be written before and
-/// after it, and whether a repetition may.
+/// How a part's text binds. This determines whether the text needs a group
+/// around it before other text or a repetition is added.
 #[derive(Clone, Copy, PartialEq)]
 enum Hold {
     One,
@@ -123,27 +129,29 @@ enum Hold {
     Choice,
 }
 
-/// A part of a pattern, written.
+/// A part of a pattern, rewritten for the crate.
 struct Part {
     text: String,
     hold: Hold,
-    /// The crate's `i` is to be on around it.
+    /// Whether the crate's `i` flag must be set for the part.
     fold: bool,
     size: u64,
     height: usize,
-    /// The product of the repetitions in it.
+    /// The product of the nested repetition counts.
     times: u64,
-    /// Whether nothing at all is enough for it.
+    /// Whether the part can match the empty text.
     empty: bool,
-    /// The most bytes it takes, when there is a most.
+    /// An upper bound on the match length in bytes, or `None` if no bound
+    /// is known.
     longest: Option<u64>,
-    /// The most bytes from any place in it to where it can end, or cannot match
-    /// any more.
+    /// The largest number of bytes from any position in the part to a position
+    /// where a match can end, or where no match is possible anymore. `None` if
+    /// there is no limit.
     ahead: Option<u64>,
 }
 
 impl Part {
-    /// What stands for one character.
+    /// Makes a part that matches one character.
     fn one(text: impl Into<String>, fold: bool) -> Part {
         Part {
             text: text.into(),
@@ -158,7 +166,8 @@ impl Part {
         }
     }
 
-    /// What stands for a place between two characters.
+    /// Makes a part that matches a position and no characters, such as the start
+    /// of the text.
     fn place(text: &str) -> Part {
         Part {
             longest: Some(0),
@@ -167,7 +176,7 @@ impl Part {
         }
     }
 
-    /// Nothing yet, to which others are added.
+    /// Makes an empty part, to which others are added.
     fn none(hold: Hold, size: u64) -> Part {
         Part {
             hold,
@@ -176,7 +185,8 @@ impl Part {
         }
     }
 
-    /// The text to be put in a row with others, or before a repetition.
+    /// Returns the text, in a group if one is needed before the text is joined
+    /// with others or, if `repeated` is true, before a repetition is appended.
     fn closed(&mut self, repeated: bool) -> &mut String {
         if self.fold {
             self.wrap("(?i:");
@@ -192,7 +202,7 @@ impl Part {
         (self.hold, self.fold) = (Hold::One, false);
     }
 
-    /// Counts a part that is below this one.
+    /// Adds the size, height, and repetitions of a part inside this one.
     fn add(&mut self, below: &Part) {
         self.size += below.size;
         self.height = self.height.max(below.height + 1);
@@ -200,20 +210,20 @@ impl Part {
     }
 }
 
-/// A group that is open: the choices before the last `|`, and what is after it.
+/// An open group: the choices before the last `|`, and the parts after it.
 struct Open {
     captures: bool,
-    /// The flags before it, which hold again after it.
+    /// The flags before the group. They apply again after the group.
     flags: Flags,
     choices: Vec<Part>,
     row: Vec<Part>,
 }
 
 struct Reader<'p> {
-    /// Whether the text for the crate has the groups as such.
+    /// Whether the text for the crate contains the capturing groups.
     groups: bool,
     all: &'p str,
-    /// What is still to be read.
+    /// The text that is still to be parsed.
     rest: &'p str,
     flags: Flags,
     open: Vec<Open>,
@@ -223,11 +233,13 @@ struct Reader<'p> {
     cost: Cost,
 }
 
-/// Reads a pattern in Go's syntax, whose tree may take so many bytes. Without `groups`,
-/// the text for the crate has none that keeps its place.
+/// Parses a pattern in Go's syntax. Its syntax tree may take `most` bytes. If `groups`
+/// is false, the text for the crate contains no capturing groups.
 ///
 /// # Errors
-/// With Go's message, when Go refuses the pattern.
+///
+/// Returns Go's message if Go refuses the pattern, or [`Fault::Large`] if the pattern
+/// exceeds a limit.
 pub fn read(pattern: &str, groups: bool, most: u64) -> Result<Written, Fault> {
     let mut reader = Reader {
         groups,
@@ -241,7 +253,8 @@ pub fn read(pattern: &str, groups: bool, most: u64) -> Result<Written, Fault> {
         cost: Cost::default(),
     };
     reader.start(false);
-    // Where the last repetition began, when it was the last thing read.
+    // The text from the last repetition on, if a repetition was the last thing
+    // parsed.
     let mut last: Option<&str> = None;
     while let Some(c) = reader.rest.chars().next() {
         let before = reader.rest;
@@ -272,7 +285,7 @@ fn fault(what: &str, at: &str) -> String {
     format!("error parsing regexp: {what}: `{at}`")
 }
 
-/// What was read between two places.
+/// Returns the text between two positions.
 fn between<'p>(before: &'p str, after: &str) -> &'p str {
     &before[..before.len() - after.len()]
 }
@@ -291,13 +304,14 @@ impl<'p> Reader<'p> {
         });
     }
 
-    /// Adds one that is read, with its whole text.
+    /// Adds a part, and counts the cost of its whole text.
     fn push(&mut self, part: Part) {
         self.cost.part(part.text.len(), false);
         self.put(part);
     }
 
-    /// Adds one that is made of others, whose texts are counted.
+    /// Adds a part that is made of others. The cost of their texts is already
+    /// counted.
     fn made(&mut self, part: Part) {
         self.cost.part(0, false);
         self.put(part);
@@ -309,7 +323,7 @@ impl<'p> Reader<'p> {
         }
     }
 
-    /// Reads one thing, and tells whether it was a repetition.
+    /// Parses the next element, and returns whether it was a repetition.
     fn next(&mut self, c: char, last: Option<&'p str>) -> Result<bool, Fault> {
         let before = self.rest;
         self.rest = &before[c.len_utf8()..];
@@ -322,7 +336,8 @@ impl<'p> Reader<'p> {
             '|' => {
                 if let Some(open) = self.open.last_mut() {
                     if open.row.is_empty() {
-                        // It is written `(?:)`, and a `|` after it.
+                        // The empty choice is written as `(?:)`, with a `|`
+                        // after it.
                         self.cost.part(5, false);
                     }
                     let row = in_a_row(std::mem::take(&mut open.row));
@@ -407,9 +422,10 @@ impl<'p> Reader<'p> {
         Ok(part)
     }
 
-    /// What is over one of Go's limits by this count ends the evaluation. Go
-    /// first joins what the choices begin with, and measures what is left, so
-    /// it may take the pattern: to say that it doesn't match would be a guess.
+    /// Ends the evaluation if the part exceeds one of Go's limits. Go first
+    /// factors out common prefixes of the choices and measures the rest, so Go
+    /// may still accept the pattern. A failed match could therefore be a wrong
+    /// answer.
     fn within(&self, part: &Part) -> Result<(), Fault> {
         if part.size > MAX_SIZE || part.height > MAX_HEIGHT {
             return Err(Fault::Large);
@@ -472,7 +488,9 @@ impl<'p> Reader<'p> {
             times,
             empty: least == 0 || part.empty,
             longest,
-            // It can end after the least of them, and then after each.
+            // The match can end after `least` repetitions, and after each
+            // further one. If at most one is required, a single repetition
+            // determines the distance.
             ahead: match least {
                 0 | 1 => part.ahead,
                 _ => longest.or_else(|| Some(least * part.longest?)),
@@ -486,7 +504,7 @@ impl<'p> Reader<'p> {
         Ok(())
     }
 
-    /// `(?P<name>`, `(?<name>`, `(?i:` or `(?i)`.
+    /// Parses `(?P<name>`, `(?<name>`, `(?i:`, or `(?i)`.
     fn group(&mut self, before: &'p str) -> Result<(), String> {
         let named = before
             .strip_prefix("(?P<")
@@ -536,12 +554,12 @@ impl<'p> Reader<'p> {
         Err(fault(what, between(before, chars.as_str())))
     }
 
-    /// A `\` outside a class.
+    /// Parses an escape outside a class.
     fn escape(&mut self, before: &'p str) -> Result<(), String> {
         let place = match before.as_bytes().get(1) {
             Some(b'A') => Some("\\A"),
             Some(b'z') => Some("\\z"),
-            // Go's words are ASCII's.
+            // Go's `\b` knows only ASCII letters, digits, and `_`.
             Some(b'b') => Some("(?-u:\\b)"),
             Some(b'B') => {
                 self.bytes = true;
@@ -572,13 +590,14 @@ impl<'p> Reader<'p> {
         self.rest = after;
         match char::from_u32(c) {
             Some(c) => self.literal(c),
-            // Half of a pair, which no text has.
+            // Half of a surrogate pair, which no text contains.
             None => self.push(Part::one(NOTHING, false)),
         }
         Ok(())
     }
 
-    /// A class with a name, `\pN` or `\d`, written as a class of its own.
+    /// Parses a named class, `\pN` or `\d`, and writes it as a class of its
+    /// own.
     fn known<'t>(&mut self, text: &'t str, out: &mut String) -> Result<Option<&'t str>, String> {
         let Some(second) = text.strip_prefix('\\').and_then(|t| t.chars().next()) else {
             return Ok(None);
@@ -595,7 +614,7 @@ impl<'p> Reader<'p> {
         Ok(Some(&text[2..]))
     }
 
-    /// `\pN`, `\p{Greek}`, `\P{^Greek}`.
+    /// Parses `\pN`, `\p{Greek}`, or `\P{^Greek}`.
     fn named<'t>(&mut self, text: &'t str, out: &mut String) -> Result<&'t str, String> {
         let rest = &text[2..];
         let (mut name, after) = match rest.chars().next() {
@@ -622,7 +641,7 @@ impl<'p> Reader<'p> {
         Ok(after)
     }
 
-    /// `[…]`.
+    /// Parses a class in brackets, `[…]`.
     fn class(&mut self, whole: &'p str) -> Result<(), String> {
         let fold = self.flags.fold;
         let mut rest = &whole[1..];
@@ -674,7 +693,7 @@ impl<'p> Reader<'p> {
     }
 }
 
-/// A class that no character is in.
+/// A class that matches no character.
 const NOTHING: &str = "[^\\x00-\\x{10FFFF}]";
 
 fn in_a_row(mut parts: Vec<Part>) -> Part {
@@ -689,8 +708,8 @@ fn in_a_row(mut parts: Vec<Part>) -> Part {
         (out.text, out.hold, out.size) = ("(?:)".into(), Hold::One, 1);
         return out;
     }
-    // From the last to the first: one without an end can only be left where
-    // nothing more is needed.
+    // Goes from the last part to the first. A part of unlimited length has a
+    // limited `ahead` only if all parts after it can match the empty text.
     for part in parts.iter().rev() {
         out.add(part);
         let here = if part.longest.is_some() {
@@ -705,7 +724,7 @@ fn in_a_row(mut parts: Vec<Part>) -> Part {
             .map(|(a, b)| a.saturating_add(b));
         out.empty &= part.empty;
     }
-    // Those of a kind share one `(?i:`.
+    // Adjacent parts that need the `i` flag share one `(?i:`.
     let mut fold = false;
     for mut part in parts {
         if part.fold != fold {
@@ -741,12 +760,12 @@ fn one_of(mut parts: Vec<Part>) -> Part {
     out
 }
 
-/// A character by its number, which means itself everywhere.
+/// Writes a character by its number, which has no special meaning anywhere.
 fn code(c: u32, out: &mut String) {
     let _ = write!(out, "\\x{{{c:X}}}");
 }
 
-/// A range for a class, without the halves of pairs, which no text has.
+/// Writes a range for a class, without surrogates, which no text contains.
 pub fn range(low: u32, high: u32, out: &mut String) {
     for (low, high) in [(low, high.min(0xd7ff)), (low.max(0xe000), high)] {
         if low <= high {
@@ -759,8 +778,9 @@ pub fn range(low: u32, high: u32, out: &mut String) {
     }
 }
 
-/// The least and the most of a repetition, if it has a most, and what follows
-/// it. `None` is no repetition, and the `{` a character.
+/// Parses the counts of a repetition. Returns the lowest count, the highest
+/// count if there is one, and the rest of the text. Returns `None` if the text
+/// isn't a repetition, and the `{` is then a literal character.
 fn counts(text: &str) -> Option<(u64, Option<u64>, &str)> {
     fn number(text: &str) -> Option<(u64, &str)> {
         let length = text.bytes().take_while(u8::is_ascii_digit).count();
@@ -782,7 +802,7 @@ fn counts(text: &str) -> Option<(u64, Option<u64>, &str)> {
     Some((least, most, rest.strip_prefix('}')?))
 }
 
-/// One end of a range in a class.
+/// Parses one end of a range in a class.
 fn member<'t>(text: &'t str, whole: &str) -> Result<(u32, &'t str), String> {
     match text.chars().next() {
         None => Err(fault("missing closing ]", whole)),
@@ -791,7 +811,8 @@ fn member<'t>(text: &'t str, whole: &str) -> Result<(u32, &'t str), String> {
     }
 }
 
-/// The character that an escape stands for.
+/// Returns the character that an escape stands for, and the text after the
+/// escape.
 fn character(text: &str) -> Result<(u32, &str), String> {
     let mut chars = text[1..].chars();
     let Some(c) = chars.next() else {
@@ -801,7 +822,8 @@ fn character(text: &str) -> Result<(u32, &str), String> {
     let after = chars.as_str();
     let octal = |text: &str| text.chars().next().and_then(|c| c.to_digit(8));
     Ok(match c {
-        // One digit that is no 0 refers back to a group, which RE2 has not.
+        // A single digit other than 0 would be a backreference, which RE2
+        // doesn't support.
         '1'..='7' if octal(after).is_none() => return bad(after),
         '0'..='7' => {
             let (mut value, mut after) = (0, &text[1..]);
@@ -850,7 +872,7 @@ fn character(text: &str) -> Result<(u32, &str), String> {
     })
 }
 
-/// The members of a `[:name:]`.
+/// Returns the characters of the class `[:name:]`.
 fn posix(name: &str) -> Option<&'static str> {
     Some(match name {
         "alnum" => "0-9A-Za-z",

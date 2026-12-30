@@ -1,16 +1,17 @@
-//! Writes a statement out as the statements OPA makes of it, where their
-//! order can be noticed.
+//! Splits a statement into the same statements as OPA, if their order can affect the
+//! result.
 //!
-//! OPA's compiler takes every call within a statement out of it, into a
-//! statement before it (`expandExpr` in `v1/ast/compile.go`), then orders
-//! all of them, and then takes out the references and comprehensions
-//! (`rewriteDynamics`). So in `data.t.rule >= data.list[_].n` the rule is
-//! evaluated first, and its error ends the evaluation when the list is empty;
-//! and in `f(input.x, count(xs))` the count is. An error that is lost here
-//! can be a condition that never says no, so the order is OPA's to the letter.
+//! OPA's compiler moves every nested call to a statement before the one that contains it
+//! (`expandExpr` in `v1/ast/compile.go`). It then orders all statements, and after that
+//! moves the references and comprehensions (`rewriteDynamics`). In
+//! `data.t.rule >= data.list[_].n`, the rule is therefore evaluated first, and an error in
+//! the rule ends the evaluation even if the list is empty. In `f(input.x, count(xs))`,
+//! `count` is evaluated first. The order here must be exactly the same as in OPA. If an
+//! error were lost, a condition that should end the evaluation could be passed over.
 //!
-//! Most statements can end in no error and go through one list at most: the
-//! order of what is in them is never seen, and they stay as they are.
+//! Most statements can't cause an error, and iterate over at most one list without a
+//! nested call. The order in which their parts are evaluated then makes no difference, and
+//! they aren't split. A negated expression is always split.
 
 use super::Lower;
 use crate::builtins;
@@ -20,31 +21,35 @@ use crate::plan::{Op, Root};
 use crate::value::{Repr, Value};
 use std::cmp::Ordering;
 
-/// A statement as OPA orders it, and the written one it is of.
+/// A statement to order: a whole statement of the body, or one that a statement was split
+/// into.
 pub(super) struct Piece {
     pub stmt: Stmt,
+    /// The position in the body of the original statement.
     pub of: usize,
-    /// Whether its order can be noticed.
+    /// Whether the order in which the statement's parts are evaluated can affect the
+    /// result.
     pub exact: bool,
 }
 
-/// What a statement holds that makes its order matter.
+/// The properties of a statement that decide whether its evaluation order matters.
 #[derive(Default)]
 struct Look {
-    /// Something in it may end in an error.
+    /// Whether a part of the statement can end the evaluation with an error.
     noisy: bool,
-    /// How many of its references may have several values.
+    /// The number of keys that can make a reference have several values.
     loops: usize,
-    /// How many calls are within others.
+    /// The number of nested calls.
     nested: usize,
 }
 
 impl Lower<'_> {
-    /// The statements OPA makes of these.
+    /// Returns the statements to order. Statements whose evaluation order matters are
+    /// split as in OPA.
     pub(super) fn expand(&mut self, stmts: Vec<Stmt>) -> Vec<Piece> {
         let mut out = Vec::with_capacity(stmts.len());
         for (of, stmt) in stmts.into_iter().enumerate() {
-            // What asks for the next one says so.
+            // The caller checks the watch next, and returns the error.
             if self.watch.is_due() {
                 break;
             }
@@ -59,8 +64,8 @@ impl Lower<'_> {
     }
 
     fn expand_one(&mut self, mut stmt: Stmt, of: usize, out: &mut Vec<Piece>) {
-        // The values of its `with`s come first, outside of them, but for a
-        // document in a function's place.
+        // The values of the `with` modifiers are evaluated first and aren't affected by
+        // them. A rule or package that replaces a function isn't evaluated here.
         let mut first = Vec::new();
         for with in &mut stmt.with {
             if let Replacement::Term(value) = &mut with.value {
@@ -93,7 +98,8 @@ impl Lower<'_> {
         piece(stmt.kind, &stmt.with);
     }
 
-    /// Takes the calls out of a statement that stand within something.
+    /// Moves the nested calls of a statement to statements before it. A call that is the
+    /// whole statement stays in place.
     fn kind_calls(&mut self, kind: &mut Kind, out: &mut Vec<Kind>) {
         match kind {
             Kind::Term(Term::Call(_, args, _)) => args.iter_mut().for_each(|a| self.calls(a, out)),
@@ -111,26 +117,28 @@ impl Lower<'_> {
         }
     }
 
-    /// Puts a variable in a term's place, and a statement that gives it the
-    /// term's value.
+    /// Replaces a term with a new variable, and adds a statement that gives the variable
+    /// the term's value.
     pub(super) fn take(&mut self, term: &mut Term, out: &mut Vec<Kind>) {
         let var = Term::Var(self.between());
         let taken = std::mem::replace(term, var.clone());
         out.push(Kind::Unify(var, taken));
     }
 
-    /// Takes the calls out of a term, those within a call before it.
+    /// Moves the calls in a term, including the term itself, to statements of their own.
+    /// Calls in the arguments of a call come before that call.
     pub(super) fn calls(&mut self, term: &mut Term, out: &mut Vec<Kind>) {
         stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
             Term::Call(_, args, _) => {
                 args.iter_mut().for_each(|arg| self.calls(arg, out));
                 self.take(term, out);
             }
-            // A call of a function over its parts.
+            // In OPA, a template string is a call with its parts as arguments.
             Term::Template(_) => self.take(term, out),
             Term::Ref(reference) => {
                 let (head, keys) = &mut **reference;
-                // `some x in a.b` goes through `a.b[_]`, which is one.
+                // `some x in a.b` iterates over `a.b[_]`, which here is a reference that
+                // starts with the reference `a.b`. They are joined into one reference.
                 if let Head::Term(Term::Ref(inner)) = head {
                     let (start, mut path) = std::mem::replace(&mut **inner, (Head::Input, vec![]));
                     path.append(keys);
@@ -140,7 +148,7 @@ impl Lower<'_> {
                     self.calls(head, out);
                 }
                 keys.iter_mut().for_each(|key| self.calls(key, out));
-                // A reference starts at a variable.
+                // After this, a reference starts with `input`, `data`, or a variable.
                 if let Head::Term(head) = head
                     && !matches!(head, Term::Var(_))
                 {
@@ -164,7 +172,8 @@ impl Lower<'_> {
     }
 
     fn is_exact(&self, stmt: &Stmt) -> bool {
-        // What `not` negates is always taken apart.
+        // A negated expression is always split, because its nested calls are evaluated
+        // outside of the `not`.
         if matches!(stmt.kind, Kind::NotExpr(_)) {
             return true;
         }
@@ -191,7 +200,7 @@ impl Lower<'_> {
                 self.look(b, look);
             }
             Kind::Every { domain, .. } => self.look(domain, look),
-            // Bodies of their own.
+            // These have bodies of their own.
             Kind::NotExpr(_) | Kind::NotBody(_) | Kind::And(..) | Kind::Or(..) | Kind::Print(_) => {
             }
         }
@@ -239,7 +248,7 @@ impl Lower<'_> {
         });
     }
 
-    /// Whether statements of a body of their own are noisy.
+    /// Adds the properties of the statements of a nested body to `look`.
     fn look_in(&self, stmts: &[Stmt], look: &mut Look) {
         for stmt in stmts {
             self.look_at(stmt, look);
@@ -250,7 +259,8 @@ impl Lower<'_> {
                     self.look_in(&b.stmts, look);
                 }
                 Kind::NotExpr(inner) => self.look_in(std::slice::from_ref(&**inner), look),
-                // What prints stays in its place, as what may end in an error does.
+                // A `print` must keep its place in the order, like a statement that can
+                // cause an error.
                 Kind::Print(_) => look.noisy = true,
                 Kind::Term(_) | Kind::Unify(..) | Kind::Assign(..) => {}
             }
@@ -265,7 +275,8 @@ fn silent(callee: Callee) -> bool {
     }
 }
 
-/// Whether evaluating the term, its calls taken out, reads anything.
+/// Returns whether the term, after its calls were moved out, still contains something to
+/// evaluate, such as a reference or a comprehension.
 pub(super) fn reads(term: &Term) -> bool {
     match term {
         Term::Const(_) | Term::Var(_) | Term::Wildcard => false,
@@ -277,9 +288,9 @@ pub(super) fn reads(term: &Term) -> bool {
     }
 }
 
-/// Puts the members of a set, and an object's entries by their keys, in the
-/// order OPA keeps them in. Of two members that are the same the first is left,
-/// and of two entries with the same key the first key, with the last value.
+/// Sorts the members of a set, or the entries of an object by their keys, in OPA's order.
+/// If two members are the same, the first is kept. If two entries have the same key, the
+/// first key is kept with the last value.
 pub fn sort(term: &mut Term) {
     match term {
         Term::Set(items) => {
@@ -300,7 +311,9 @@ pub fn sort(term: &mut Term) {
     }
 }
 
-/// Whether two terms are the same as they are written.
+/// Returns whether two terms can be treated as duplicates. Constants compare by
+/// value, so `1` and `1.0` match. Object terms, comprehensions, template strings,
+/// and `_` never match.
 pub(super) fn same(a: &Term, b: &Term) -> bool {
     let lists =
         |a: &[Term], b: &[Term]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b));
@@ -321,7 +334,7 @@ pub(super) fn same(a: &Term, b: &Term) -> bool {
     }
 }
 
-/// OPA's order of terms (`Compare` in `v1/ast/compare.go`): by kind first.
+/// Compares two terms in OPA's order (`Compare` in `v1/ast/compare.go`), first by kind.
 fn order(a: &Term, b: &Term) -> Ordering {
     let lists = |a: &[Term], b: &[Term]| -> Ordering {
         let differ = a.iter().zip(b).map(|(a, b)| order(a, b));
@@ -358,8 +371,9 @@ fn order(a: &Term, b: &Term) -> Ordering {
     })
 }
 
-/// A built-in's name comes after `data.t.f` when its text does. One that the
-/// host adds comes after the last of both that is before it.
+/// Returns the sort key for the name of a function. A function of the policy sorts as
+/// `data`, and a built-in function by its name. A function that the host adds sorts right
+/// after the last of these names that comes before its own.
 fn name(callee: Callee) -> (&'static str, bool, usize) {
     match callee {
         Callee::Builtin(builtin) => (builtin.name, false, 0),

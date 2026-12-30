@@ -1,4 +1,4 @@
-//! Text into tokens.
+//! Splits the text of a policy into tokens.
 //! <https://www.openpolicyagent.org/docs/policy-reference#grammar>
 
 use crate::error::{LoadCode, LoadError, Location};
@@ -9,8 +9,9 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Ident(Arc<str>),
-    /// With its value, if it has one: read here, once, for the parser may come
-    /// back to a token many times.
+    /// A number's text and value. The value is `None` if OPA wouldn't accept the number,
+    /// for example because it is out of range. The lexer computes the value once, because
+    /// the parser can read a token many times.
     Number(Arc<str>, Option<Number>),
     String(Arc<str>),
     Template(Arc<[Part]>),
@@ -31,13 +32,13 @@ pub struct Token {
     pub tok: Tok,
     pub row: u32,
     pub col: u32,
-    /// The row the token ends on, which for a raw string may be a later one.
+    /// The row on which the token ends. It can differ from `row` for a raw string.
     pub end_row: u32,
     /// Whether white space (or the start of the text) comes before it.
     pub spaced: bool,
 }
 
-/// How deep template strings may nest in one another.
+/// The maximum nesting depth of template strings.
 const MAX_TEMPLATE_DEPTH: u32 = 16;
 
 const SYMBOLS: [&str; 26] = [
@@ -55,7 +56,7 @@ pub struct Lexer<'a> {
     watch: Option<&'a Watch>,
 }
 
-/// A comment, its `#` left out.
+/// A comment. `text` doesn't include the `#`.
 #[derive(Clone, Copy, Debug)]
 pub struct Comment<'a> {
     pub text: &'a str,
@@ -63,7 +64,7 @@ pub struct Comment<'a> {
     pub col: u32,
 }
 
-/// The tokens of a text, unless it is told to stop.
+/// Returns the tokens of a text. Fails if `watch` ends the load before the text does.
 pub fn tokens(file: &Arc<str>, text: &str, watch: &Watch) -> Result<Vec<Token>, LoadError> {
     Lexer::new(file, text, Some(watch)).run(false, 0)
 }
@@ -120,8 +121,8 @@ impl<'a> Lexer<'a> {
         Some(c)
     }
 
-    /// The tokens up to the end, or, `in_template`, to the `}` that closes a
-    /// template's expression.
+    /// Returns the tokens up to the end of the text or, if `in_template` is true, up to
+    /// the `}` that closes an expression in a template string.
     fn run(&mut self, in_template: bool, depth: u32) -> Result<Vec<Token>, LoadError> {
         let mut out = Vec::new();
         let mut open = 0usize;
@@ -191,7 +192,7 @@ impl<'a> Lexer<'a> {
             self.at += end;
             return Ok(Tok::Ident(rest[..end].into()));
         }
-        // `.5` is a number, but after a term `.` leads to a key.
+        // `.5` is a number, but directly after a term, `.` starts a key.
         let bare = first == '.'
             && rest[1..].starts_with(|c: char| c.is_ascii_digit())
             && !self.text[..self.at]
@@ -270,7 +271,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// The rest of a `"` string: JSON's escapes.
+    /// Reads the rest of a string in double quotes, which has the escapes of JSON.
     fn quoted(&mut self) -> Result<String, LoadError> {
         let mut out = String::new();
         loop {
@@ -324,7 +325,8 @@ impl<'a> Lexer<'a> {
         Ok(code)
     }
 
-    /// `$"... {term} ..."`, or the same in backticks over several lines.
+    /// Reads a template string: `$"... {term} ..."`, or the same in backticks, which can
+    /// have several lines.
     /// <https://www.openpolicyagent.org/docs/policy-language#string-interpolation>
     fn template(&mut self, depth: u32) -> Result<Tok, LoadError> {
         if depth >= MAX_TEMPLATE_DEPTH {

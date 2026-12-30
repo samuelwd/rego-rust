@@ -1,4 +1,4 @@
-//! Terms: literals, references, calls, operators and comprehensions.
+//! Parses terms: literals, references, calls, operators, and comprehensions.
 
 use super::{MAX_DEPTH, Parser, Result, is_ours};
 use crate::ast::{Name, Stmt, TemplatePart, Term, TermKind};
@@ -8,8 +8,9 @@ use crate::number::Number;
 use crate::value::{Repr, Value};
 use std::sync::Arc;
 
-/// The operators by how tightly they bind, loosest first, with the built-in
-/// each one calls. `in` binds loosest, below the comparisons.
+/// The operators by precedence, lowest first, with the built-in function that each calls. The
+/// first level is for `in`, which has the lowest precedence and is handled separately because
+/// it is a word.
 const LEVELS: [&[(&str, &str)]; 6] = [
     &[],
     &[
@@ -27,7 +28,7 @@ const LEVELS: [&[(&str, &str)]; 6] = [
 ];
 
 impl Parser {
-    /// A term with its depth, refused when it nests too deep.
+    /// Creates a term and calculates its depth. Fails if the term is nested too deep.
     pub(super) fn term(&self, location: Location, kind: TermKind) -> Result<Term> {
         let depth = 1 + deepest(&kind);
         if depth > MAX_DEPTH {
@@ -48,7 +49,8 @@ impl Parser {
         ))
     }
 
-    /// Counts one try, so that going back and forth ends.
+    /// Counts one try. Fails if the limit is reached, which bounds the time for trying
+    /// different readings.
     pub(super) fn spend(&mut self) -> Result<()> {
         self.watch.check()?;
         if self.tries == 0 {
@@ -62,7 +64,7 @@ impl Parser {
         Ok(())
     }
 
-    /// Any term, operators included, and the pair form of `in`: `k, v in xs`.
+    /// Reads any term, including its operators and the pair form of `in`: `k, v in xs`.
     pub(super) fn expression(&mut self) -> Result<Term> {
         let mut left = self.above_in()?;
         if self.is(",")
@@ -75,8 +77,8 @@ impl Parser {
         self.climb(left, 0)
     }
 
-    /// What follows the first of a pair, `, v in xs`; nothing when the comma
-    /// is not a pair's.
+    /// Reads the rest of a pair, `, v in xs`, and returns `v` and `xs`. Returns `None`,
+    /// without consuming anything, if the comma doesn't belong to a pair.
     fn pair(&mut self) -> Result<Option<(Term, Term)>> {
         let back = self.at;
         self.next();
@@ -88,12 +90,13 @@ impl Parser {
         Ok(None)
     }
 
-    /// A term between commas: `[a, b in c]` has two.
+    /// Reads a term in a list with commas. The pair form of `in` isn't allowed here, so
+    /// `[a, b in c]` has two items.
     fn item(&mut self) -> Result<Term> {
         self.level(0)
     }
 
-    /// A term an `in` may follow.
+    /// Reads a term without `in`, so that an `in` can follow it.
     pub(super) fn above_in(&mut self) -> Result<Term> {
         self.level(1)
     }
@@ -103,7 +106,8 @@ impl Parser {
         self.climb(first, level)
     }
 
-    /// Reads the operators of this level and tighter ones after `left`.
+    /// Reads the operators after `left` that have this precedence level or a higher one, and
+    /// their right operands.
     fn climb(&mut self, mut left: Term, level: usize) -> Result<Term> {
         if level >= LEVELS.len() {
             return Ok(left);
@@ -133,7 +137,8 @@ impl Parser {
         }
     }
 
-    /// A term with no operator of its own, and the keys and calls joined to it.
+    /// Reads a term without operators, with the keys and call arguments that directly follow
+    /// it.
     pub(super) fn primary(&mut self) -> Result<Term> {
         self.nested(Self::primary_inner)
     }
@@ -173,7 +178,8 @@ impl Parser {
                 self.next();
                 let inner = self.expression()?;
                 self.expect(")")?;
-                // `(a | b)[_]`. OPA takes no reference and no scalar there.
+                // Keys can follow the parentheses, as in `(a | b)[_]`, but not if they
+                // enclose a reference or a scalar, as in OPA.
                 let holds = match &inner.kind {
                     TermKind::Const(value) => value.pairs().is_some() || value.items().is_some(),
                     TermKind::Var(name) => !matches!(&**name, "input" | "data"),
@@ -210,13 +216,12 @@ impl Parser {
         }
     }
 
-    /// Whether the token is `true`, `false` or `null` as a value.
+    /// Returns whether the token is `true`, `false`, or `null`, used as a value.
     fn is_constant(&self, name: &str) -> bool {
         matches!(name, "true" | "false" | "null") && self.is_word(name)
     }
 
-    /// A term that starts with a name: a constant, a variable, a reference
-    /// or a call.
+    /// Reads a term that starts with a name: a constant, a variable, a reference, or a call.
     fn named(&mut self, location: Location, name: &Name) -> Result<Term> {
         let constant = match &**name {
             "true" => Some(Value(Repr::Bool(true))),
@@ -230,7 +235,7 @@ impl Parser {
             self.next();
             return self.term(location, TermKind::Const(value));
         }
-        // `or(x, y)` is a call where a term must stand.
+        // Where a term is expected, `or(x, y)` is a call, even if `or` is a keyword.
         let after = &self.tokens[(self.at + 1).min(self.tokens.len() - 1)];
         let call = after.tok == Tok::Sym("(") && !after.spaced && matches!(&**name, "and" | "or");
         if self.is_keyword(name) && self.is_word(name) && !call {
@@ -258,7 +263,7 @@ impl Parser {
         self.keys(term)
     }
 
-    /// The `.key`, `[key]` and `(args)` joined to a term.
+    /// Reads the `.key`, `[key]`, and `(args)` that directly follow a term.
     fn keys(&mut self, head: Term) -> Result<Term> {
         let mut head = head;
         let mut path: Vec<Term> = Vec::new();
@@ -295,8 +300,8 @@ impl Parser {
         self.term(location, TermKind::Ref(Box::new(head), path))
     }
 
-    /// Terms between commas up to a closing symbol, which is taken. A comma
-    /// may come last.
+    /// Reads terms separated by commas up to the closing symbol, which is consumed. A comma
+    /// after the last term is allowed.
     pub(super) fn list(&mut self, close: &str) -> Result<Vec<Term>> {
         let mut out = Vec::new();
         while !self.take(close) {
@@ -311,8 +316,9 @@ impl Parser {
         Ok(out)
     }
 
-    /// The body of a comprehension, tried at a `|`. OPA settles `{1 | 2}` for
-    /// the comprehension, and for the operator only when no body follows.
+    /// Tries to read the body of a comprehension at a `|`. Returns `None` if the `|` is an
+    /// operator. As in OPA, `{1 | 2}` is a comprehension, and `|` is an operator only if no
+    /// valid body follows.
     fn comprehension(&mut self, close: &str) -> Result<Option<Vec<Stmt>>> {
         let back = self.at;
         self.next();
@@ -323,8 +329,8 @@ impl Parser {
             Ok(body) => Ok(Some(body)),
             Err(error) if is_ours(&error) => Err(error),
             Err(error) => {
-                // Read as an operator instead; when that fails too, the
-                // body's own error is the one worth telling.
+                // Tries to read the `|` as an operator. If that fails too, the error from the
+                // body is returned, because it is more useful.
                 self.at = back;
                 let zero = Term {
                     location: self.here(),
@@ -355,7 +361,7 @@ impl Parser {
         Ok(TermKind::Array(items))
     }
 
-    /// The rest of a list whose first item is read.
+    /// Reads the rest of a list after its first item.
     fn more(&mut self, items: &mut Vec<Term>, close: &str) -> Result<()> {
         if self.take(close) {
             return Ok(());
@@ -414,7 +420,7 @@ impl Parser {
             match part {
                 Part::Text(text) => out.push(TemplatePart::Text(text.clone())),
                 Part::Tokens(tokens) => {
-                    // The same parser over the expression's own tokens.
+                    // The parser temporarily switches to the tokens of the expression.
                     let outer = std::mem::replace(&mut self.tokens, tokens.clone());
                     let back = std::mem::replace(&mut self.at, 0);
                     let whole = std::mem::replace(&mut self.whole, "template expression");
@@ -434,7 +440,8 @@ impl Parser {
     }
 }
 
-/// A name a call may have: a variable, and constant strings after it.
+/// Returns the parts of a function name: a variable, followed by constant strings. Returns
+/// `None` if the term can't be a function name.
 fn call_name(head: &Term, path: &[Term]) -> Option<Vec<Name>> {
     let TermKind::Var(first) = &head.kind else {
         return None;
@@ -480,7 +487,7 @@ fn with_depth(with: &[(Term, Term)]) -> u16 {
     with.iter().map(|(_, v)| v.depth).max().unwrap_or(0)
 }
 
-/// How deep a body nests.
+/// Returns the nesting depth of a body.
 fn body_depth(body: &[Stmt]) -> u16 {
     use crate::ast::StmtKind as S;
     body.iter()

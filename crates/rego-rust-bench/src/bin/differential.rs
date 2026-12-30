@@ -6,20 +6,21 @@
 //! ```
 //!
 //! `write` reads `capabilities.json` in the folder (`opa capabilities
-//! --current`) and writes `calls.rego`, one rule for each call. OPA evaluates
-//! it into `opa.json`, and `compare` holds our answers against that. A call
-//! that fails has no value in either. With `raw`, half of the strings are not
-//! UTF-8.
+//! --current`) and writes `calls.rego`, with one rule for each call. OPA
+//! evaluates that file into `opa.json`, and `compare` compares our answers with
+//! those. A call that fails has no value in either engine. An error that ends
+//! our evaluation is a difference, unless it is a known one. With `raw`, about
+//! half of the strings have changed bytes, and most of these are not UTF-8.
 //!
 //! `rules` and `compare-rules` do the same with made-up rules of the language.
 //!
-//! `groups` makes policies with many rules of one name, for the rule index. It
-//! holds our engine with its index against the same without, and both against
-//! the OPA that serves the socket `opa.sock` in the folder.
+//! `groups` makes policies with many rules of one name, which test the rule
+//! index. It compares our engine with its index to our engine without it, and
+//! also to the OPA server that listens on the socket `opa.sock` in the folder.
 //!
-//! `indexed <policies> <seed>` leaves OPA out.
+//! `indexed <policies> <seed>` makes the same comparison without OPA.
 //!
-//! `differential.sh` does all of it.
+//! `differential.sh` runs the whole comparison.
 
 use rego_rust::{Engine, LoadCode, LoadError, Options, Value, json};
 use rego_rust_bench::bodies;
@@ -84,7 +85,8 @@ fn write(dir: &Path, each: &str, seed: &str, raw: bool) -> Result<bool, Failure>
     Ok(true)
 }
 
-/// Whether every answer is OPA's.
+/// Returns whether every answer equals OPA's, apart from known differences and
+/// operations that our engine doesn't support for strings that are not UTF-8.
 fn compare(dir: &Path) -> Result<bool, Failure> {
     let policy = fs::read_to_string(dir.join("calls.rego"))?;
     let output = json::parse(&fs::read_to_string(dir.join("opa.json"))?)?;
@@ -102,7 +104,8 @@ fn compare(dir: &Path) -> Result<bool, Failure> {
             .ok_or("a line of calls.rego is no rule")?;
         let query = engine.query(&format!("data.calls.{rule} = x"))?;
         let ours = match engine.eval(&query, &none, None, &Options::default()) {
-            // Through JSON, as OPA's: it has U+FFFD for a byte that is no text.
+            // Our answer goes through JSON, as OPA's did. JSON has U+FFFD in
+            // place of bytes that are not UTF-8.
             Ok(results) => match results.first() {
                 Some(result) => Some(json::parse(&json::to_json(&comparable(
                     &result["x"],
@@ -115,7 +118,8 @@ fn compare(dir: &Path) -> Result<bool, Failure> {
         let want = theirs.get_str(rule);
         total += 1;
         answered += usize::from(want.is_some());
-        // As text too: 1.0 and 1 are equal, and are written differently.
+        // The text must be the same too: 1.0 and 1 are equal, but are written
+        // differently.
         let same = ours.as_ref() == want && ours.as_ref().map(written) == want.map(written);
         if let Some(why) = known_call(call, want, ours.as_ref()).filter(|_| !same) {
             *expected.entry(why).or_default() += 1;
@@ -148,7 +152,7 @@ fn compare(dir: &Path) -> Result<bool, Failure> {
     Ok(count == 0)
 }
 
-/// Holds our engine with its index against the same without.
+/// Compares our engine with its rule index to our engine without it.
 fn indexed(count: &str, seed: &str) -> Result<bool, Failure> {
     let mut draw = Draw::new(seed.parse()?);
     let mut counts = Counts::default();
@@ -177,8 +181,8 @@ fn groups(dir: &Path, count: &str, seed: &str) -> Result<bool, Failure> {
     Ok(counts.differ == 0 && !theirs.contains_key("DIFFER"))
 }
 
-/// Writes made-up rules, each a file of its own: one that is refused, or ends
-/// with an error, then hides no other.
+/// Writes each made-up rule to a file of its own, so that a rule that is
+/// refused or ends with an error doesn't hide the others.
 fn rules(dir: &Path, count: &str, seed: &str) -> Result<bool, Failure> {
     let mut draw = Draw::new(seed.parse()?);
     let folder = dir.join("rules");
@@ -202,9 +206,10 @@ fn rules(dir: &Path, count: &str, seed: &str) -> Result<bool, Failure> {
     Ok(true)
 }
 
-/// What our engine makes of a rule: its value, or the code of its error, and
-/// why it refuses it. With the index, without it, and in plain loops: `None`
-/// when these differ.
+/// Evaluates a rule with the index, without it, and in plain loops. Returns the
+/// rule's value, `null` if it has none, or the code of its error. The second
+/// value is the reason if our engine refuses the policy. Returns `None` if the
+/// three ways give different results.
 fn ours(rule: &str, policy: &str) -> Result<Option<(Value, Option<LoadError>)>, Failure> {
     let (input, data) = (json::parse(bodies::INPUT)?, json::parse(bodies::DATA)?);
     let modules = [("base.rego", bodies::BASE), ("rule.rego", policy)];
@@ -239,8 +244,8 @@ fn ours(rule: &str, policy: &str) -> Result<Option<(Value, Option<LoadError>)>, 
     Ok(same.then_some((first, refusal)))
 }
 
-/// Why a rule differs from OPA's for a known reason, which stands in
-/// `docs/differences.md`: `errors` are OPA's, `refusal` is ours.
+/// Returns the reason if a difference from OPA is known. `docs/differences.md`
+/// describes the known differences. `errors` are OPA's, and `refusal` is ours.
 fn known_rule(
     policy: &str,
     errors: &[(String, String)],
@@ -251,7 +256,7 @@ fn known_rule(
         None if known::call_before_in(errors, declares) => {
             Some("a call of a function in the policy before `in`, which OPA refuses")
         }
-        // It loads in OPA, whose evaluation may still fail.
+        // OPA loads the policy, though its evaluation may still fail.
         Some(error) if errors.iter().all(|(code, _)| code.starts_with("eval_")) => {
             if known::root_before_in(&error.message, policy) {
                 Some("`input` or `data` in a key before `in`, which only we refuse")
@@ -263,8 +268,8 @@ fn known_rule(
     }
 }
 
-/// Compares every rule by itself. OPA's answers are one JSON text a line, as
-/// the script wrote them.
+/// Compares every rule separately. Each line of `opa.txt` has the rule's name
+/// and OPA's answer as one JSON text.
 fn compare_rules(dir: &Path) -> Result<bool, Failure> {
     let mut faults = 0;
     let (mut total, mut some, mut failures, mut differ) = (0, 0, 0, 0);
@@ -281,7 +286,7 @@ fn compare_rules(dir: &Path) -> Result<bool, Failure> {
             println!("the index or a lookup changes the answer:\n{policy}");
             continue;
         };
-        // OPA gives a value, or the code of its error.
+        // OPA gives a value, an error, or neither, which counts as `null`.
         let answered = opa_value(&theirs);
         let errors = theirs.get_str("errors").and_then(Value::items);
         let failed = answered.is_none();
@@ -297,7 +302,8 @@ fn compare_rules(dir: &Path) -> Result<bool, Failure> {
             }
         };
         total += 1;
-        // No answer to compare.
+        // OPA's evaluation failed with an internal error, so there is no answer
+        // to compare.
         if want.as_str() == Some("eval_internal_error") && ours != want {
             println!("not comparable, ours gives {ours}:\n{policy}");
             faults += 1;
@@ -305,12 +311,14 @@ fn compare_rules(dir: &Path) -> Result<bool, Failure> {
         }
         some += usize::from(want.items().is_some_and(|i| !i.is_empty()));
         failures += usize::from(failed);
-        // Two refusals agree, whichever fault each names first, and so do two
-        // failures of one evaluation in strict mode.
+        // Two refusals count as equal, even if the engines name different
+        // faults. So do two evaluation errors in strict mode.
         let refused = |v: &Value| v.as_str().is_some_and(|code| code.starts_with("rego_"));
         let ended = |v: &Value| v.as_str().is_some_and(|code| code.starts_with("eval_"));
         let strict = policy.contains(bodies::STRICT);
-        // An error in a comprehension beside a value of another type: not comparable.
+        // A comprehension that ends in an error can be compared with a value of
+        // another type, where the engines can't be compared. This only looks
+        // for such a comparison in the text of one line.
         let beside = |line: &str| line.contains("== [") && line.contains(" | ");
         if !failed && ended(&ours) && policy.lines().any(beside) {
             println!(
@@ -350,7 +358,7 @@ fn compare_rules(dir: &Path) -> Result<bool, Failure> {
     Ok(differ == 0)
 }
 
-/// The built-in that a call is of.
+/// Returns the name of the built-in function that a call uses.
 fn called(call: &str) -> &str {
     let call = call
         .trim_start_matches("sprintf(\"%v\", [")
@@ -359,14 +367,16 @@ fn called(call: &str) -> &str {
     call.split('(').next().unwrap_or(call)
 }
 
-/// What ended our evaluation as it reads no string that is not UTF-8.
+/// Returns the operation that ended our evaluation because it doesn't support
+/// strings that are not UTF-8, if that is the reason.
 fn not_for_bytes(ours: Option<&Value>) -> Option<String> {
     let text = ours?.as_str()?.strip_prefix("ends with ")?;
     let (what, _) = text.split_once(" is not supported for a string that is not UTF-8")?;
     Some(what.rsplit(": ").next()?.to_string())
 }
 
-/// Why a difference is known, and stands in `docs/differences.md`.
+/// Returns the reason if a difference is known. `docs/differences.md` describes
+/// the known differences.
 fn known_call(call: &str, theirs: Option<&Value>, ours: Option<&Value>) -> Option<&'static str> {
     let ends = |with: &str| {
         let text = ours.and_then(Value::as_str);
@@ -403,8 +413,8 @@ fn known_call(call: &str, theirs: Option<&Value>, ours: Option<&Value>) -> Optio
     }
 }
 
-/// The value's text. `opa eval` prints `1e21` and `1E21` as `1e+21`, whatever it
-/// holds.
+/// Returns the value's text in one form for both engines: `opa eval` prints
+/// `1e21` and `1E21` as `1e+21`.
 fn written(value: &Value) -> String {
     json::to_json(value).to_ascii_lowercase().replace("e+", "e")
 }

@@ -1,7 +1,8 @@
-//! Comparing, sorting and finding when it takes long and may be stopped.
+//! Comparisons, sorting, and searches that can be stopped while they run.
 //!
-//! The steps for it are counted before it begins, so none is counted meanwhile. An
-//! evaluation that nothing can stop never comes past the first line of these.
+//! The caller counts the steps before the work begins, so these functions count
+//! none, except where they say so. If nothing can stop the evaluation, each
+//! function does its work in one piece.
 
 use super::{Context, TURN};
 use crate::error::Fault;
@@ -12,13 +13,14 @@ use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
 impl Context {
-    /// Whether it asks meanwhile whether to stop, for work of so many steps.
+    /// Returns whether work of so many steps must check for a stop while it
+    /// runs.
     #[inline]
     pub fn is_long(&self, steps: u64) -> bool {
         steps > TURN && self.is_watched()
     }
 
-    /// `a.cmp(b)`
+    /// Returns `a.cmp(b)`.
     pub fn compare(&mut self, a: &Value, b: &Value) -> Result<Ordering, Fault> {
         if !self.is_watched() {
             return Ok(a.cmp(b));
@@ -45,7 +47,8 @@ impl Context {
             }
             return Ok(left.len().cmp(&right.len()));
         }
-        // Two values of different types take no steps, and don't come here.
+        // Comparing values of different types takes no steps, so such values
+        // don't get here.
         let (Some(left), Some(right)) = (a.items(), b.items()) else {
             return Ok(a.cmp(b));
         };
@@ -58,7 +61,7 @@ impl Context {
         Ok(left.len().cmp(&right.len()))
     }
 
-    /// `a == b`
+    /// Returns `a == b`.
     pub fn same(&mut self, a: &Value, b: &Value) -> Result<bool, Fault> {
         let work = a.equating(b);
         if self.is_long(work) {
@@ -68,7 +71,7 @@ impl Context {
         Ok(a == b)
     }
 
-    /// `value.hash(into)`
+    /// Does the same as `value.hash(into)`.
     pub fn hash(&mut self, value: &Value, into: &mut impl Hasher) -> Result<(), Fault> {
         let work = value.reading();
         self.pulse(1 + work)?;
@@ -94,7 +97,7 @@ impl Context {
         })
     }
 
-    /// `op.holds(a, b)`
+    /// Returns `op.holds(a, b)`.
     pub fn holds(&mut self, op: Op, a: &Value, b: &Value) -> Result<bool, Fault> {
         let work = op.steps(a, b);
         if !self.is_long(work) {
@@ -104,7 +107,7 @@ impl Context {
         Ok(op.fits(self.compare(a, b)?))
     }
 
-    /// `value.step(key, from)`, with the steps for it.
+    /// Returns `value.step(key, from)`, and counts the steps for it.
     #[inline]
     pub fn step<'v>(
         &mut self,
@@ -114,12 +117,13 @@ impl Context {
     ) -> Result<Option<&'v Value>, Fault> {
         let work = key.finding(value.count());
         self.tick(work)?;
-        // A number is looked for in the data in another way.
+        // [`Value::step`] treats a number as a key of the data differently, and
+        // `find` doesn't.
         if !self.is_long(work) || matches!(key, Value(Repr::Number(_))) {
             return Ok(value.step(key, from));
         }
         let found = self.find(value, key)?;
-        // A set gives the key as it is written.
+        // For a set, the result is the key as the reference writes it.
         Ok(match value {
             Value(Repr::Set(_)) => found.map(|_| key),
             Value(Repr::Array(_)) => value.step(key, from),
@@ -127,7 +131,7 @@ impl Context {
         })
     }
 
-    /// `value.get(key)`
+    /// Returns `value.get(key)`.
     pub fn find<'v>(&mut self, value: &'v Value, key: &Value) -> Result<Option<&'v Value>, Fault> {
         let work = key.finding(value.count());
         if !self.is_long(work) || matches!(value, Value(Repr::Array(_))) {
@@ -152,8 +156,8 @@ impl Context {
         Ok(None)
     }
 
-    /// Whether a list has the value among its members, or an object among its
-    /// entries' values.
+    /// Returns whether an array or a set contains the value, or whether an
+    /// object has it as the value of an entry.
     pub fn is_among(&mut self, list: &Value, wanted: &Value) -> Result<bool, Fault> {
         if let Value(Repr::Set(_)) = list {
             return Ok(self.find(list, wanted)?.is_some());
@@ -171,8 +175,7 @@ impl Context {
         Ok(false)
     }
 
-    /// Sorts a list by the values that `key` gives, and leaves equal ones in their
-    /// order.
+    /// Sorts a list by the values that `key` returns. Equal items keep their order.
     pub fn sort<T>(
         &mut self,
         list: &mut Vec<T>,
@@ -187,7 +190,7 @@ impl Context {
         if list.len() < 2 {
             return Ok(());
         }
-        // In two halves, each of which is sorted in the same way.
+        // A merge sort: each half is sorted in the same way.
         let mut second = list.split_off(list.len() / 2);
         self.sort(list, key)?;
         self.sort(&mut second, key)?;
@@ -206,7 +209,7 @@ impl Context {
         Ok(())
     }
 
-    /// `Value::set(list)`
+    /// Returns `Value::set(list)`.
     pub fn set(&mut self, mut list: Vec<Value>) -> Result<Value, Fault> {
         if !self.is_watched() || !self.is_long(list.len() as u64 + Value::sorting(list.iter())) {
             self.pulse(list.len() as u64)?;
@@ -225,7 +228,7 @@ impl Context {
         Ok(Value::set_in_order(out))
     }
 
-    /// `Value::object(list)`
+    /// Returns `Value::object(list)`.
     pub fn object(&mut self, mut list: Vec<(Value, Value)>) -> Result<Value, Fault> {
         let keys = list.iter().map(|(key, _)| key);
         if !self.is_watched() || !self.is_long(list.len() as u64 + Value::sorting(keys)) {
@@ -261,7 +264,7 @@ mod tests {
         Context::new(&options, Arc::default())
     }
 
-    /// Numbers in no order, some of them equal and written in two ways.
+    /// Returns unsorted numbers, some of them equal but written in two ways.
     fn mixed(count: i64) -> Vec<Value> {
         let number = |n: i64| {
             let text = if n % 3 == 0 { ".0" } else { "" };
@@ -270,7 +273,8 @@ mod tests {
         (0..count).map(number).collect()
     }
 
-    /// Lists within lists, each held twice: far larger than the memory it takes.
+    /// Returns nested arrays that each contain the next one twice. The value is far
+    /// larger than the memory it takes.
     fn doubled(levels: usize, last: i64) -> Value {
         (0..levels).fold(Value::int(last), |v, _| Value::array(vec![v.clone(), v]))
     }
@@ -313,7 +317,7 @@ mod tests {
         assert!(watched.find(&set, &doubled(20, 3)).expect("time").is_none());
         let object = Value::object(vec![(c, 7.into()), (a.clone(), 8.into())]);
         assert_eq!(watched.find(&object, &b).expect("time"), Some(&8.into()));
-        // Two of one hash are found by it, whether or not anything watches.
+        // Hashing in parts must give the same hash as hashing the whole value.
         for value in [&a, &b, &set, &object] {
             let (mut whole, mut turns) = (DefaultHasher::new(), DefaultHasher::new());
             value.hash(&mut whole);
@@ -335,7 +339,7 @@ mod tests {
         let cancel = Cancel::new();
         cancel.cancel();
         let mut told = context(&cancel);
-        // To go through these would take years.
+        // Without a stop, comparing these values would take years.
         let (a, b) = (doubled(60, 1), doubled(60, 1));
         let ended = |result: Result<bool, Fault>| {
             assert_eq!(result.expect_err("an end").code, EvalCode::Cancelled);

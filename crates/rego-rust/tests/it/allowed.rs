@@ -1,14 +1,14 @@
-//! `Host::with_allowed_builtins`: what a policy may call, and every way to a
-//! function. The refusals are those of `opa check --capabilities` with OPA
-//! 1.22.2 and the same functions left out.
+//! Tests of `Host::with_allowed_builtins`: which functions a policy can call,
+//! and all the ways to call one. `opa check --capabilities` of OPA 1.22.2
+//! returns the same errors if the same functions are missing.
 
 use super::empty;
 use rego_rust::{Engine, Function, Host, LoadCode, LoadError, Options, Type, Value, builtins};
 
-/// OPA's names for what a call is written as in another way.
+/// OPA's names for the syntax that calls a function and isn't in `builtins()`.
 const SYNTAX: [&str; 2] = ["internal.print", "internal.template_string"];
 
-/// Everything but the named functions.
+/// Allows every function except the named ones.
 fn all_but(left_out: &[&str]) -> Host {
     let names = builtins().into_iter().map(|(name, _)| name).chain(SYNTAX);
     let names = names.chain(["eq"]);
@@ -33,7 +33,7 @@ fn refused(policy: &str, left_out: &str) {
     );
 }
 
-/// Wherever a call may stand.
+/// Covers every place in a policy that can contain a call.
 #[test]
 fn a_function_that_is_not_allowed_is_refused_at_each_place() {
     for policy in [
@@ -81,7 +81,7 @@ fn a_function_that_is_not_allowed_is_refused_at_each_place() {
     }
 }
 
-/// An operator is a call as well, and so is some other syntax.
+/// Operators, and some other syntax, are calls of functions too.
 #[test]
 fn what_is_written_without_a_name_has_one() {
     for (policy, name) in [
@@ -128,7 +128,8 @@ fn what_is_written_without_a_name_has_one() {
     assert_eq!(error.message, "template-strings are not supported");
 }
 
-/// What needs no function needs none in the list.
+/// An empty allowlist still permits policy-defined functions and syntax that
+/// doesn't require a built-in function.
 #[test]
 fn an_empty_list_leaves_what_is_no_call() {
     let host = || Host::default().with_allowed_builtins::<&str>([]);
@@ -142,12 +143,12 @@ fn an_empty_list_leaves_what_is_no_call() {
         "p if { some x; input[x] }",
         "p if { input.a with input.a as 5 }",
         "count(x) := x\np := count(1)",
-        // Nobody gets the message, so nothing calls.
+        // Without a `print` hook, the call and its arguments are ignored.
         "p if print(count([1]))",
     ] {
         load(policy, host()).unwrap_or_else(|error| panic!("{policy}: {error}"));
     }
-    // Not even a query of a value.
+    // A query that only reads a value also calls nothing.
     let engine = load("p := 1", host()).expect("no call");
     engine.query("data.t.p").expect("no call");
     let error = engine.query("data.t.p = x").expect_err("`=` is one");
@@ -198,7 +199,8 @@ fn every_module_is_held_to_the_list() {
     );
 }
 
-/// OPA adds a host's own functions to those of the list.
+/// OPA allows functions registered by the host in addition to the built-ins
+/// on the allowlist.
 #[test]
 fn a_function_of_the_host_is_always_allowed() {
     let double = Function::new("double", vec![Type::Number], Type::Number, |args| {
@@ -213,7 +215,8 @@ fn a_function_of_the_host_is_always_allowed() {
     assert_eq!(results.expect("a result")[0]["x"].to_string(), "4");
 }
 
-/// A name in the list turns nothing on, and one that nothing has does nothing.
+/// A name in the list doesn't enable a function that needs a setting. An
+/// unknown name has no effect.
 #[test]
 fn a_name_in_the_list_only_allows() {
     let host = Host::default().with_allowed_builtins(["eq", "opa.runtime", "no.such.function"]);
@@ -228,7 +231,7 @@ fn a_name_in_the_list_only_allows() {
     assert_eq!(error.message, "undefined function no.such.function");
 }
 
-/// A rule's name is no function of the list, although it is a built-in's.
+/// A rule can have the same name as a built-in function that isn't in the list.
 #[test]
 fn a_rule_may_have_the_name_of_a_function_that_is_left_out() {
     let policy = "sum := 3\np if { f(1) == 3 with f as sum }\nf(x) := x";

@@ -1,16 +1,18 @@
-//! What a built-in may cost a host, and that nothing a caller sends changes
-//! what another evaluation answers.
+//! Tests that the cost of a built-in function is limited, and that one caller's
+//! input can't change the results of other evaluations.
 
 use super::{answers, empty};
 use rego_rust::{Engine, EvalCode, Limits, Options, Value, json};
 use std::time::Duration;
 
-/// Evaluates `x := <call>` on an input, and gives the code it ends with.
+/// Evaluates `x := <call>` with an input, and returns the code of the error, if
+/// there is one.
 #[track_caller]
 fn ends(call: &str, input: &str, options: &Options) -> Option<EvalCode> {
     let started = crate::Clock::start();
     let answer = answers(&format!("p := x if x := {call}"), input, options);
-    // Far more than any of them takes, and far less than without the limit.
+    // Far longer than any of these calls takes, and far shorter than the
+    // expensive ones would take without a limit.
     let took = started.elapsed();
     assert!(took < Duration::from_secs(60), "{call}: {took:?}");
     answer.err().map(|error| error.code)
@@ -24,7 +26,8 @@ fn size(size: u64) -> Options {
     Options::default().with_limits(Limits::default().with_size(size))
 }
 
-/// Evaluates queries on one engine, one after another, and gives the last answer.
+/// Evaluates queries on one engine, one after another, and returns the last
+/// result.
 fn in_turn(policy: &str, asked: &[(&str, &str)]) -> String {
     let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
     let mut last = String::new();
@@ -58,7 +61,7 @@ theirs := json.match_schema("[]", input.schema)
     let attack = r#"{"schema": {"properties": {"n": {"const": -0.0}}}}"#;
     assert_eq!(in_turn(policy, &[asked]), "undefined");
     assert_eq!(in_turn(policy, &[("theirs", attack), asked]), "undefined");
-    // To Go `1.0` is no count, and `1` is.
+    // Go doesn't accept `1.0` as a count, but accepts `1`.
     let count = ("theirs", r#"{"schema": {"minItems": 1}}"#);
     let asked = ("counts", "{}");
     assert_eq!(in_turn(policy, &[count, asked]), "undefined");
@@ -85,7 +88,8 @@ evict := count([1 | some n in numbers.range(1, 1200); regex.match(sprintf("%d", 
     }
     for way in ways {
         assert_eq!(in_turn(policy, &[(way, attack), asked]), "undefined");
-        // After the map was emptied too, by an engine that had the glob.
+        // The same after the cache was emptied, on an engine that had already
+        // compiled the glob.
         let all = [asked, ("evict", "{}"), (way, attack), asked];
         assert_eq!(in_turn(policy, &all), "undefined");
     }
@@ -93,7 +97,7 @@ evict := count([1 | some n in numbers.range(1, 1200); regex.match(sprintf("%d", 
 
 #[test]
 fn two_globs_never_share_a_place() {
-    // A delimiter can be any character, one that a pattern has too.
+    // A delimiter can be any character, including one that is in a pattern.
     let policy = r#"package t
 first := glob.match("\u0000*", null, "\u0000abc")
 second := glob.match("*", ["\u0000"], "abc")
@@ -105,7 +109,8 @@ second := glob.match("*", ["\u0000"], "abc")
 
 #[test]
 fn finding_all_matches_counts_what_is_read() {
-    // Each search reads all that is left: the pattern hopes for more.
+    // The pattern looks for a longer match, so each search reads the whole rest
+    // of the text.
     let pattern = "\".*[^A-Z]|[A-Z]\"";
     let input = format!(r#"{{"t": "{}"}}"#, "ABCDEFGHIJ".repeat(20_000));
     for call in [
@@ -130,8 +135,8 @@ fn finding_all_matches_counts_what_is_read() {
     }
 }
 
-/// A call counts the places of its lists and objects. What a function reads of
-/// the texts in them it counts itself.
+/// Every call counts the places of the lists and objects in its arguments. A
+/// function must itself count the texts in them that it reads.
 #[test]
 fn a_call_counts_the_texts_within_its_arguments() {
     let input = json::to_json(&Value::object(vec![
@@ -171,15 +176,16 @@ fn a_call_counts_the_texts_within_its_arguments() {
         calls.push(r#"json.verify_schema({"type": input.long})"#);
     }
     for call in calls {
-        // It was a dozen steps or two, whatever the length.
+        // Without the texts, each of these calls counts only a few dozen steps,
+        // regardless of their length.
         let ended = ends(call, &input, &steps(5_000));
         assert_eq!(ended, Some(EvalCode::Budget), "{call}");
         assert_eq!(ends(call, &input, &steps(500_000)), None, "{call}");
     }
 }
 
-/// The places of what it collects are counted at once, and not only those of the
-/// value that it makes, which can be one.
+/// A comprehension counts the places of everything it collects while it
+/// collects. The resulting value can be much smaller, even a single member.
 #[test]
 fn a_comprehension_counts_what_it_collects() {
     let input = json::to_json(&Value::array((0..300).map(Value::from).collect()));
@@ -195,8 +201,8 @@ fn a_comprehension_counts_what_it_collects() {
     }
 }
 
-/// Their parts are counted while they are taken from a text, and not when a
-/// list holds them all.
+/// The parts of a text are counted while they are split off, not after a list
+/// holds all of them.
 #[test]
 fn a_text_is_split_no_further_than_the_size_limit() {
     let input = json::to_json(&Value::object(vec![
@@ -216,13 +222,13 @@ fn a_text_is_split_no_further_than_the_size_limit() {
         assert_eq!(ended, Some(EvalCode::Size), "{call}");
         assert_eq!(ends(call, &input, &size(100_000_000)), None, "{call}");
     }
-    // What is left out is not made.
+    // The function doesn't create the parts that it leaves out.
     let few = r#"strings.split_n(input.text, "&", -3)"#;
     assert_eq!(ends(few, &input, &size(250_000)), None);
 }
 
-/// Keys that are no strings are written as text, so each one within another
-/// doubles its escapes.
+/// A key that isn't a string is written as text, so every level of nested keys
+/// doubles the escapes.
 #[test]
 fn an_answer_is_written_within_a_limit() {
     let mut value = Value::from("a\"");
@@ -239,8 +245,8 @@ fn an_answer_is_written_within_a_limit() {
     assert!(json::to_json_within(&small, most - 1).is_err());
 }
 
-/// A pattern of a few kilobytes can take the crate seconds to read, and the
-/// steps for that are counted before it does.
+/// The regex crate can take seconds to parse a pattern of a few kilobytes. The
+/// steps for that are counted before it starts.
 #[test]
 fn a_pattern_counts_its_classes_and_choices() {
     for (pattern, times) in [
@@ -262,7 +268,7 @@ fn a_pattern_counts_its_classes_and_choices() {
         let ended = ends(call, &input, &size(200_000));
         assert_eq!(ended, Some(EvalCode::Size), "{pattern}");
     }
-    // An ordinary one costs little.
+    // An ordinary pattern counts few steps.
     let input = r#"{"p": "(?i)^\\pL[\\p{L}\\d_-]{0,62}@example\\.com$"}"#;
     assert_eq!(
         ends("regex.match(input.p, \"x\")", input, &steps(250_000)),
@@ -270,7 +276,8 @@ fn a_pattern_counts_its_classes_and_choices() {
     );
 }
 
-/// Each `*` of a glob holds all delimiters.
+/// The compiled pattern repeats the list of all delimiters for each `*` of a
+/// glob, so the size and the steps must count the list for each `*`.
 #[test]
 fn a_glob_counts_its_delimiters_for_each_star() {
     let delimiters: Vec<Value> = ('\u{4e00}'..'\u{59b8}')
@@ -292,7 +299,7 @@ fn a_glob_counts_its_delimiters_for_each_star() {
     assert_eq!(ends(call, &glob(1), &steps(100_000)), None);
 }
 
-/// A key is written once for each of its items.
+/// The key is written once for each of its items.
 #[test]
 fn a_query_counts_a_key_for_each_item() {
     let input = json::to_json(&Value::object(vec![
@@ -313,8 +320,10 @@ fn a_match_counts_the_text_and_the_pattern() {
     assert_eq!(ends(call, &input, &steps(10_000_000)), None);
 }
 
-/// Go joins what choices begin with before it measures a pattern, so OPA takes
-/// the first of these. We can't tell, and never say that it doesn't match.
+/// Go combines the common beginnings of alternatives before it measures a
+/// pattern, so OPA accepts `choices`. This engine can't tell whether Go would
+/// accept a pattern of this size, so it ends the evaluation instead of
+/// returning that the pattern doesn't match.
 #[test]
 fn a_pattern_that_may_be_too_large_for_go_ends_the_evaluation() {
     let letter = |n: u8| char::from(b'a' + n % 26);
@@ -335,12 +344,12 @@ fn a_pattern_that_may_be_too_large_for_go_ends_the_evaluation() {
 
 #[test]
 fn a_pattern_counts_what_it_takes_to_compile() {
-    // A few bytes that become megabytes.
+    // A pattern of a few bytes compiles to megabytes.
     let call = r#"regex.match("\\pL{100}", "a")"#;
     assert_eq!(ends(call, "{}", &steps(20_000)), Some(EvalCode::Budget));
     assert_eq!(ends(call, "{}", &size(1 << 20)), Some(EvalCode::Size));
     assert_eq!(ends(call, "{}", &Options::default()), None);
-    // Go runs this one: undefined would be a wrong answer.
+    // Go accepts this pattern, so `undefined` would be a wrong result.
     let call = r#"regex.match("\\pL{1000}", "a")"#;
     assert_eq!(ends(call, "{}", &Options::default()), Some(EvalCode::Size));
     let call = r#"regex.is_valid("\\pL{1000}")"#;
@@ -375,7 +384,7 @@ fn a_deep_pattern_is_read_and_run() {
 
 #[test]
 fn what_the_crate_cannot_say_ends_the_evaluation() {
-    // Undefined would let `not` succeed.
+    // With `undefined`, `not` would succeed.
     let call = r#"regex.match("(?i)\\p{LC}", "a")"#;
     assert_eq!(
         ends(call, "{}", &Options::default()),
@@ -385,7 +394,7 @@ fn what_the_crate_cannot_say_ends_the_evaluation() {
 
 #[test]
 fn no_width_or_precision_stops_the_program() {
-    // Rust's own formatting takes no precision past 65,535.
+    // Rust's own formatting doesn't support a precision above 65,535.
     for verb in [
         "f", "e", "E", "g", "G", "x", "X", "b", "F", "v", "d", "s", "q", "U", "c", "o",
     ] {
@@ -402,7 +411,8 @@ fn no_width_or_precision_stops_the_program() {
 
 #[test]
 fn a_text_stops_at_the_size_limit_while_it_is_written() {
-    // 200 times 10 MB, of which none may be made whole.
+    // The first result would have 200 parts of 10 MB. The others repeat a text
+    // of 1 MB. None of them may be created in full.
     let calls = [
         format!(
             r#"sprintf("{}", numbers.range(1, 200))"#,
@@ -428,7 +438,8 @@ fn a_path_may_be_of_any_length() {
         "a/".repeat(1_000_000),
         r#""a","#.repeat(200_000),
     );
-    // As in OPA, where a path that goes on below a number names nothing there.
+    // As in OPA, a path that continues below a number has no effect there:
+    // `json.filter` keeps the number, and `json.remove` doesn't remove it.
     for (call, wanted) in [
         ("json.filter(input.o, [input.p])", r#"{"a": {"a": 1}}"#),
         ("json.filter(input.o, [input.l])", r#"{"a": {"a": 1}}"#),
@@ -450,7 +461,7 @@ fn a_path_may_be_of_any_length() {
         ),
     ] {
         let policy = format!("p := x if x := {call}");
-        // A thread as a server gives one.
+        // The stack size of an ordinary server thread.
         let input = input.clone();
         let thread = std::thread::Builder::new().stack_size(2 << 20);
         let answer = thread.spawn(move || answers(&policy, &input, &Options::default()));
@@ -475,12 +486,13 @@ fn a_patch_cannot_double_a_document_without_end() {
     ] {
         let ended = ends(&call, &copies(45), &Options::default());
         assert_eq!(ended, Some(EvalCode::Size), "{call}");
-        // Its size passes `u64` here.
+        // Here the document's size exceeds a `u64`.
         let ended = ends(&call, &copies(900), &Options::default());
         assert_eq!(ended, Some(EvalCode::Size), "{call}");
         assert_eq!(ends(&call, &copies(5), &Options::default()), None, "{call}");
     }
-    // What is compared counts, though both are small in memory.
+    // The compared values count with their full size, although both take little
+    // memory.
     let same = format!("{patch} == {patch}");
     assert_eq!(
         ends(&same, &copies(18), &steps(5_000)),
@@ -502,7 +514,8 @@ fn a_patch_cannot_nest_a_document_without_end() {
     );
 }
 
-/// However little of the stack the steps before it have left.
+/// The loops before the call make it run at different depths of the stack, to
+/// test that the space that is left doesn't matter.
 #[test]
 fn a_value_that_nests_deep_has_room_wherever_it_is_gone_through() {
     let nest = |open: &str, close: &str| format!("{}1{}", open.repeat(990), close.repeat(990));
@@ -540,13 +553,15 @@ fn json_stops_at_the_size_limit_while_it_is_read_and_written() {
         "[".repeat(900),
         "]".repeat(900),
     );
-    // Each would take a hundred times the limit and more.
+    // The results of `json.marshal` and `json.marshal_with_options` would be at
+    // least a hundred times the limit. The other calls reach the limit while
+    // they build values.
     for call in [
         "json.marshal([input.t | some _ in numbers.range(1, 1000)])",
         "json.marshal([[input.t, n] | some n in numbers.range(1, 1000)])",
         r#"json.marshal_with_options(input.d, {"indent": input.i})"#,
         r#"json.marshal_with_options(numbers.range(1, 10000), {"prefix": input.i})"#,
-        // 24 bytes of a value for each two of the text, at the least.
+        // Every two bytes of the text become at least 24 bytes of a value.
         r#"json.unmarshal(sprintf("[%s1]", [replace(input.i, " ", "1,1,1,1,")]))"#,
         r#"[json.unmarshal(concat("", ["[", concat(",", ["[[0]]" | some _ in numbers.range(1, 2000)]), "]"])) | some _ in numbers.range(1, 100)]"#,
     ] {
@@ -565,7 +580,7 @@ fn a_key_that_holds_keys_cannot_double_without_end() {
         policy += &format!("x{n} := {{{{x{}: 1}}: 1}}\n", n - 1);
     }
     policy += "p := count(json.marshal(x59))";
-    // Each level writes the quotes and backslashes of the one below once more.
+    // Each level escapes the quotes and backslashes of the level inside again.
     let answer = answers(&policy, "{}", &size(8 << 20));
     assert_eq!(answer.expect_err("too large").code, EvalCode::Size);
 }
@@ -594,7 +609,7 @@ fn a_value_that_shares_its_parts_is_printed_within_the_limit() {
 #[cfg(feature = "json-schema")]
 #[test]
 fn values_held_against_a_schema_are_written_within_the_limit() {
-    // One text many times over, whose own memory is that of one.
+    // The same text occurs many times, but takes memory only once.
     let input = format!(r#"{{"t": "{}"}}"#, "a".repeat(1 << 20));
     let list = "[input.t | some _ in numbers.range(1, 100)]";
     let pairs = "[[input.t, n] | some n in numbers.range(1, 100)]";
@@ -640,7 +655,7 @@ fn json_that_nests_deeper_than_a_value_may_ends_the_evaluation() {
         |levels: usize| format!(r#"{{"t": "{}{}"}}"#, "[".repeat(levels), "]".repeat(levels));
     for call in [
         "json.unmarshal(input.t)",
-        // Where `false` could hide a denial.
+        // With `false`, `not` could hide a denial.
         "{1 | not json.is_valid(input.t)}",
         #[cfg(feature = "json-schema")]
         "json.match_schema(input.t, {})",
@@ -672,7 +687,8 @@ fn work_on_two_long_texts_counts_both() {
         "é".repeat(500_000) + "a",
         "a".repeat(500_000) + "b",
     );
-    // Each looked for every character of one text in all of the other.
+    // The time must not grow with the product of the two lengths, as it does if
+    // each character of one text is searched for in the other text.
     for call in [
         "count(trim(input.a, input.b))",
         "count(trim_left(input.a, input.b))",
@@ -700,7 +716,8 @@ fn work_on_two_long_texts_counts_both() {
 
 #[test]
 fn paths_through_a_graph_count_their_length() {
-    // Two ways from each node to the next.
+    // Each node leads to the next two, so the number of paths grows
+    // exponentially.
     let edges: Vec<String> = (0..60)
         .map(|n| format!(r#""{n}": ["{}", "{}"]"#, n + 1, n + 2))
         .collect();
@@ -714,8 +731,8 @@ fn paths_through_a_graph_count_their_length() {
 
 #[test]
 fn a_limit_of_our_own_is_never_an_answer() {
-    // OPA has a value for each of these. `undefined` or `false` in its place
-    // could turn a denial that is written with `not` into an allowance.
+    // OPA has a value for each of these calls. If the result were `undefined`
+    // or `false` here, `not` could turn a denial into permission.
     let input = format!(
         r#"{{"terms": "package a\np := {}1{}", "digits": "{}", "big": "{}"}}"#,
         "[".repeat(300),
@@ -750,7 +767,7 @@ fn a_limit_of_our_own_is_never_an_answer() {
 #[cfg(feature = "graphql")]
 #[test]
 fn a_schema_this_engine_cannot_judge_is_not_called_invalid() {
-    // Each is `true` in OPA.
+    // OPA returns `true` for each of these.
     for call in [
         r#"graphql.schema_is_valid("extend type __Type { x: Int } type Query { a: Int }")"#,
         r#"graphql.is_valid("{ __typename }", "schema { query: E } enum E { A }")"#,
@@ -761,9 +778,10 @@ fn a_schema_this_engine_cannot_judge_is_not_called_invalid() {
     }
 }
 
-/// The FIPS module takes some milliseconds to derive the public half of a key on
-/// P-384 or P-521, which the other builds do in a tenth of one. A caller's list of
-/// keys must not take a host's minute within the limit on steps.
+/// The FIPS module takes some milliseconds to derive the public key of a
+/// private key on P-384 or P-521. The other builds need a tenth of a
+/// millisecond. The limit on steps has to end a policy that reads a long list
+/// of such keys before it takes minutes.
 #[cfg(feature = "fips")]
 #[test]
 fn what_the_fips_module_is_slow_at_costs_more() {

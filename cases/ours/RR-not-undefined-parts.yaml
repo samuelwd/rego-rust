@@ -1,12 +1,14 @@
 # OURS, not OPA's: in OPA's format, with OPA 1.22.2's answers.
 #
-# What a negated expression does when a part of it has no value. OPA takes the
-# part out of the `not`, so the whole statement fails: a rule that denies by
-# `not allowed(input.user)` does not hold when there is no user.
+# Negated expressions in which a part has no value. OPA evaluates some parts, such as
+# a function's arguments, before the `not`. If such a part is undefined, the whole
+# statement fails: a rule that denies with `not allowed(input.user)` doesn't hold when
+# the input has no user. A plain reference is different: `not input.gone` holds when
+# the key is absent.
 # Source: https://www.openpolicyagent.org/docs/policy-reference/keywords/not
 #         and rewriteDynamics in OPA's v1/ast/compile.go
-# Why: this engine got most of these wrong while it passed every one of OPA's
-#      own cases on negation, and what it said was yes.
+# Why: this engine answered most of these cases wrongly while it passed all of OPA's
+#      own cases on negation. The wrong answer was that the rule holds.
 ---
 cases:
   - note: "RR-not-undefined-builtin-argument"

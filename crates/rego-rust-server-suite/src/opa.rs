@@ -10,7 +10,7 @@ use std::process::{self, Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
-/// OPA's processes. They end when this value is dropped.
+/// The running OPA processes. They are stopped when this value is dropped.
 pub struct Started {
     children: Vec<Child>,
     logs: Vec<PathBuf>,
@@ -29,10 +29,13 @@ impl Drop for Started {
     }
 }
 
+/// Starts OPA once for each folder, and waits until every server is healthy.
+///
 /// # Errors
-/// When a server doesn't start, or isn't healthy within 60 seconds.
+/// If a server doesn't start, or isn't healthy within 60 seconds.
 pub fn start(opa: &Path, folders: &Path) -> Result<Started, String> {
-    // It runs in another folder than this program.
+    // OPA runs in another folder than this program, so its path must be
+    // absolute.
     let opa = opa
         .canonicalize()
         .map_err(|e| format!("{}: {e}", opa.display()))?;
@@ -54,14 +57,15 @@ pub fn start(opa: &Path, folders: &Path) -> Result<Started, String> {
             "error",
         ]);
         command.args(["--addr", &host]);
-        // The answers name files as they're named here, so the same everywhere.
+        // OPA's answers contain file names as given here. With relative names,
+        // the answers are the same on every machine.
         command.current_dir(folders);
         let config = format!("{}.yaml", folder.name());
         if folders.join(&config).exists() {
             command.args(["--config-file", &config]);
         }
         command.arg(folder.name());
-        // What stops it from starting is in its log.
+        // The log shows why OPA didn't start.
         let log = env::temp_dir().join(format!("opa-{}-{}.log", process::id(), folder.name()));
         let file = File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
         started.logs.push(log);

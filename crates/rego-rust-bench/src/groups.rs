@@ -1,28 +1,29 @@
-//! Made-up policies with many rules of one name, which is where a rule index
-//! can go wrong: it must never pass over a rule that would have held, or that
-//! would have ended the evaluation.
+//! Made-up policies with many rules of one name. These test the rule index,
+//! which must never skip a rule that would have held or would have ended the
+//! evaluation.
 //!
-//! The rules of one policy look at the same one to three places of the input,
-//! and share a small stock of texts that start, end and hold one another. So
-//! most inputs meet a few of the rules, and rarely none or all.
+//! The rules of one policy look at the same few places of the input, or of a
+//! function's arguments, and use a small set of strings that begin, end, and
+//! contain one another. So an input often matches several of the rules.
 
 use crate::calls::Draw;
 use std::fmt::Write as _;
 
-/// One made-up policy with what to ask it.
+/// One made-up policy with the questions and inputs for it.
 pub struct Made {
     pub policy: String,
-    /// Rules of the package `made`, each asked for by itself.
+    /// Rules of the package `made`, each of which is evaluated in a query of
+    /// its own.
     pub asked: Vec<&'static str>,
-    /// Inputs as JSON; `None` is no input at all.
+    /// Inputs as JSON. `None` means that there is no input.
     pub inputs: Vec<Option<String>>,
-    /// How many rules `p`, or the function behind it, has.
+    /// The number of rules that `p`, or the function that `p` calls, has.
     pub rules: usize,
 }
 
-/// What rules may lean on. `clash` ends the evaluation for some inputs, `n` is
-/// a number for some, and `turned` is another function with `startswith`'s
-/// arguments. The key is that of RFC 7515, appendix A.3.
+/// Rules that the made-up rules can use. `clash` ends the evaluation for some
+/// inputs, `n` is a number for some inputs, and `turned` has the same arguments
+/// as `startswith`. The key is from RFC 7515, appendix A.3.
 const HELPERS: &str = r#"package made
 
 key := {
@@ -60,7 +61,8 @@ rough(_, y) := 1 if y
 rough(_, _) := 2 if input.b == "a"
 "#;
 
-/// Another text each time, so a rule that is tried twice has two values.
+/// The signature differs at each call, so a rule that is evaluated twice gives
+/// two values.
 const SIGNED: &str = r#"io.jwt.encode_sign({"alg": "ES256"}, {}, key)"#;
 
 const TEXTS: &[&str] = &[
@@ -125,12 +127,12 @@ const GLOBS: &[&str] = &[
 
 struct Rules<'d> {
     draw: &'d mut Draw,
-    /// The places this policy's rules look at.
+    /// The places of the input that this policy's rules look at.
     places: Vec<&'static str>,
     next: usize,
 }
 
-/// One policy: a rule or a function defined many times over.
+/// Makes one policy, with a rule or a function that has many definitions.
 pub fn made(draw: &mut Draw) -> Made {
     let function = draw.below(4) == 0;
     let stock: &[&'static str] = if function {
@@ -150,8 +152,8 @@ pub fn made(draw: &mut Draw) -> Made {
     };
     let many = [1, 1, 1, 2, 3][draw.below(5)];
     let mut places: Vec<_> = (0..many).map(|_| draw.of(stock)).collect();
-    // Equal numbers, of which only the first finds an item. No index reads a
-    // rule by these.
+    // Two equal numbers as indexes, of which only `1.0` finds an item. The rule
+    // index doesn't use such references.
     if !function && draw.below(12) == 0 {
         places.extend(["input.l[1.0]", "input.l[1e0]"]);
     }
@@ -162,7 +164,7 @@ pub fn made(draw: &mut Draw) -> Made {
     };
     let mut policy = String::from(HELPERS);
     let count = match rules.draw.below(8) {
-        // Enough for one search for all the texts at once.
+        // Enough rules for the index to search for all strings at once.
         0 => 40 + rules.draw.below(20),
         _ => 4 + rules.draw.below(24),
     };
@@ -218,7 +220,7 @@ impl Rules<'_> {
         self.draw.of(TEXTS)
     }
 
-    /// A constant as both Rego and JSON write it.
+    /// Returns a constant in a notation that both Rego and JSON read.
     fn constant(&mut self) -> String {
         if self.draw.below(3) == 0 {
             self.draw.of(OTHERS).into()
@@ -233,12 +235,12 @@ impl Rules<'_> {
     }
 
     fn rule(&mut self, head: &str, function: bool, shape: usize, one: &str) -> String {
-        // Now and then an argument is matched in the head.
+        // Sometimes the head matches an argument against a pattern.
         let constant = self.constant();
         let places = self.places.clone();
         let head = match self.draw.below(8) {
             0 if function => {
-                // There is no `x` then.
+                // This head has no `x`.
                 self.places = vec!["y", "input.b"];
                 format!("f({constant}, y)")
             }
@@ -248,7 +250,8 @@ impl Rules<'_> {
         };
         let body = self.body();
         let rule = match shape {
-            // One value for all, a few, or whatever the input says.
+            // All rules have one value, a few different ones, or values that
+            // depend on the input.
             0 => format!("{head} := {one} if {{{body}}}{}", self.other(one)),
             1 | 2 => {
                 let value = self.value(shape);
@@ -292,7 +295,8 @@ impl Rules<'_> {
 
     fn body(&mut self) -> String {
         let mut out = Vec::new();
-        // In strict mode the first can fail, and the last tells that the rule was tried.
+        // In strict mode the first statement can fail. The `print` at the end
+        // shows that the rule was evaluated.
         if self.draw.below(24) == 0 {
             let (first, last) = (self.place(), self.constant());
             let condition = self.condition();
@@ -313,7 +317,7 @@ impl Rules<'_> {
         format!("\n\t{}\n", out.join("\n\t"))
     }
 
-    /// A statement an index can read, on one of the places.
+    /// Returns a statement about one of the places that the index can use.
     fn condition(&mut self) -> String {
         let place = self.place();
         let (text, constant) = (self.text(), self.constant());
@@ -369,8 +373,8 @@ impl Rules<'_> {
         }
     }
 
-    /// A statement no index reads: some fail, some end the evaluation, and
-    /// some do so in strict mode alone.
+    /// Returns a statement that the index can't use. Some of these statements
+    /// fail, some end the evaluation, and some end it only in strict mode.
     fn aside(&mut self) -> String {
         let place = self.place();
         let (text, constant) = (self.text(), self.constant());
@@ -437,7 +441,7 @@ impl Rules<'_> {
             fields.push(format!("\"m\": {{\"1\": {first}, \"k\": {second}}}"));
         }
         match self.draw.below(12) {
-            // The input itself is no object.
+            // The whole input is a constant, which usually isn't an object.
             0 => self.constant(),
             _ => format!("{{{}}}", fields.join(", ")),
         }

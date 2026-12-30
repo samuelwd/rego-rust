@@ -1,4 +1,4 @@
-//! Functions of the program that runs policies, which policies can call.
+//! Custom functions: Rust functions of the host program that policies can call.
 
 use crate::builtins;
 use crate::error::{LoadCode, LoadError, Location};
@@ -52,7 +52,7 @@ impl Type {
     }
 }
 
-/// What a function takes and gives.
+/// The types of a function's parameters and result.
 #[derive(Clone, Debug)]
 pub(crate) struct Signature {
     pub parameters: Vec<Type>,
@@ -98,8 +98,8 @@ impl fmt::Display for FunctionError {
 
 impl std::error::Error for FunctionError {}
 
-/// What a [`Function`] gives for one call: a value, `None` if it's undefined, or
-/// an error.
+/// The result of one call of a [`Function`]: a value, `None` if the call is
+/// undefined, or an error.
 type Given = Result<Option<Value>, FunctionError>;
 
 type Run = dyn Fn(&[Value]) -> Given + Send + Sync;
@@ -109,8 +109,9 @@ type Run = dyn Fn(&[Value]) -> Given + Send + Sync;
 /// Add it with [`Host::with_function`](crate::Host::with_function). It's similar
 /// to `rego.Function` in OPA's Go API.
 ///
-/// Within one evaluation, a second call with the same arguments returns the first
-/// result, even if it's an error. See [`Function::with_nondeterministic`].
+/// By default, a second call within one evaluation with the same arguments returns the
+/// first result, even if it's an error. Arguments are compared by their text, so `1` and
+/// `1.0` are different. See [`Function::with_nondeterministic`].
 ///
 /// # Examples
 ///
@@ -141,8 +142,8 @@ pub struct Function {
     pub(crate) name: String,
     pub(crate) signature: Signature,
     pub(crate) nondeterministic: bool,
-    // A closure that panics can leave its own things half done, but nothing of
-    // the engine's: no lock is held while it runs.
+    // `AssertUnwindSafe` is sound for the engine: it holds no lock while the closure
+    // runs, so a panic can leave only the closure's own state inconsistent.
     run: Arc<AssertUnwindSafe<Box<Run>>>,
 }
 
@@ -156,13 +157,13 @@ impl fmt::Debug for Function {
     }
 }
 
-/// How long a function's name may be, in bytes.
+/// The maximum length of a function's name, in bytes.
 const MAX_NAME: usize = 256;
 
-/// How many arguments a function may take.
+/// The maximum number of parameters of a function.
 const MAX_PARAMETERS: usize = 100;
 
-/// How many functions a host may add.
+/// The maximum number of functions that a host can add.
 const MAX_FUNCTIONS: usize = 1000;
 
 impl Function {
@@ -173,9 +174,10 @@ impl Function {
     /// of a built-in function of OPA.
     ///
     /// `run` gets one value for each parameter. It returns a value, `None` if the
-    /// call is undefined, or an error. It isn't called if an argument has another
-    /// type than declared: that's an error like in a built-in function. If its
-    /// result has another type, the evaluation returns
+    /// call is undefined, or an error. If an argument has a type other than the
+    /// declared one, `run` isn't called, and the call fails like a call of a built-in
+    /// function with a wrong type. If the result has another type, the evaluation
+    /// returns
     /// [`EvalCode::Internal`](crate::EvalCode::Internal).
     ///
     /// Several threads can call `run` at the same time. The evaluation can't
@@ -204,9 +206,10 @@ impl Function {
     /// Sets whether the function can return different results for the same
     /// arguments, for example because it reads a clock.
     ///
-    /// Defaults to `false`. If it's `true`, every call in an evaluation runs the
-    /// function again. A rule, and a policy's function with the same arguments, still
-    /// keeps its value for the whole evaluation.
+    /// Defaults to `false`. If it's `true`, every call in an evaluation runs the function
+    /// again. A rule, and a policy's function with the same arguments, still keeps its
+    /// value. A `with` evaluates them again, and an undefined result of a policy's
+    /// function isn't kept.
     #[must_use]
     pub fn with_nondeterministic(mut self, nondeterministic: bool) -> Function {
         self.nondeterministic = nondeterministic;
@@ -217,8 +220,9 @@ impl Function {
         (self.run)(args)
     }
 
-    /// Why a policy could not call the function by its name, or something else
-    /// has the name.
+    /// Returns why the function can't be added, or `None` if it can. Reasons are a
+    /// name that is too long, has the wrong form, or belongs to a built-in function,
+    /// and too many parameters.
     fn wrong(&self) -> Option<String> {
         if self.name.len() > MAX_NAME {
             return Some(format!("a name can have up to {MAX_NAME} bytes"));
@@ -246,8 +250,9 @@ impl Function {
     }
 }
 
-/// Puts the functions in the order of their names, which finds them, and refuses
-/// those that a policy could not call.
+/// Sorts the functions by name, as [`find`] requires. Returns an error if there are
+/// too many functions, if two have the same name, or if a policy couldn't call one of
+/// them.
 pub(crate) fn prepare(functions: &mut [Function]) -> Result<(), LoadError> {
     let refuse = |message: String| {
         let nowhere = Location::default();
@@ -258,7 +263,7 @@ pub(crate) fn prepare(functions: &mut [Function]) -> Result<(), LoadError> {
     }
     for function in functions.iter() {
         if let Some(why) = function.wrong() {
-            // The name can be anything, and of any length.
+            // The name can have any length, so the message has only its start.
             let name: String = function.name.chars().take(MAX_NAME).collect();
             return refuse(format!("function {name:?}: {why}"));
         }
@@ -270,7 +275,8 @@ pub(crate) fn prepare(functions: &mut [Function]) -> Result<(), LoadError> {
     }
 }
 
-/// Where a function is among those that were prepared.
+/// Returns the position of the function with this name. The functions must be sorted by
+/// [`prepare`].
 pub(crate) fn find(functions: &[Function], name: &str) -> Option<usize> {
     let found = functions.binary_search_by(|f| f.name.as_str().cmp(name));
     found.ok()
@@ -280,7 +286,8 @@ pub(crate) fn find(functions: &[Function], name: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    /// A value's own name for its type is the type's.
+    /// [`Type::has`] accepts a value for its own type and for `Any`, and for no other
+    /// type.
     #[test]
     fn every_value_has_its_type() {
         for (value, own) in [

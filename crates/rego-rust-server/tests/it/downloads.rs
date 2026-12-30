@@ -1,4 +1,4 @@
-//! Bundles that are downloaded from a service.
+//! Bundles that are downloaded from a bundle service.
 
 use std::fs::write;
 use std::io::{Read, Write};
@@ -17,12 +17,12 @@ use crate::signing::{Files, Signer, archive};
 use crate::support::{ALLOWED, DENIED, EMPTY, Server, folder, folder_with, run, until};
 use crate::tls::{Authority, Identity, YEARS, authority, identity};
 
-/// What the service sends: a head without its last empty line, and a body.
+/// A response of the service: a head without its final empty line, and a body.
 #[derive(Clone, Default)]
 pub struct Reply {
     head: String,
     body: Vec<u8>,
-    /// Sends the body and leaves the connection open.
+    /// Whether the connection stays open after the body is sent.
     hangs: bool,
 }
 
@@ -38,7 +38,7 @@ impl Reply {
         Reply::status("304 Not Modified")
     }
 
-    /// A body, with a tag for it.
+    /// Returns a response with a body and its `ETag`.
     pub fn of(body: Vec<u8>, tag: &str) -> Self {
         let length = body.len();
         Reply {
@@ -59,7 +59,7 @@ pub fn with_wrong_checksum(mut archive: Vec<u8>) -> Vec<u8> {
     archive
 }
 
-/// An HTTP server that gives every request for a bundle the same reply.
+/// An HTTP server that answers each request for a bundle with the current reply.
 pub struct Service {
     pub address: SocketAddr,
     reply: Arc<Mutex<Reply>>,
@@ -67,7 +67,7 @@ pub struct Service {
     pub statuses: Arc<Mutex<Statuses>>,
 }
 
-/// The requests with a status, and what they're answered with.
+/// The status requests that were received, and whether to refuse new ones.
 #[derive(Default)]
 pub struct Statuses {
     pub requests: Vec<(String, String)>,
@@ -117,7 +117,8 @@ impl Service {
     }
 }
 
-/// Answers one request. An error is that of a client that has gone.
+/// Answers one request. Write errors are ignored, because the client may have
+/// disconnected.
 fn serve(
     mut stream: impl Read + Write,
     reply: &Mutex<Reply>,
@@ -159,12 +160,12 @@ fn serve(
     let _ = stream.flush();
     requests.lock().expect("the requests").push(head);
     if reply.hangs {
-        // Until the client goes.
+        // Waits until the client disconnects.
         let _ = stream.read(&mut [0]);
     }
 }
 
-/// A bundle whose rule is `allow := <value>`.
+/// Returns the files of a bundle with the rule `allow := <value>`.
 pub fn bundle(value: &str) -> Files<'static> {
     Files::from([
         (".manifest", r#"{"roots":["app","list"]}"#.into()),
@@ -185,7 +186,8 @@ pub fn start(service: &Service, more: &[&str]) -> Server {
     Server::start(&folder(), &all)
 }
 
-/// Has the server look for the bundle, and waits until it has.
+/// Makes the server check for a new bundle, and waits until it has sent the
+/// request.
 pub fn look(server: &Server, service: &Service) {
     let before = service.requests().len();
     assert_eq!(server.reload().status, 200);
@@ -211,7 +213,7 @@ fn without_the_bundle_nothing_is_decided() {
     ];
     let server = Server::start(&folder_with("package other\nallow := true\n"), &settings);
     server.wait_for_log("status 404");
-    // No reason to start it again.
+    // A missing bundle is no reason to restart the server.
     let check = |what: &str| {
         let admin = server.admin.to_string();
         let check = run(&["--health-check", what, "--admin-listen", &admin], &[]);
@@ -251,14 +253,16 @@ fn without_the_bundle_nothing_is_decided() {
     assert_eq!(server.metric(ACTIVE), 1);
     server.wait_for_log("can be downloaded again");
 
-    // The policy of a file that's now below a root of the bundle.
+    // A policy file whose package is below a root of the bundle prevents the
+    // bundle from being used.
     drop(server);
     let server = Server::start(&folder_with(policy), &settings);
     server.wait_for_log("below a root of this bundle");
     assert_eq!(server.decide(EMPTY).status, 503);
 }
 
-/// A service that is broken isn't asked each second.
+/// After each failure the server waits twice as long, up to the download
+/// interval, instead of asking a broken service every second.
 #[test]
 fn each_failure_doubles_the_wait() {
     let service = Service::start(Reply::status("500 Internal Server Error"));
@@ -268,7 +272,8 @@ fn each_failure_doubles_the_wait() {
             (service.requests().len() >= count).then_some(Instant::now())
         })
     };
-    // After 1, 2, and 4 seconds. A machine that is busy only makes it longer.
+    // The waits are 1, 2, and 4 seconds. The test may notice the first request
+    // late, so it accepts half a second less.
     let first = wait_for(1);
     let time = wait_for(4) - first;
     assert!(time > Duration::from_millis(6500), "{time:?}");
@@ -320,7 +325,7 @@ fn a_new_bundle_takes_the_place_of_the_old_one() {
     }
     assert!(!first.contains("if-none-match"), "{first}");
 
-    // What a client has changed stays, but not where the new bundle has its data.
+    // Changes by clients stay, except where the new bundle has its own data.
     assert_eq!(server.change("PUT", "/v1/data/mine", "1").status, 204);
     assert_eq!(
         server.change("PUT", "/v1/data/more", "{\"x\":1}").status,
@@ -348,7 +353,8 @@ fn a_new_bundle_takes_the_place_of_the_old_one() {
     let last = service.requests().pop().expect("a request");
     assert!(last.contains("\r\nif-none-match: \"1\"\r\n"), "{last}");
 
-    // Nothing new is no failure, and no reload of the policies loses the bundle.
+    // Status 304 isn't a failure, and reloading the policies keeps the downloaded
+    // bundle.
     service.sends(Reply {
         head: "HTTP/1.1 304 Not Modified\r\n".into(),
         ..Reply::default()
@@ -437,7 +443,7 @@ fn a_bad_answer_leaves_the_bundle_in_use() {
         assert_eq!(server.get("/health").status, 200);
     }
     assert!(elsewhere.requests().is_empty());
-    // The tag is still that of the bundle in use.
+    // The server still sends the `ETag` of the bundle in use.
     let last = service.requests().pop().expect("a request");
     assert!(last.contains("if-none-match: \"1\""), "{last}");
     service.sends(Reply::of(good, "2"));
@@ -478,12 +484,12 @@ fn a_downloaded_bundle_must_be_signed_if_there_is_a_key() {
         let failed = server.metric(FAILED);
         look(&server, &service);
         until(reason, || (server.metric(FAILED) > failed).then_some(()));
-        // Said after it's counted.
+        // The log line is written after the metric is increased.
         server.wait_for_log(reason);
         assert_eq!(server.decide(EMPTY).body, ALLOWED);
     }
 
-    // With another key, the bundle is asked for as if there were none.
+    // After a change of the key, the bundle is requested without `If-None-Match`.
     write(&key, &other.public).expect("a file");
     service.sends(Reply::bundle(&signed(&other, "false"), "3"));
     look(&server, &service);
@@ -494,7 +500,8 @@ fn a_downloaded_bundle_must_be_signed_if_there_is_a_key() {
     assert!(!last.contains("if-none-match"), "{last}");
 }
 
-/// The settings of a service that wants a certificate of its CA.
+/// Returns the TLS settings of a service that requires a client certificate from
+/// its CA.
 fn service_config(own: &Identity, authority: &Authority) -> Arc<ServerConfig> {
     let mut roots = RootCertStore::empty();
     roots.add(authority.der().clone()).expect("a CA");
@@ -541,14 +548,14 @@ fn the_service_is_checked_by_its_certificate() {
     server.wait_for_log("the TLS handshake failed");
     std::thread::sleep(Duration::from_millis(100));
     assert!(service.requests().is_empty());
-    // The files are read again for each try.
+    // The certificate files are read again for each attempt.
     file("ca.pem", &authority.pem());
     until("the bundle", || {
         (server.decide(EMPTY).body == ALLOWED).then_some(())
     });
 }
 
-/// The service learns what is in use, and what went wrong.
+/// The status reports the bundle in use and the last failure.
 #[test]
 fn the_service_gets_the_status() {
     let service = Service::start(Reply::bundle(&bundle("true"), "1"));
@@ -580,7 +587,8 @@ fn the_service_gets_the_status() {
         first.contains("\"name\":\"app\"") && !first.contains("code"),
         "{first}"
     );
-    // By its ID, records and statuses can be brought together.
+    // Records in the audit log and status events have the same instance ID, so
+    // they can be matched.
     let record = &server.decisions(1)[0];
     let instance = record.split("\"instance\":\"").nth(1).expect("an instance");
     let id = instance.split('"').next().expect("an ID");
@@ -595,7 +603,8 @@ fn the_service_gets_the_status() {
     );
     assert_eq!(server.metric("rego_bundle_last_status_failed"), 0);
 
-    // One that isn't taken is sent again.
+    // If the service refuses a status event, the server sends the status again,
+    // as it is at that time.
     service.statuses.lock().expect("the statuses").is_refused = true;
     let mut files = bundle("false");
     files.insert(

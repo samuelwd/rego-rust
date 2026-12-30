@@ -1,10 +1,10 @@
-//! Puts a body's statements in the order OPA evaluates them in, each after
-//! those that give its variables their values (`reorderBodyForSafety` in
-//! `v1/ast/compile.go`, and `v1/ast/unify.go`).
+//! Puts a body's statements in the order in which OPA evaluates them: each statement comes after
+//! those that give its variables their values (`reorderBodyForSafety` in `v1/ast/compile.go`, and
+//! `v1/ast/unify.go`).
 //!
-//! `lower` does this for what is evaluated, and refuses what has no order. This
-//! one only has to find the same order for the statements that the types of a
-//! rule are read from. What it can't order stays as it is written.
+//! `lower` orders the statements for the evaluation, and refuses a body for which there is no valid
+//! order. This module only has to find OPA's order for the type check. Statements that it can't
+//! order come last, in the order in which they are written.
 
 use super::Meter;
 use super::form::{Given, Head, Is, Kind, Name, Stmt, Term};
@@ -12,8 +12,8 @@ use crate::ir::{Callee, Var};
 use crate::value::{Repr, Value};
 use std::collections::{BTreeSet, HashMap};
 
-/// The statements in order, and those of the bodies in them. `given` have their
-/// values before.
+/// Orders the statements of a body and of all bodies nested in it. The variables in `given` already
+/// have values.
 pub fn order(
     meter: &Meter,
     arities: &[usize],
@@ -36,17 +36,20 @@ pub fn order(
 
 struct Order<'a> {
     meter: &'a Meter,
-    /// How many arguments each function of the policy takes.
+    /// The number of parameters of each of the policy's functions.
     arities: &'a [usize],
+    /// Whether each variable has a value.
     known: Vec<bool>,
-    /// What is known, in the order it was learned.
+    /// The variables that have a value, in the order in which they got it.
     trail: Vec<Var>,
-    /// The last body, by number, that has the variable in a statement itself.
+    /// For each variable, the number of the last body that uses it directly, outside of nested
+    /// bodies.
     seen: Vec<u32>,
     body: u32,
 }
 
-/// Which variables to skip.
+/// Which variables `walk` skips: those at the start of references, in comprehensions, in the keys
+/// of objects, and in sets.
 #[derive(Clone, Copy, Default)]
 struct Skip {
     heads: bool,
@@ -55,7 +58,7 @@ struct Skip {
     sets: bool,
 }
 
-/// Those that a pattern gives values to.
+/// Leaves only the variables that can get a value when a pattern is unified.
 const GIVEN: Skip = Skip {
     heads: true,
     inner: true,
@@ -63,15 +66,17 @@ const GIVEN: Skip = Skip {
     sets: false,
 };
 
-/// A statement that is yet to find its place.
+/// A statement that hasn't been placed yet.
 struct Waiting {
     stmt: Stmt,
-    /// The variables it can't do without, as far as is known.
+    /// The variables without a value that the statement uses. The statement can be placed once each
+    /// has a value or gets one from the statement itself.
     needs: Vec<Var>,
-    /// All of its own, and those of the bodies in it.
+    /// All variables that the statement uses directly.
     own: Vec<Var>,
+    /// The variables of enclosing bodies that the statement's nested bodies use.
     inner: Vec<Var>,
-    /// How many steps it takes to go through all of it.
+    /// The number of steps for processing the whole statement once.
     steps: u64,
 }
 
@@ -113,8 +118,8 @@ impl Order<'_> {
                 steps,
             });
         }
-        // Of what the bodies in a statement use, only what this body has itself
-        // counts, and not what is known from around it.
+        // Of the variables that nested bodies use, only those matter that this body uses directly
+        // and that don't already have a value.
         for one in &mut left {
             let (seen, known) = (&self.seen, &self.known);
             one.inner
@@ -123,7 +128,7 @@ impl Order<'_> {
             one.inner.dedup();
         }
         let mut done: Vec<Waiting> = Vec::with_capacity(left.len());
-        // Whether a statement went ahead without all of its variables.
+        // Whether a statement was placed although some of its variables have no value yet.
         let mut early = false;
         loop {
             let before = done.len();
@@ -177,7 +182,8 @@ impl Order<'_> {
         out
     }
 
-    /// What these give that isn't known yet (`outputVarsForBody`).
+    /// Returns the variables without a value that get one from these statements
+    /// (`outputVarsForBody`).
     fn given_by(&mut self, done: &[Waiting]) -> Vec<Var> {
         let mark = self.trail.len();
         for one in done {
@@ -192,7 +198,7 @@ impl Order<'_> {
         given
     }
 
-    /// Orders the bodies in a statement.
+    /// Orders the nested bodies of a statement.
     fn within(&mut self, stmt: &mut Stmt) {
         match &mut stmt.kind {
             Is::Term(term) => self.within_term(term),
@@ -211,7 +217,7 @@ impl Order<'_> {
                 *b = self.body(std::mem::take(b));
             }
         }
-        // In a query, a value within a body can have bodies of its own.
+        // In a query, the value of a `with` in a nested body can itself contain bodies.
         let Some(with) = &stmt.with else { return };
         if !with.ordered.replace(true) {
             for (_, given) in &mut *with.list.borrow_mut() {
@@ -237,7 +243,7 @@ impl Order<'_> {
         });
     }
 
-    /// The variables that a statement gives values (`outputVarsForExpr`), sorted.
+    /// Returns the variables that get a value from a statement, sorted (`outputVarsForExpr`).
     fn gives(&self, stmt: &Stmt) -> Vec<Var> {
         let mut out = Vec::new();
         if stmt.negated {
@@ -285,7 +291,8 @@ impl Order<'_> {
         out
     }
 
-    /// The variables in the keys of its references (`outputVarsForTerms`).
+    /// Adds variables from reference keys to `out` (`outputVarsForTerms`). Skips references
+    /// whose head is a variable without a value and skips variable heads within keys.
     fn keys(&self, term: &Term, out: &mut Vec<Var>) {
         stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
             Term::Const(_) | Term::Var(_) | Term::Compr(_) => {}
@@ -315,7 +322,7 @@ impl Order<'_> {
     }
 
     fn equal(&self, a: &Term, b: &Term, assigned: bool, out: &mut Vec<Var>) {
-        // What `:=` gives values has none before it.
+        // The variables to the left of `:=` never have a value before the statement.
         let mut left = Vec::new();
         if assigned {
             walk(a, Skip::default(), &mut left);
@@ -343,20 +350,21 @@ impl Order<'_> {
     }
 }
 
-/// Which variables an equation gives values (`Unify`).
+/// Finds the variables that get a value from an equation (`Unify`).
 struct Unifier<'a> {
     order: &'a Order<'a>,
-    /// What the keys of its references give.
+    /// The variables that get a value in the keys of the equation's references.
     before: BTreeSet<Var>,
-    /// The left side of `:=`.
+    /// The variables to the left of `:=`.
     left: BTreeSet<Var>,
     unified: BTreeSet<Var>,
-    /// Those that have a value once all of these do.
+    /// Each variable depends on all the variables in its list. Giving the variable a value
+    /// also gives a value to every variable in its list.
     unknown: HashMap<Var, Vec<Var>>,
 }
 
 impl Unifier<'_> {
-    /// Whether it had a value before the equation.
+    /// Returns whether a variable has a value before the two sides are unified.
     fn had(&self, var: Var) -> bool {
         (self.order.knows(var) || self.before.contains(&var)) && !self.left.contains(&var)
     }
@@ -365,7 +373,8 @@ impl Unifier<'_> {
         self.unified.contains(&var) || self.had(var)
     }
 
-    /// Whether a term that is no pattern can be evaluated.
+    /// Returns whether a term that isn't a pattern can give its value to the other side. Always
+    /// `true`, except for a reference that starts with a variable without a value.
     fn is_ready(&self, term: &Term) -> bool {
         match term {
             Term::Ref(reference) => match reference.0 {
@@ -500,7 +509,7 @@ impl Unifier<'_> {
             self.unified.insert(var);
             give.extend(self.unknown.remove(&var).unwrap_or_default());
             for (other, of) in &mut self.unknown {
-                // To look for one in a list is to go through it.
+                // The search in a list takes time in proportion to the list's length.
                 if !self.order.meter.work(1 + of.len() as u64 / 4) {
                     return;
                 }
@@ -516,13 +525,12 @@ impl Unifier<'_> {
     }
 }
 
-/// Whether the term is an array or an object, whose parts get values.
+/// Returns whether the term is an array or an object, whose parts are unified one by one.
 fn is_pattern(term: &Term) -> bool {
     matches!(term, Term::Array(_) | Term::Object(_))
 }
 
-/// How many steps it takes to go through a statement, but not through the bodies
-/// in it.
+/// Returns the number of steps for processing a statement without its nested bodies.
 fn steps(stmt: &Stmt) -> u64 {
     let withs = stmt.withs();
     let given = withs.iter().flat_map(|list| list.iter());
@@ -542,7 +550,7 @@ fn steps(stmt: &Stmt) -> u64 {
 
 fn steps_of(term: &Term) -> u64 {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
-        // It may be the key of an object, which is hashed.
+        // Unifying objects may require hashing the constant as an object key.
         Term::Const(value) => 1 + value.size() / 256,
         Term::Var(_) => 1,
         Term::Ref(reference) => 1 + reference.1.iter().map(steps_of).sum::<u64>(),
@@ -555,7 +563,8 @@ fn steps_of(term: &Term) -> u64 {
     })
 }
 
-/// Whether two keys are written the same.
+/// Compares constants by value, variables by ID, and references and arrays recursively.
+/// Returns `false` for other term pairs or if the meter cannot pay for a comparison.
 fn same(meter: &Meter, a: &Term, b: &Term) -> bool {
     if !meter.work(1) {
         return false;
@@ -600,14 +609,15 @@ fn walk(term: &Term, skip: Skip, out: &mut Vec<Var>) {
                 }
                 walk(value, skip, out);
             }),
-            // No one asks for the variables that are its own.
+            // Only the outer variables are added. The comprehension's own variables are never
+            // needed.
             Term::Compr(compr) if !skip.inner => out.extend(&compr.outer),
             Term::Compr(_) => {}
         }
     });
 }
 
-/// The variables of a statement itself.
+/// Adds the variables that a statement uses directly to `out`, without those of nested bodies.
 fn own_vars(stmt: &Stmt, out: &mut Vec<Var>) {
     let skip = Skip {
         inner: true,
@@ -620,14 +630,15 @@ fn own_vars(stmt: &Stmt, out: &mut Vec<Var>) {
             walk(b, skip, out);
         }
         Is::Call(_, args) => args.iter().for_each(|arg| walk(arg, skip, out)),
-        // Its `with`s are not looked at, in OPA either.
+        // As in OPA, the `with`s of an `every` aren't included.
         Is::Every { domain, .. } => return walk(domain, skip, out),
         Is::Not(..) | Is::Two(..) => {}
     }
     with_vars(stmt, out);
 }
 
-/// Those that the values of its `with`s are.
+/// Adds variables from `with` replacement terms to `out`, skipping reference heads and
+/// comprehensions.
 fn with_vars(stmt: &Stmt, out: &mut Vec<Var>) {
     let Some(list) = stmt.withs() else { return };
     let skip = Skip {
@@ -642,7 +653,7 @@ fn with_vars(stmt: &Stmt, out: &mut Vec<Var>) {
     }
 }
 
-/// Those that the bodies in it use of the bodies around them.
+/// Adds the variables of enclosing bodies that a statement's nested bodies use to `out`.
 fn inner_vars(stmt: &Stmt, out: &mut Vec<Var>) {
     match &stmt.kind {
         Is::Term(term) => compr_vars(term, out),

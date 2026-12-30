@@ -1,13 +1,14 @@
-//! GraphQL's tokens as gqlparser reads them, which OPA uses.
+//! The GraphQL lexer, which returns the same tokens as gqlparser, OPA's parser.
 //!
-//! apollo-parser's lexer is not used: it refuses text gqlparser takes, such
-//! as a block string that ends in four quotes, and reads other escapes.
+//! apollo-parser's lexer isn't used, because it refuses some text that gqlparser
+//! accepts, such as a block string that ends in four quotes, and because it reads
+//! some escapes differently.
 //! <https://spec.graphql.org/October2021/#sec-Language.Source-Text>
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     End,
-    /// Punctuation; `...` is a `.`.
+    /// Punctuation, by its first byte: `...` is `.`.
     Mark(u8),
     Name,
     Int,
@@ -20,8 +21,8 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Token {
     pub kind: Kind,
-    /// The text of a name, a number, a comment with its `#`, or a string
-    /// with its escapes read. Empty for punctuation.
+    /// The text of a name, a number, a comment with its `#`, or a string with
+    /// its escapes decoded. Empty for punctuation.
     pub text: String,
 }
 
@@ -161,7 +162,8 @@ impl<'t> Lexer<'t> {
                     return wrong();
                 };
                 self.at += 4;
-                // Half of a pair is no character, even beside its other half.
+                // Half of a surrogate pair becomes U+FFFD, even if the other
+                // half follows.
                 char::from_u32(code).unwrap_or('\u{fffd}')
             }
             _ => return wrong(),
@@ -177,7 +179,8 @@ impl<'t> Lexer<'t> {
             let rest = self.rest();
             let quotes = rest.len() - rest.trim_start_matches('"').len();
             if quotes >= 3 {
-                // Of more than three the last three close the string.
+                // If there are more than three quotes, the last three close the
+                // string.
                 out.extend(std::iter::repeat_n('"', quotes - 3));
                 self.at += quotes;
                 return Ok(unindented(&out));
@@ -212,8 +215,9 @@ fn token(kind: Kind, text: &str) -> Token {
     }
 }
 
-/// A block string without the indent its lines share and the blank lines
-/// around it. gqlparser counts the first line's indent too, but leaves it.
+/// Returns a block string without the common indent of its lines, and without
+/// the blank lines around the text. As in gqlparser, the first line's indent
+/// counts for the common indent but isn't removed.
 fn unindented(text: &str) -> String {
     let mut lines: Vec<&str> = text.split('\n').collect();
     let indent = |line: &str| line.find(|c| c != ' ' && c != '\t');

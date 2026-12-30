@@ -1,8 +1,8 @@
-//! Looks up every name: variables in their scopes, rules, imports, functions.
+//! Resolves every name to a variable, rule, import, or function.
 //!
-//! A variable declared with `:=`, `some` or `every` belongs to the body it is
-//! declared in. One that is only used belongs to the outermost body that uses
-//! it directly, and the bodies nested in that one share it.
+//! A variable that is declared with `:=`, `some`, or `every` belongs to the body in which it
+//! is declared. A variable that is used without a declaration belongs to the outermost body
+//! that uses it directly, and is shared with the bodies nested in that body.
 //! <https://www.openpolicyagent.org/docs/policy-language#variables>
 
 mod calls;
@@ -25,24 +25,27 @@ type Named = Vec<(Name, Var)>;
 
 type Result<T> = std::result::Result<T, LoadError>;
 
-/// The names every module may use, gathered before any rule is read.
+/// The names that every module can use. They are collected before any rule is resolved.
 #[derive(Default)]
 pub struct Symbols {
-    /// Each package's rule names, by the package's path.
+    /// The names of each package's rules, by the package's path.
     pub packages: HashMap<Vec<Value>, HashSet<Name>>,
-    /// Each function by its whole path, with how many arguments it takes.
+    /// The ID and number of parameters of each function, by its full path.
     pub functions: HashMap<Vec<Value>, (FuncId, usize)>,
-    /// What turns some built-ins on.
+    /// The host's settings, which decide which built-in functions are available.
     pub host: Host,
 }
 
-/// What a module's imports name.
+/// The names that a module's imports define. The `bool` is true for a path in `input`, and
+/// false for one in `data`.
 pub struct Imports {
     names: HashMap<Name, (bool, Vec<Value>)>,
 }
 
 impl Imports {
-    /// An import hides a rule of the same name.
+    /// Collects a module's imports. An import takes precedence over a rule with the same name.
+    /// Fails if two imports have the same name, or if an import with a nonempty path
+    /// below its root is called `input` or `data`.
     pub fn new(module: &ast::Module) -> Result<Imports> {
         let mut names = HashMap::new();
         for import in &module.imports {
@@ -55,7 +58,7 @@ impl Imports {
                 return refuse(format!("import must not shadow import {}", import.alias));
             }
         }
-        // `import rego.v1` has the name `v1`, which nothing else may have.
+        // An import such as `rego.v1` also has a name, `v1`, which no other import can have.
         let mut taken: HashSet<&Name> = names.keys().collect();
         for (location, name) in &module.keywords {
             if !taken.insert(name) {
@@ -75,27 +78,28 @@ impl Imports {
 #[derive(Default)]
 struct Scope {
     names: HashMap<Name, Var>,
-    /// Names this body declares further down.
+    /// Names that a later statement of this body declares.
     pending: HashSet<Name>,
-    /// Names that stand for no rule or import here.
+    /// Names that can't refer to a rule or import in this body.
     hidden: HashSet<Name>,
-    /// Names of this body that a statement so far has used or declared.
+    /// Names that the statements of this body have used or declared so far.
     seen: HashSet<Name>,
-    /// Those of them that were declared.
+    /// The names in `seen` that were declared.
     declared: HashSet<Name>,
-    /// Names of the pattern of the `some … in` that is read, that it has
-    /// declared or doesn't declare.
+    /// Names in the pattern of the current `some … in` that need no declaration, either
+    /// because the pattern has already declared them, or because it doesn't declare them.
     kept: HashSet<Name>,
-    /// Names declared by a bare `some`, until they are used.
+    /// Names that `some` or `every` declared and that aren't used yet.
     unused: HashMap<Name, Location>,
-    /// Whether it is the key and the value of an `every`, whose body may not
-    /// declare them again. Before the body of a `not` with braces there is one
-    /// with no names.
+    /// Whether this scope has the key and the value of an `every`, whose body can't declare
+    /// them again. The body of a `not` with braces also has such a scope around it, without
+    /// names.
     every: bool,
 }
 
+/// A nested body, with the outer variables that it uses.
 struct Closure {
-    /// The scopes from this index on are inside it.
+    /// The scopes from this index on are inside the body.
     from: usize,
     outer: BTreeSet<Var>,
 }
@@ -105,13 +109,16 @@ pub struct Resolver<'a> {
     symbols: &'a Symbols,
     imports: &'a Imports,
     scopes: Vec<Scope>,
-    /// The scopes from this index on belong to what is read now: all of them,
-    /// but for the value of a rule, which OPA reads apart from the rule's body.
+    /// Whether a query is being resolved. A query has no arguments, so its outermost scope
+    /// contains its own variables.
+    is_query: bool,
+    /// The scopes from this index on count as surroundings of the current term. This is 0,
+    /// except in the value of a rule, which OPA resolves separately from the rule's body.
     own: usize,
     closures: Vec<Closure>,
     known: names::Known<'a>,
     places: &'a mut Places,
-    /// The domain of the innermost `every` around what is read now.
+    /// The domain of the innermost `every` that contains the current term.
     domain: Option<Domain>,
     pub vars: Vec<Name>,
     pub watch: Watch,
@@ -119,9 +126,9 @@ pub struct Resolver<'a> {
 
 /// The domain of an `every`, for the calls of `print` in its comprehensions.
 struct Domain {
-    /// The scopes from this index on are inside it.
+    /// The scopes from this index on are inside the domain.
     from: usize,
-    /// The variables that its outermost comprehension has read so far.
+    /// The variables that the current outermost comprehension of the domain has read so far.
     read: HashSet<Var>,
 }
 
@@ -146,6 +153,7 @@ impl<'a> Resolver<'a> {
             symbols,
             imports,
             scopes: Vec::new(),
+            is_query: false,
             own: 0,
             closures: Vec::new(),
             known: names::Known::new(&symbols.host.functions),
@@ -156,13 +164,14 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The functions that the host adds.
+    /// Returns the functions that the host adds.
     fn added(&self) -> &'a [Function] {
         &self.symbols.host.functions
     }
 
-    /// A query: its statements, and its own variables by name.
+    /// Resolves a query. Returns its statements, and its own variables sorted by name.
     pub fn query(&mut self, stmts: &[ast::Stmt]) -> Result<(Vec<Stmt>, Named)> {
+        self.is_query = true;
         self.enter(stmts, &[])?;
         let out = self.stmts(stmts)?;
         let scope = self.scopes.pop().unwrap_or_default();
@@ -171,11 +180,11 @@ impl<'a> Resolver<'a> {
         Ok((out, names))
     }
 
-    /// A rule. `prefix` is how many of the head's keys are part of its place
+    /// Resolves a rule. `prefix` is the number of the head's keys that lead to the rule's node
     /// in the tree of rules.
     pub fn rule(&mut self, rule: &ast::Rule, prefix: usize) -> Result<Rule> {
-        // The arguments' variables are the outermost scope, and hide any rule
-        // or import of the same name.
+        // The variables in the arguments form the outermost scope, and take precedence over a
+        // rule or import with the same name.
         let mut names = Vec::new();
         let args = rule.args.as_deref().unwrap_or_default();
         for arg in args {
@@ -188,7 +197,8 @@ impl<'a> Resolver<'a> {
             {
                 return fail(&rule.location, format!("args must not shadow {name}"));
             }
-            // `f($"{x}")`: the body gives `x` its value.
+            // In `f($"{x}")`, `x` is also a variable of the arguments. It gets its value in
+            // the body.
             if let TermKind::Template(parts) = &arg.kind {
                 for part in parts {
                     if let ast::TemplatePart::Term(term, _) = part {
@@ -236,14 +246,22 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    /// Returns whether the current scope is the body of a rule itself, not a nested one. The only
+    /// other scope is then that of the rule's arguments.
+    fn is_in_rule_body(&self) -> bool {
+        !self.is_query && self.scopes.len() == 2
+    }
+
     fn head_value(&mut self, value: Option<&ast::Term>) -> Result<Term> {
         value.map_or(Ok(Term::Const(Value(Repr::Bool(true)))), |v| {
             self.of_head(v)
         })
     }
 
-    /// What a rule gives. In `p := [x | x := x] if { x := 1 }` nothing before
-    /// the last `x` of the comprehension has it, as in OPA.
+    /// Resolves the value of a rule, or the member that it adds. As in OPA, the statements of
+    /// the rule's body don't count as earlier uses of a name here. In
+    /// `p := [x | x := x] if { x := 1 }`, the last `x` in the comprehension is therefore
+    /// refused, because the comprehension itself declares `x` there.
     fn of_head(&mut self, term: &ast::Term) -> Result<Term> {
         let own = std::mem::replace(&mut self.own, self.scopes.len());
         let term = self.term(term);
@@ -251,7 +269,8 @@ impl<'a> Resolver<'a> {
         term
     }
 
-    /// A body nested in this one, with `heads` in its scope.
+    /// Resolves a nested body. `resolve_heads` resolves its `heads`, which are in the scope of
+    /// the body.
     fn closure<T>(
         &mut self,
         stmts: &[ast::Stmt],
@@ -284,7 +303,8 @@ impl<'a> Resolver<'a> {
         Ok(self.closure(stmts, &[], |_| Ok(()))?.1)
     }
 
-    /// What a name that is no variable stands for: `input` or `data`, and a path.
+    /// Returns what a name that isn't a variable refers to: a path, in `input` if the `bool` is
+    /// true, and otherwise in `data`. Returns `None` if there is no such rule or import.
     fn global(&self, name: &Name) -> Option<(bool, Vec<Value>)> {
         match &**name {
             "input" => return Some((true, Vec::new())),
@@ -309,8 +329,7 @@ impl<'a> Resolver<'a> {
         let mut out = Vec::new();
         for stmt in stmts {
             if let Some((at, args)) = self.print(stmt) {
-                // Without a host that takes the messages nothing is left of it, as
-                // in OPA.
+                // As in OPA, the call is removed if the host doesn't receive the messages.
                 self.used_by_print(args, at)?;
                 if self.symbols.host.print.is_some() {
                     self.is_allowed("internal.print", at)?;
@@ -338,7 +357,7 @@ impl<'a> Resolver<'a> {
         Ok(out)
     }
 
-    /// `some key, value in domain`.
+    /// Resolves `some key, value in domain`.
     fn some_in(
         &mut self,
         key: Option<&ast::Term>,
@@ -355,9 +374,10 @@ impl<'a> Resolver<'a> {
             return fail(at, format!("var {name} assigned before"));
         }
         let around = names::set_of_term(domain, Reach::All(self.added()));
-        // The pattern doesn't declare a name that a comprehension of the domain
-        // has too, even as its own. It stands for the variable from around, if
-        // there is one: `x := 5; y := [x | some x in [x | x := 2]]` is empty.
+        // The pattern doesn't declare a name that also occurs in a comprehension of the
+        // domain, even if the comprehension declares the name itself. The name in the pattern
+        // then refers to an outer variable, if there is one. For example,
+        // `x := 5; y := [x | some x in [x | x := 2]]` gives an empty array.
         for name in given.iter().filter(|name| around.contains(*name)) {
             self.keep(name);
         }
@@ -371,8 +391,8 @@ impl<'a> Resolver<'a> {
         if let Some(scope) = self.scopes.last_mut() {
             scope.kept.clear();
         }
-        // In OPA's order: a name may only be declared in the domain where
-        // nothing before has it.
+        // The value is resolved before the domain, as in OPA. The order matters, because the
+        // names in the value then count as already used (`is_seen`) in the domain.
         let value = self.term(value)?;
         let domain = self.term(domain)?;
         let key = match key {
@@ -383,7 +403,7 @@ impl<'a> Resolver<'a> {
         Ok(Kind::Unify(value, member))
     }
 
-    /// `every key, value in domain { … }`.
+    /// Resolves `every key, value in domain { … }`.
     fn every(
         &mut self,
         key: Option<&ast::Term>,
@@ -437,7 +457,8 @@ impl<'a> Resolver<'a> {
         Ok(Some(match &stmt.kind {
             StmtKind::Term(term) => {
                 let mut made = self.term(term)?;
-                // A call in parentheses begins where they do, but only as a statement.
+                // If a statement is a call in parentheses, the call's location is that of the
+                // opening parenthesis. This doesn't apply to calls within a statement.
                 if let Term::Call(_, _, place) = &mut made
                     && term.location != *at
                 {
@@ -517,27 +538,30 @@ impl<'a> Resolver<'a> {
         }))
     }
 
-    /// Gives a call that is negated as a whole the place of its `not`, as OPA does.
+    /// Sets the location of a call that is directly negated to that of the `not`, as in OPA.
     fn negate(&mut self, stmt: &mut Stmt, at: &Location) {
         if let Kind::Term(Term::Call(_, _, place)) = &mut stmt.kind {
             *place = self.places.add(at);
         }
     }
 
+    /// Declares a name in the current body. Fails if the name can't be declared there, for
+    /// example because the body has already declared it. `how` is the verb for the error
+    /// message: `declared` or `assigned`.
     fn declare_new(&mut self, name: &Name, at: &Location, how: &str) -> Result<()> {
         if matches!(&**name, "input" | "data") {
             return fail(at, format!("variables must not shadow {name}"));
         }
         let scope = self.scopes.last();
         if scope.is_some_and(|s| s.names.contains_key(name)) {
-            // An argument may not be declared again in the rule's own body.
             return fail(at, format!("var {name} {how} above"));
         }
         let around = self.scopes.iter().rev().nth(1);
         if around.is_some_and(|s| s.every && s.names.contains_key(name)) {
             return fail(at, format!("var {name} declared above"));
         }
-        if self.scopes.len() == 2 && self.scopes[0].names.contains_key(name) {
+        // A rule's own body can't redeclare an argument.
+        if self.is_in_rule_body() && self.scopes[0].names.contains_key(name) {
             return fail(at, format!("arg {name} redeclared"));
         }
         self.declare(name);
@@ -545,7 +569,7 @@ impl<'a> Resolver<'a> {
         Ok(())
     }
 
-    /// Declares the variables of the left side of a `:=`.
+    /// Declares the variables in the left side of a `:=` or in the pattern of a `some … in`.
     fn declare_pattern(&mut self, pattern: &ast::Term, at: &Location, how: &str) -> Result<()> {
         match &pattern.kind {
             TermKind::Var(name) if self.scopes.last().is_some_and(|s| s.kept.contains(name)) => {
@@ -553,7 +577,7 @@ impl<'a> Resolver<'a> {
             }
             TermKind::Var(name) => {
                 self.declare_new(name, at, how)?;
-                // `some [x, x] in pairs` declares one `x`.
+                // A repeated name is declared only once, as in `some [x, x] in pairs`.
                 if let Some(scope) = self.scopes.last_mut().filter(|_| how == "declared") {
                     scope.kept.insert(name.clone());
                 }
@@ -566,17 +590,17 @@ impl<'a> Resolver<'a> {
             TermKind::Object(entries) => entries
                 .iter()
                 .try_for_each(|(_, value)| self.declare_pattern(value, at, how)),
-            // `some 1 in xs`, `some 1 + x in xs`: matched as a value, declares
-            // nothing.
+            // Other terms in the pattern of a `some … in` are compared as values and declare
+            // nothing, as in `some 1 in xs` or `some 1 + x in xs`.
             _ if how == "declared" => Ok(()),
             _ => fail(at, "cannot assign to this term"),
         }
     }
 
-    /// Declares what the references in the pattern of a `some … in` go
-    /// through. As in OPA (`outputVarsForExprEq`), that is so only of one that
-    /// starts where something in the domain does: in others, a variable from
-    /// around this body is that variable.
+    /// Declares the variables in the keys of references in the pattern of a `some … in`. As in
+    /// OPA (`outputVarsForExprEq`), this applies only to a reference that has the same start
+    /// (`root`) as a name in the domain. In the keys of other references, a name refers to an
+    /// outer variable if there is one.
     fn declare_keys(
         &mut self,
         key: Option<&ast::Term>,
@@ -608,7 +632,7 @@ impl<'a> Resolver<'a> {
                     continue;
                 }
                 match self.find(&name) {
-                    Some((0, _)) if self.scopes.len() == 2 => {
+                    Some((0, _)) if self.is_in_rule_body() => {
                         return fail(at, format!("arg {name} redeclared"));
                     }
                     _ => drop(self.declare(&name)),
@@ -636,7 +660,8 @@ impl<'a> Resolver<'a> {
                 let head = self.term(head)?;
                 let mut keys = self.terms(path)?;
                 match head {
-                    // A name that stands for a path: one reference.
+                    // The head is a name that refers to a path, such as an import. The two
+                    // paths are joined into one reference.
                     Term::Ref(inner) => {
                         let (head, mut path) = *inner;
                         path.append(&mut keys);
@@ -647,7 +672,7 @@ impl<'a> Resolver<'a> {
             }
             TermKind::Call(name, args) => {
                 let (callee, arity) = self.callee(name, &term.location)?;
-                // One argument more takes the result: `count(xs, n)`.
+                // One extra argument is allowed. It takes the result, as in `count(xs, n)`.
                 if args.len() != arity && args.len() != arity + 1 {
                     let message = format!(
                         "{}: arity mismatch, wants {arity} and has {}",
@@ -705,7 +730,8 @@ impl<'a> Resolver<'a> {
         Ok(out)
     }
 
-    /// `{out | out = term with ...}`
+    /// Resolves a term as the set comprehension `{out | out = term with ...}`, which has all
+    /// values of the term.
     fn values_of(
         &mut self,
         term: &ast::Term,
@@ -730,7 +756,7 @@ impl<'a> Resolver<'a> {
         Ok((out, body))
     }
 
-    /// Refuses a part of a text that may have several values.
+    /// Refuses a part of a template string that can have several values.
     fn is_one(&self, term: &ast::Term) -> Result<()> {
         if let TermKind::Call(name, _) = &term.kind
             && matches!(self.callee(name, &term.location)?.0, Callee::Builtin(b) if b.name == "walk")
@@ -749,12 +775,13 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// A name on its own: a variable, or what it stands for as a reference.
+    /// Resolves a single name to a variable, or to a reference if the name refers to `input`,
+    /// `data`, a rule, or an import.
     fn name(&mut self, name: &Name, at: &Location) -> Result<Term> {
         self.not_above(name, at)?;
         if let Some((scope, var)) = self.find(name) {
             self.scopes[scope].unused.remove(name);
-            // The innermost body notes it, unless one around that has.
+            // The innermost body records the name as seen, unless an outer body already has.
             let noted = self.scopes.len() == self.own || self.is_seen(name);
             if let Some(scope) = self.scopes.last_mut().filter(|_| !noted) {
                 scope.seen.insert(name.clone());
@@ -783,7 +810,8 @@ fn sorted(mut term: Term) -> Term {
     term
 }
 
-/// Refuses an argument in a rule's head that reads something.
+/// Refuses calls and references in rule arguments, including those in arrays, sets, and
+/// objects. This check doesn't descend into comprehensions or template strings.
 fn head_arg(arg: &ast::Term) -> Result<()> {
     match &arg.kind {
         TermKind::Call(..) => fail(&arg.location, "rule arguments cannot contain calls"),

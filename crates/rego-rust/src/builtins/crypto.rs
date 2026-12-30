@@ -1,13 +1,13 @@
-//! Tokens, certificates, keys and AWS signatures.
+//! Tokens, certificates, keys, and AWS signatures.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/tokensign>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/crypto>
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/providers.aws>
 //!
-//! `primitives` makes and checks every signature and MAC. What is written here
-//! is what OPA adds to that: which algorithm may be used with which key, how
-//! tokens, keys and certificates are read, and the rules of a chain. OPA takes
-//! these from Go's standard library and `lestrrat-go/jwx`, and so do we; each
-//! file names the source it follows.
+//! `primitives` creates and checks every signature and MAC. The files here
+//! contain what OPA adds to that: which algorithm can be used with which key,
+//! how tokens, keys, and certificates are read, and the rules for a certificate
+//! chain. OPA takes these from Go's standard library and `lestrrat-go/jwx`, and
+//! this engine does the same. Each file names the source that it follows.
 
 mod aws;
 mod cert;
@@ -61,19 +61,22 @@ pub static TABLE: &[Builtin] = table! {
     "providers.aws.sign_req" 3 aws::sign_req;
 };
 
-/// The longest token, key, certificate or request read, in bytes.
+/// The maximum length in bytes of a token, a key, a certificate, or the body of
+/// an AWS request.
 const MAX_TEXT: usize = 1 << 20;
-/// The largest whole number read from a key or a certificate, in bits.
+/// The maximum size of a whole number in a key or a certificate, in bits. This
+/// is also the maximum length of the base64 text of a part of a JWK, in bytes.
 const MAX_BITS: usize = 16_384;
 
-/// Ends the evaluation: OPA has an answer here that this engine cannot give.
-/// An ordinary failure would let `not` turn it into a yes.
+/// Ends the evaluation, because OPA has a result here that this engine can't
+/// compute. With an ordinary failure, `not` could turn the missing result into
+/// true.
 pub fn unable<T>(what: &str) -> Result<T, Failure> {
     let message = format!("this engine cannot do what OPA would: {what}");
     Err(Fault::new(EvalCode::Internal, message).into())
 }
 
-/// Whether this is what `unable` says.
+/// Returns whether this failure comes from `unable`.
 fn is_unable(failure: &Failure) -> bool {
     matches!(failure, Failure::Limit(error) if error.code == EvalCode::Internal)
 }
@@ -83,7 +86,7 @@ fn too_large<T>(what: &str) -> Result<T, Failure> {
     Err(Fault::new(EvalCode::Size, message).into())
 }
 
-/// An argument that must be text of a length this engine reads.
+/// Returns an argument that must be a string of at most `MAX_TEXT` bytes.
 fn bounded(args: &[Value], at: usize) -> Result<&str, Failure> {
     let text = text(args, at)?;
     if text.len() > MAX_TEXT {
@@ -100,7 +103,7 @@ const URL: GeneralPurpose = GeneralPurpose::new(
     LOOSE.with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-/// Go passes over line ends in base64.
+/// Removes line ends, which Go ignores in base64.
 fn joined(text: &str) -> std::borrow::Cow<'_, str> {
     if text.contains(['\r', '\n']) {
         text.replace(['\r', '\n'], "").into()
@@ -111,14 +114,15 @@ fn joined(text: &str) -> std::borrow::Cow<'_, str> {
 
 /// `base64.StdEncoding.DecodeString`.
 fn from_base64(text: &str) -> Result<Vec<u8>, Failure> {
-    // The library's own message would quote a byte of what may be a key.
+    // The library's own message would contain a byte of the text, which may be
+    // a key.
     match STANDARD.decode(joined(text).as_bytes()) {
         Ok(bytes) => Ok(bytes),
         Err(_) => failed("illegal base64 data"),
     }
 }
 
-/// The same for what may hold a private key.
+/// Like `from_base64`, for text that may contain a private key.
 fn secret_from_base64(text: &str) -> Result<Secret, Failure> {
     match secret::decode(&STANDARD, &secret::joined(text.as_bytes(), b"\r\n")) {
         Some(bytes) => Ok(bytes),
@@ -126,9 +130,9 @@ fn secret_from_base64(text: &str) -> Result<Secret, Failure> {
     }
 }
 
-/// OPA's `base64url.decode`, as bytes.
+/// Decodes like OPA's `base64url.decode`, but returns bytes.
 fn from_base64url(text: &str) -> Result<Vec<u8>, Failure> {
-    // OPA adds the padding by the length as written, line ends and all.
+    // OPA computes the padding from the length of the text including line ends.
     let padding = match text.len() % 4 {
         2 if !text.ends_with('=') => 2,
         3 if !text.ends_with('=') => 1,
@@ -142,7 +146,7 @@ fn from_base64url(text: &str) -> Result<Vec<u8>, Failure> {
     }
 }
 
-/// Base64 for a URL, with no padding: how every part of a token is written.
+/// Encodes to base64url without padding, as in every part of a token.
 fn to_base64url(bytes: &[u8]) -> String {
     URL.encode(bytes).trim_end_matches('=').into()
 }

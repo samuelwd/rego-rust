@@ -1,6 +1,6 @@
-//! Our engine with its rule index held against the same engine without: the
-//! index may change how long an answer takes, and nothing else. What `print`
-//! writes belongs to the answer.
+//! Compares our engine with its rule index to the same engine without it. The
+//! index may change only how long an evaluation takes. The output of `print` is
+//! part of the answer.
 
 use crate::groups::Made;
 use rego_rust::{Engine, EvalCode, EvalError, Host, Limits, LoadCode, Options, Value, json};
@@ -10,14 +10,14 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Default)]
 pub struct Counts {
     pub policies: usize,
-    /// Policies our engine refuses.
+    /// Policies that our engine refuses.
     pub refused: usize,
-    /// Policies whose many rules have an index.
+    /// Policies in which the group of many rules has an index.
     pub indexed: usize,
     pub evaluations: usize,
-    /// Evaluations of `p` in which the index passed over some rule for certain:
-    /// they end within fewer steps than there are rules, and without the index
-    /// do not.
+    /// Evaluations of `p` in which the index certainly skipped a rule: with the
+    /// index they need fewer steps than there are rules, and without it they
+    /// don't.
     pub shorter: usize,
     pub values: usize,
     pub errors: usize,
@@ -41,12 +41,14 @@ impl fmt::Display for Counts {
     }
 }
 
-/// An evaluation's answer: the value the rule has, if any.
+/// The answer of an evaluation: the rule's value, if any, or an error.
 pub type Answer = Result<Option<Value>, EvalError>;
 
+/// Evaluates one rule of the package `made`.
+///
 /// # Panics
-/// When the query is refused: both engines would refuse it, and agree on
-/// nothing.
+/// If the query is refused. Both engines would refuse it, so a comparison would
+/// show nothing.
 pub fn ask(engine: &Engine, rule: &str, input: Option<&Value>, options: &Options) -> Answer {
     let query = engine.query(&format!("x = data.made.{rule}"));
     let query = query.unwrap_or_else(|why| panic!("the query for {rule}: {why}"));
@@ -55,7 +57,8 @@ pub fn ask(engine: &Engine, rule: &str, input: Option<&Value>, options: &Options
     Ok(results.first().and_then(|r| r.get("x")).cloned())
 }
 
-/// The text with one word for each token: no two signatures are the same.
+/// Returns the text with each token replaced by one word, because no two
+/// signatures are the same.
 pub fn unsigned(text: &str) -> String {
     let mut parts = text.split("\"eyJ");
     let mut out = parts.next().unwrap_or_default().to_owned();
@@ -66,7 +69,8 @@ pub fn unsigned(text: &str) -> String {
     out
 }
 
-/// The answer to the letter, but for tokens: `1` is not `1.0` here.
+/// Returns the answer's exact text, except for tokens. `1` and `1.0` are
+/// different here.
 pub fn shown(answer: &Answer) -> String {
     match answer {
         Ok(Some(value)) => unsigned(&value.to_string()),
@@ -75,14 +79,18 @@ pub fn shown(answer: &Answer) -> String {
     }
 }
 
+/// Parses an input.
+///
 /// # Panics
-/// When a made-up input is no JSON.
+/// If a made-up input is not JSON.
 pub fn input(text: Option<&str>) -> Option<Value> {
     text.map(|text| json::parse(text).unwrap_or_else(|e| panic!("the input {text}: {e}")))
 }
 
-/// The document with some of its strings made no UTF-8, and a few of its keys.
-/// Equal strings stay equal, and strings that differ stay so.
+/// Returns the document with some of its strings and a few of its keys changed
+/// to strings that are not UTF-8. Equal values stay equal, as do equal keys,
+/// and different ones stay different. A key can stay as it is where a value
+/// with the same text changes.
 pub fn spoiled(value: &Value) -> Value {
     let part = |text: &str| text.bytes().map(usize::from).sum::<usize>();
     let spoil = |text: &str| {
@@ -108,8 +116,10 @@ pub fn spoiled(value: &Value) -> Value {
     Value::object(entries.map(|(k, v)| (key(k), spoiled(v))).collect())
 }
 
-/// The policy with `true` for each statement that is refused for its types, so
-/// that one of those takes no other rule away.
+/// Returns the policy with `true` in place of each statement that is refused
+/// for its types, so that such a statement doesn't make the other rules
+/// unusable. Replaces at most 40 statements, and stops at an error that isn't
+/// in the body of a rule.
 fn well_typed(policy: &str) -> String {
     let mut lines: Vec<&str> = policy.lines().collect();
     for _ in 0..40 {
@@ -128,7 +138,8 @@ fn well_typed(policy: &str) -> String {
 
 type Lines = Arc<Mutex<Vec<String>>>;
 
-/// A host that keeps what `print` writes.
+/// Returns a host that keeps the output of `print`, and the lines that it
+/// keeps.
 fn listening() -> (Host, Lines) {
     let lines = Lines::default();
     let own = lines.clone();
@@ -139,7 +150,7 @@ fn listening() -> (Host, Lines) {
     (host, lines)
 }
 
-/// The answer, and the lines printed for it.
+/// Returns the answer's text together with the lines printed for it.
 fn told(answer: &Answer, lines: &Lines) -> String {
     let lines = std::mem::take(&mut *lines.lock().expect("no thread panicked"));
     match lines.is_empty() {
@@ -148,10 +159,12 @@ fn told(answer: &Answer, lines: &Lines) -> String {
     }
 }
 
-/// Asks everything of both engines, strict and not, and prints what differs.
+/// Evaluates every rule in `made.asked` for every input on both engines, in
+/// strict mode and not, and prints the differences. Each input is also tried
+/// with strings that are not UTF-8.
 ///
 /// # Panics
-/// When one engine loads the policy and the other does not.
+/// If only one of the engines loads the policy.
 pub fn check(made: &Made, counts: &mut Counts) {
     counts.policies += 1;
     let policy = well_typed(&made.policy);
@@ -213,7 +226,8 @@ pub fn check(made: &Made, counts: &mut Counts) {
                 !matches!(answer, Err(e) if e.code == EvalCode::Budget)
             };
             counts.shorter += usize::from(ends(&with) && !ends(&without));
-            // Messages of an evaluation without enough steps are no part of an answer.
+            // Lines printed by an evaluation that ran out of steps don't belong
+            // to the next answer.
             for lines in [&printed, &expected] {
                 lines.lock().expect("no thread panicked").clear();
             }

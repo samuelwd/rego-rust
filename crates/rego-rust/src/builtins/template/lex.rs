@@ -1,24 +1,26 @@
-//! A template's text into tokens, as `text/template/parse/lex.go` does it.
+//! Splits a template's text into tokens, as Go's `text/template/parse/lex.go`
+//! does.
 
+use crate::builtins::regexes::unicode;
 use regex::Regex;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tok<'t> {
     Text(&'t str),
-    /// `{{` and `}}`, trim marks taken off.
+    /// `{{` and `}}`, without their trim markers.
     Open,
     Close,
     Space,
-    /// A name: a function's, or a keyword.
+    /// The name of a function, or a keyword.
     Name(&'t str),
     Bool(bool),
     Dot,
     /// `.name`
     Field(&'t str),
-    /// `$name`, its `$` kept.
+    /// `$name`, including its `$`.
     Variable(&'t str),
-    /// A text in its quotes.
+    /// A text with its quotation marks.
     Quoted(&'t str),
     Char(&'t str),
     Number(&'t str),
@@ -33,9 +35,16 @@ pub enum Tok<'t> {
 
 const SPACES: [char; 4] = [' ', '\t', '\r', '\n'];
 
-/// Go's letters and digits.
+/// Returns whether the character is `_` or a letter or decimal digit in Go's Unicode
+/// tables.
 fn in_name(c: char) -> bool {
-    static LETTER: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{Nd}]$").ok());
+    static LETTER: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        let mut class = String::from("^[");
+        for name in ["L", "Nd"] {
+            unicode::write(name, false, false, &mut class)?;
+        }
+        Regex::new(&(class + "]$")).ok()
+    });
     if c.is_ascii() {
         return c.is_ascii_alphanumeric() || c == '_';
     }
@@ -84,8 +93,8 @@ impl<'t> Lexer<'t> {
         self.at += rest.len() - rest.trim_start_matches(SPACES).len();
     }
 
-    /// The text up to an action, its `{{` taken; false at the end. Comments
-    /// are left out.
+    /// Reads the text up to the next action, and the action's `{{`. Returns
+    /// `false` at the end of the template. Comments are left out.
     fn text_part(&mut self) -> Result<bool, String> {
         loop {
             let rest = self.rest();
@@ -119,7 +128,8 @@ impl<'t> Lexer<'t> {
         }
     }
 
-    /// Takes a `}}`, or a ` -}}` and the spaces after it.
+    /// Reads a `}}`, or a ` -}}` with the spaces after it. Returns whether
+    /// there was one.
     fn closed(&mut self) -> bool {
         let rest = self.rest();
         if rest.starts_with(SPACES) && rest[1..].starts_with("-}}") {
@@ -132,7 +142,7 @@ impl<'t> Lexer<'t> {
         found
     }
 
-    /// Whether what follows may end a name.
+    /// Returns whether a name can end at this position.
     fn at_end_of_name(&self) -> bool {
         self.rest().starts_with("}}")
             || self
@@ -230,7 +240,7 @@ impl<'t> Lexer<'t> {
         }
     }
 
-    /// The rest of a quoted text or character.
+    /// Reads the rest of a quoted text or character.
     fn quoted(&mut self, quote: char) -> Result<(), String> {
         let mut escaped = false;
         for (at, c) in self.rest().char_indices() {
@@ -250,7 +260,7 @@ impl<'t> Lexer<'t> {
         let start = self.at;
         let mut fine = self.scan_number();
         if fine && self.rest().starts_with(['+', '-']) {
-            // `1+2i`, a complex number.
+            // A complex number, such as `1+2i`.
             fine = self.scan_number() && self.text[..self.at].ends_with('i');
         }
         if fine {
@@ -289,11 +299,12 @@ impl<'t> Lexer<'t> {
 pub enum Number {
     Int(i64),
     Float(f64),
-    /// `2i`, which nothing here holds.
+    /// A complex number, such as `2i`, which this engine doesn't support.
     Complex,
 }
 
-/// Whether each `_` stands between digits, or between a prefix and a digit.
+/// Returns whether each `_` is between two digits, or between a prefix and a
+/// digit.
 fn well_spaced(text: &str) -> bool {
     let digits = text.trim_start_matches(['+', '-']);
     let prefixed = digits.len() > 1
@@ -309,7 +320,9 @@ fn well_spaced(text: &str) -> bool {
     })
 }
 
-/// A number's text as Go reads it, or why it is none.
+/// Returns the number that Go reads from the text, or an error message if the
+/// text isn't a number. A text that ends in `i` gives a complex number without
+/// further checks.
 pub fn number(text: &str) -> Result<Number, String> {
     if text.ends_with('i') {
         return Ok(Number::Complex);
@@ -353,27 +366,34 @@ pub fn number(text: &str) -> Result<Number, String> {
     }
 }
 
-/// `1.8p-3`, a hexadecimal fraction and a power of two.
+/// Reads a hexadecimal fraction with a binary exponent, such as `1.8p-3`.
 fn hexadecimal(text: &str) -> Option<f64> {
     let (digits, power) = text.split_once('p')?;
     let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
     let all = format!("{whole}{part}");
-    let value = u64::from_str_radix(all.trim_start_matches('0'), 16)
-        .ok()
-        .or_else(|| (!all.is_empty() && all.bytes().all(|b| b == b'0')).then_some(0))?;
+    if all.is_empty() || !all.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    // The first 15 digits have more bits than an `f64` holds. The last bit of `value` says
+    // whether a later digit isn't zero, so that the number is rounded correctly.
+    let digits = all.trim_start_matches('0');
+    let (first, more) = digits.split_at(digits.len().min(15));
+    let value = u64::from_str_radix(first, 16).unwrap_or(0) * 2;
+    let value = value | u64::from(more.bytes().any(|b| b != b'0'));
     let power: i32 = power.parse().ok()?;
-    let places = i32::try_from(part.len()).ok()?.checked_mul(4)?;
+    let bits = |digits: &str| i32::try_from(digits.len()).ok()?.checked_mul(4);
+    let power = power.checked_sub(bits(part)?)?.checked_add(bits(more)?)?;
     #[allow(clippy::cast_precision_loss)]
-    Some(value as f64 * 2f64.powi(power.checked_sub(places)?))
+    Some(value as f64 * 2f64.powi(power.checked_sub(1)?))
 }
 
-/// The text inside Go's quotes, `strconv.Unquote`; `None` when it is no such
-/// text, or its bytes are no text.
-pub fn unquoted(text: &str) -> Option<String> {
+/// Returns the text inside Go's quotation marks, as `strconv.Unquote` does.
+/// Returns `None` if the text isn't quoted correctly. The result may not be UTF-8.
+pub fn unquoted(text: &str) -> Option<Vec<u8>> {
     let quote = text.chars().next()?;
     let inner = text.strip_prefix(quote)?.strip_suffix(quote)?;
     if quote == '`' {
-        return Some(inner.replace('\r', ""));
+        return Some(inner.replace('\r', "").into_bytes());
     }
     let mut out = Vec::new();
     let mut chars = inner.chars();
@@ -413,5 +433,5 @@ pub fn unquoted(text: &str) -> Option<String> {
             _ => return None,
         }
     }
-    String::from_utf8(out).ok()
+    Some(out)
 }

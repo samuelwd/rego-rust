@@ -1,9 +1,11 @@
-//! Rego's values, which are cheap to copy: the large ones are shared behind an
-//! `Arc`, so a value may cross threads. No evaluation changes one. A host can,
-//! at a path (`change`), and whoever shares it keeps what they had.
+//! Rego's values. Strings and containers are shared behind an `Arc`, so a clone
+//! is cheap and a value can cross threads. An evaluation never changes a value.
+//! A host can change a part of one at a path (`change`), which doesn't affect
+//! the clones of the value.
 //!
-//! Arrays, objects and sets keep their members in order, objects and sets
-//! sorted, so a lookup is a binary search and iteration has OPA's order.
+//! The members of a container are in a list. Objects and sets are sorted, so
+//! that iteration has OPA's order and a lookup can be a binary search. In a
+//! small object, a string key is compared with one entry at a time instead.
 
 use crate::buffer::Buffer;
 use crate::builtins::regexes::printable;
@@ -54,8 +56,8 @@ mod change;
 /// ```
 pub struct Value(pub(crate) Repr);
 
-// Written out, since a derived one would go by `Repr`'s, and the compiler then
-// makes every copy of a value take longer.
+// Written by hand, because a derived `Clone` would call the one of `Repr`, and
+// the compiler's code for each clone would then be slower.
 impl Clone for Value {
     #[inline]
     fn clone(&self) -> Value {
@@ -121,45 +123,48 @@ impl DoubleEndedIterator for Entries<'_> {
 
 impl ExactSizeIterator for Entries<'_> {}
 
-/// How a value is kept. No caller sees it: a text must never have another
-/// text's print, nor a set an order of its own.
+/// The representation of a value. It isn't public, because it has invariants:
+/// the `Print` belongs to the string, and the members of a set are sorted.
 #[derive(Debug)]
 pub(crate) enum Repr {
     Null,
     Bool(bool),
     Number(Number),
-    /// A text, and a print of it that tells most texts apart at once.
+    /// A string and its `Print`, which makes most comparisons of unequal
+    /// strings quick.
     String(Arc<str>, Print),
     Array(Arc<Items>),
     Object(Arc<Members>),
     Set(Arc<Items>),
-    /// A string that is not UTF-8. One that is is always a `String`, so no
-    /// string has two forms, and none of one kind equals one of the other. Last
-    /// of all, which keeps what is done to the others as quick as without it.
+    /// A string that isn't valid UTF-8. A valid one is always a `String`, so
+    /// equal strings always have the same variant. This variant is the last
+    /// one, because operations on the others are slower otherwise.
     Bytes(Arc<[u8]>),
 }
 
-/// The members of an array, an object or a set, and what is known of them all.
+/// The members of an array, an object, or a set, and facts about all of them.
 #[derive(Debug)]
 pub(crate) struct Container<M> {
     depth: u16,
     size: u64,
-    /// Whether a string that is not UTF-8 is anywhere below.
+    /// Whether the container holds, at any depth, a string that isn't valid
+    /// UTF-8.
     raw: bool,
     list: Vec<M>,
     lookups: Lookups,
 }
 
-/// An array's items, or a set's (sorted, each once).
+/// The items of an array, or the members of a set (sorted, without duplicates).
 pub(crate) type Items = Container<Value>;
 
-/// An object's entries, sorted by key, each key once.
+/// The entries of an object, sorted by key, without duplicate keys.
 pub(crate) type Members = Container<(Value, Value)>;
 
-/// A few bits of a text, made from its length and its two ends. Equal texts
-/// have equal prints, so unequal prints settle a comparison without reading
-/// either text. Equal prints settle nothing: whoever chooses texts with one
-/// print gains the comparison there would have been anyway.
+/// A 32-bit fingerprint of a string, made from its length, its first bytes, and
+/// its last bytes. Equal strings have equal prints, so different prints show
+/// that two strings differ without reading either. Equal prints show nothing,
+/// and the strings are compared. Input that is chosen to make prints collide
+/// only causes these ordinary comparisons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Print(u32);
 
@@ -188,22 +193,23 @@ impl Print {
     }
 }
 
-/// What the size of an array or a set counts for each member, beside the
-/// member's own size, and what an object's counts for each entry.
+/// The bytes that the size of an array or a set counts for each member, in
+/// addition to the member's own size. `ENTRY` is the same for each entry of an
+/// object.
 const MEMBER: u64 = 24;
 const ENTRY: u64 = 2 * MEMBER;
 
-/// What a container is told of itself once, when it is made: its depth, its size
-/// and whether it holds a string that is not UTF-8. `Value::array`, `set` and
-/// `object` alone make one, and `change` alone changes one: its fields are this
-/// module's.
+/// The facts that a container stores about itself: its depth, its size, and
+/// whether it holds a string that isn't valid UTF-8. The constructors in this
+/// module compute them, and `change` updates them after an edit.
 pub(crate) struct Above {
     depth: u16,
     size: u64,
     raw: bool,
 }
 
-/// The size is without what it counts for each place in the container.
+/// Computes the facts about a container from its children. The size doesn't
+/// include the bytes counted for each place in the container.
 fn above<'a>(children: impl Iterator<Item = &'a Value>) -> Above {
     let mut all = Above {
         depth: 0,
@@ -220,8 +226,9 @@ fn above<'a>(children: impl Iterator<Item = &'a Value>) -> Above {
     all
 }
 
-/// Sorts a few entries, as most objects have, with no key compared twice. False
-/// when it did not: there are more of them, or two have one key.
+/// Sorts up to eight entries by key, which covers most objects, without
+/// comparing two keys twice. Returns `false` if two keys are equal, or if there
+/// are more entries and they aren't already sorted without duplicates.
 fn sorted(list: &mut [(Value, Value)]) -> bool {
     if list.len() > 8 {
         return list.is_sorted_by(|a, b| a.0 < b.0);
@@ -240,12 +247,14 @@ fn sorted(list: &mut [(Value, Value)]) -> bool {
     true
 }
 
-/// A container's size: its members', and so much for each place in it.
+/// Returns the size of a container: the size of its members, plus `each` bytes
+/// for every place.
 fn sized(members: u64, places: usize, each: u64) -> u64 {
     members.saturating_add((places as u64).saturating_mul(each))
 }
 
-/// How often so many can be halved before one is left, and once more.
+/// Returns the most comparisons that a binary search among `count` members
+/// needs, or 1 if there are no members.
 fn halves(count: usize) -> u64 {
     u64::from(count.checked_ilog2().unwrap_or(0)) + 1
 }
@@ -284,7 +293,8 @@ impl Value {
         }
     }
 
-    /// The depth, the size and whether it holds a string that is not UTF-8.
+    /// Returns the depth, the size, and whether the value holds a string that
+    /// isn't valid UTF-8.
     #[inline(always)]
     fn noted(&self) -> (u16, u64, bool) {
         match &self.0 {
@@ -297,7 +307,8 @@ impl Value {
         }
     }
 
-    /// `holds_raw` as it is found by looking at everything below.
+    /// Computes `holds_raw` by looking at every value below, to check the
+    /// stored fact.
     #[cfg(any(test, debug_assertions))]
     pub(crate) fn finds_raw(&self) -> bool {
         match &self.0 {
@@ -310,8 +321,8 @@ impl Value {
         }
     }
 
-    /// Whether the value is, or holds anywhere below, a string that is not
-    /// UTF-8. Told without looking below.
+    /// Whether the value is, or holds at any depth, a string that isn't valid
+    /// UTF-8. Reads a stored fact, and doesn't look at the members.
     #[inline]
     pub(crate) fn holds_raw(&self) -> bool {
         match &self.0 {
@@ -341,14 +352,16 @@ impl Value {
     /// Creates a set. The members can be in any order and have duplicates.
     pub fn set(mut list: Vec<Value>) -> Value {
         if !list.is_sorted_by(|a, b| a < b) {
-            // A stable sort: of two equal numbers the first one's text stays.
+            // The sort is stable, so of two equal numbers the first one keeps
+            // its text.
             list.sort();
             list.dedup();
         }
         Value::set_in_order(list)
     }
 
-    /// The same of members in order, with no two equal.
+    /// Creates a set from members that are already sorted and without
+    /// duplicates.
     pub(crate) fn set_in_order(list: Vec<Value>) -> Value {
         let Above { depth, size, raw } = above(list.iter());
         Value(Repr::Set(Arc::new(Items {
@@ -375,7 +388,8 @@ impl Value {
         Value::object_in_order(list)
     }
 
-    /// The same of entries in the order of their keys, with no two equal.
+    /// Creates an object from entries that are already sorted by key and
+    /// without duplicate keys.
     pub(crate) fn object_in_order(list: Vec<(Value, Value)>) -> Value {
         let Above { depth, size, raw } = above(list.iter().flat_map(|(k, v)| [k, v]));
         Value(Repr::Object(Arc::new(Members {
@@ -387,29 +401,30 @@ impl Value {
         })))
     }
 
-    /// How many containers the value nests. Bounded by the evaluator, since
-    /// comparing, printing and dropping a value recurse into it.
+    /// How many levels of containers the value has. The evaluator limits it,
+    /// because comparing, printing, and dropping a value are recursive.
     pub(crate) fn depth(&self) -> u16 {
         self.noted().0
     }
 
-    /// About how many bytes the value holds with all that is below it. A part
-    /// that is shared counts each time it occurs, as it would be written out,
-    /// compared or hashed: a value can be far larger than the memory it takes.
-    /// It stops at the largest `u64`.
+    /// The approximate number of bytes that the value and everything in it
+    /// hold. A shared part counts every time it occurs, because writing,
+    /// comparing, or hashing the value reads it every time. The size can
+    /// therefore be much larger than the memory in use. It never exceeds
+    /// `u64::MAX`.
     pub(crate) fn size(&self) -> u64 {
         self.noted().1
     }
 
-    /// The steps to count before the whole value is read: one for each 256 bytes
-    /// of its `size`, and so none for most values.
+    /// The steps to count before the whole value is read: one for every 256
+    /// bytes of its `size`, so none for most values.
     pub(crate) fn reading(&self) -> u64 {
         self.size() / STEP
     }
 
-    /// The steps to count before the value is compared with another one: those
-    /// of reading the smaller. None when they are told apart at once, or are
-    /// one value in one place.
+    /// The steps to count before two values are compared: those of reading the
+    /// smaller one. None if the types alone decide, or if both are strings or
+    /// containers that share one allocation.
     #[inline]
     pub(crate) fn comparing(&self, other: &Value) -> u64 {
         match (self, other) {
@@ -437,8 +452,9 @@ impl Value {
         }
     }
 
-    /// The same when only `==` or `!=` is asked, which lengths and the prints
-    /// of texts answer too.
+    /// The steps to count before `==` or `!=`. None if the lengths of two
+    /// containers differ, or the lengths or prints of two UTF-8 strings.
+    /// Otherwise the same as for `comparing`.
     #[inline]
     pub(crate) fn equating(&self, other: &Value) -> u64 {
         match (self, other) {
@@ -458,13 +474,14 @@ impl Value {
         }
     }
 
-    /// The steps to count before a key is looked for among so many.
+    /// The steps to count before a key is searched for among `among` members.
     pub(crate) fn finding(&self, among: usize) -> u64 {
         self.reading().saturating_mul(halves(among))
     }
 
-    /// The steps to count before these are sorted, or put in a set or in an
-    /// object as its keys: each is read once for each time the list halves.
+    /// The steps to count before these values are sorted, or become the members
+    /// of a set or the keys of an object. Each value counts once for every time
+    /// that the list can be halved.
     pub(crate) fn sorting<'v>(list: impl ExactSizeIterator<Item = &'v Value>) -> u64 {
         let halves = halves(list.len());
         let all = list.fold(0_u64, |all, one| all.saturating_add(one.reading()));
@@ -515,7 +532,8 @@ impl Value {
         }
     }
 
-    /// The lookups made of the value's members so far.
+    /// Returns the lookup tables that were built for the value's members so
+    /// far.
     pub(crate) fn lookups(&self) -> Option<&Lookups> {
         match self {
             Value(Repr::Array(items)) | Value(Repr::Set(items)) => Some(&items.lookups),
@@ -543,7 +561,7 @@ impl Value {
         self.pairs().map(|pairs| Entries(pairs.iter()))
     }
 
-    /// The same as they are kept.
+    /// Returns the entries of an object as a slice.
     pub(crate) fn pairs(&self) -> Option<&[(Value, Value)]> {
         match self {
             Value(Repr::Object(entries)) => Some(&entries.list),
@@ -609,22 +627,22 @@ impl Value {
         }
     }
 
-    /// One step of a reference, `value[key]`. Every reference goes down by
-    /// this one function, whoever reads it.
+    /// Follows one step of a reference, `value[key]`. Every reference uses this
+    /// function.
     ///
-    /// A set gives the key as it is written: `{1, 2}[1.0]` is `1.0`
-    /// (`evalTerm.get` in OPA's `v1/topdown/eval.go`).
+    /// A step into a set returns the key as the reference writes it: `{1,
+    /// 2}[1.0]` is `1.0` (`evalTerm.get` in OPA's `v1/topdown/eval.go`).
     ///
-    /// In the data given, as long as nothing has been made of it, OPA turns
-    /// every key into a text and looks for that: `data.x[7]` finds the key
-    /// `"7"`, and `data.list["0"]` the first item (`storage.NewPathForRef`, and
-    /// `ptr.go` in `v1/storage/internal/ptr`). A value that a variable was
-    /// given is no longer read from there: `x := data.x; x[7]` finds nothing.
+    /// While a reference goes through the original data, OPA converts every key
+    /// to a string first: `data.x[7]` finds the key `"7"`, and `data.list["0"]`
+    /// finds the first item (`storage.NewPathForRef`, and `ptr.go` in
+    /// `v1/storage/internal/ptr`). A value that was assigned to a variable
+    /// doesn't count as original data: `x := data.x; x[7]` finds nothing.
     pub(crate) fn step<'v>(&'v self, key: &'v Value, from: Source) -> Option<&'v Value> {
         match (self, key) {
             (Value(Repr::Set(_)), _) => self.get(key).map(|_| key),
             (Value(Repr::Object(_)), Value(Repr::Number(n))) if from == Source::Data => {
-                // Data that a host makes may have other keys than JSON's.
+                // Data that a host builds can have keys that aren't strings.
                 self.get_str(&n.to_string()).or_else(|| self.get(key))
             }
             (Value(Repr::Array(items)), Value(Repr::String(text, _))) if from == Source::Data => {
@@ -634,9 +652,10 @@ impl Value {
         }
     }
 
-    /// Whether two of these keys that are equal always lead to the same place.
-    /// `1.0` and `1e0` are equal, and only the first finds an item of an array:
-    /// what is kept by such keys must not take one for the other.
+    /// Whether this key can be used in a cache by key. `1.0` and `1e0` are
+    /// equal, but only `1.0` finds an item of an array. Numbers stored as
+    /// `Digits::Big`, which keep their spelling, must therefore not be used
+    /// there.
     pub(crate) fn names_one_place(&self) -> bool {
         !matches!(self, Value(Repr::Number(Number(Digits::Big(_)))))
     }
@@ -653,7 +672,7 @@ impl Value {
         Some(&entries[at.ok()?].1)
     }
 
-    /// Whether both are one text.
+    /// Whether both values are valid UTF-8 strings with the same text.
     #[inline]
     pub(crate) fn same_text(&self, other: &Value) -> bool {
         match (self, other) {
@@ -664,8 +683,9 @@ impl Value {
         }
     }
 
-    /// The order when one of the two is a string that is not UTF-8. Beside any
-    /// string it goes by their bytes. Out of the way of all other comparisons.
+    /// Compares two values of which at least one is a string that isn't valid
+    /// UTF-8. Strings are compared by their bytes. This is a separate cold
+    /// function, so that it doesn't slow down other comparisons.
     #[cold]
     #[inline(never)]
     fn beside_raw(&self, other: &Value) -> Ordering {
@@ -688,15 +708,17 @@ impl Value {
         }
     }
 
-    /// Rego's own notation, as OPA prints a term: `{"a": [1, 2]}`, `set()`.
+    /// Returns the value in Rego's notation, as OPA prints a term: `{"a": [1,
+    /// 2]}`, `set()`.
     pub(crate) fn to_term(&self) -> String {
         let mut out = Buffer::new(u64::MAX);
-        // A text with no limit cannot be too long.
+        // This buffer has no limit, so writing can't fail.
         let _ = self.write_term(&mut out);
         out.done()
     }
 
-    /// The same, written until the text is as long as it may be.
+    /// Writes the value in Rego's notation. Fails if the text would exceed the
+    /// buffer's limit, or if the evaluation is stopped.
     pub(crate) fn write_term(&self, out: &mut Buffer) -> Result<(), Fault> {
         match self {
             Value(Repr::Null) => out.push_str("null"),
@@ -734,14 +756,14 @@ impl Value {
 /// Where a value that a reference goes through was read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
-    /// The data given, which only has texts as keys.
+    /// The original data, in which OPA only knows string keys.
     Data,
-    /// Anywhere else.
+    /// Any other place.
     Value,
 }
 
-/// The place in an array that a number names, by how it is written: `1` and
-/// `1.0`, and not `1e0`.
+/// Returns the array index that a number stands for, which depends on its text:
+/// `1` and `1.0` are indexes, and `1e0` isn't.
 fn place(number: &Number) -> Option<usize> {
     match number {
         Number(Digits::Int(at)) => usize::try_from(*at).ok(),
@@ -749,8 +771,8 @@ fn place(number: &Number) -> Option<usize> {
     }
 }
 
-/// Reads a place in an array as OPA does: `01`, `+1` and `1.00` are 1
-/// (`Atoi64` in `v1/util/performance.go`).
+/// Parses an array index as OPA does: `01`, `+1`, and `1.00` are 1 (`Atoi64` in
+/// `v1/util/performance.go`).
 fn index(text: &str) -> Option<usize> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if digits.is_empty() || digits.len() > 19 {
@@ -760,7 +782,7 @@ fn index(text: &str) -> Option<usize> {
     if !whole.bytes().all(|b| b.is_ascii_digit()) || rest.bytes().any(|b| b != b'0') {
         return None;
     }
-    // Without a digit before the point OPA reads 0.
+    // OPA reads a missing whole part as 0.
     let at: usize = if whole.is_empty() {
         0
     } else {
@@ -769,7 +791,8 @@ fn index(text: &str) -> Option<usize> {
     (at == 0 || !text.starts_with('-')).then_some(at)
 }
 
-/// Whether a step by this key finds more in the data given than elsewhere.
+/// Whether a step with this key can find a member in the original data that it
+/// wouldn't find elsewhere.
 pub(crate) fn reads_as_text(key: &Value) -> bool {
     match key {
         Value(Repr::Number(_)) => true,
@@ -779,9 +802,10 @@ pub(crate) fn reads_as_text(key: &Value) -> bool {
 }
 
 const STRING_RANK: u8 = 3;
-/// How many bytes of a value are read for one step.
+/// How many bytes of a value one step covers.
 const STEP: u64 = 256;
-/// Up to so many keys an object is searched one by one.
+/// In objects with up to this many entries, `Members::get` compares a string
+/// key with one entry at a time.
 const FEW: usize = 32;
 
 fn write_list(list: &[Value], out: &mut Buffer) -> Result<(), Fault> {
@@ -794,23 +818,24 @@ fn write_list(list: &[Value], out: &mut Buffer) -> Result<(), Fault> {
     Ok(())
 }
 
-/// A string as Go's `strconv.Quote` writes it.
+/// Appends a string as Go's `strconv.Quote` writes it.
 pub(crate) fn quote_go(text: &str, out: &mut String) {
     let mut quoted = Buffer::new(u64::MAX);
-    // A text with no limit cannot be too long.
+    // This buffer has no limit, so writing can't fail.
     let _ = write_quoted(text, &mut quoted);
     out.push_str(&quoted.done());
 }
 
-/// The same, written until the text is as long as it may be.
+/// Writes a string as Go's `strconv.Quote` does. Fails if the text would exceed
+/// the buffer's limit, or if the evaluation is stopped.
 pub(crate) fn write_quoted(text: &str, out: &mut Buffer) -> Result<(), Fault> {
     out.push('"')?;
     text.chars().try_for_each(|c| write_escaped(c, out))?;
     out.push('"')
 }
 
-/// The same of a string that may not be UTF-8: Go writes a byte that is part of
-/// no character as `\xff`, so the text says which bytes there are.
+/// Writes a string that may not be valid UTF-8 as Go's `strconv.Quote` does.
+/// Each byte that isn't part of a character becomes an escape such as `\xff`.
 pub(crate) fn write_quoted_bytes(bytes: &[u8], out: &mut Buffer) -> Result<(), Fault> {
     out.push('"')?;
     for part in bytes.utf8_chunks() {
@@ -849,7 +874,8 @@ fn write_escaped(c: char, out: &mut Buffer) -> Result<(), Fault> {
 
 impl Members {
     fn get(&self, key: &Value) -> Option<&Value> {
-        // In a small object it is quicker to look at every key's print.
+        // In a small object, comparing the print of every key is faster than a
+        // binary search.
         if self.list.len() <= FEW && matches!(key, Value(Repr::String(..))) {
             let entry = self.list.iter().find(|(k, _)| k == key);
             return entry.map(|(_, value)| value);
@@ -865,7 +891,8 @@ impl Ord for Value {
     fn cmp(&self, other: &Self) -> Ordering {
         match (self, other) {
             (Value(Repr::String(a, _)), Value(Repr::String(b, _))) => {
-                // `comparing` counts nothing for one text in one place.
+                // `comparing` counts no steps for two values that share one
+                // allocation, so this must not read the text.
                 if Arc::ptr_eq(a, b) {
                     return Ordering::Equal;
                 }
@@ -907,8 +934,9 @@ impl PartialEq for Value {
             (Value(Repr::Object(a)), Value(Repr::Object(b))) => {
                 Arc::ptr_eq(a, b) || a.list == b.list
             }
-            // Two strings that are not UTF-8 too: `cmp` goes by their bytes. An arm
-            // of their own would make every other comparison take longer.
+            // This also covers two strings that aren't valid UTF-8, which `cmp`
+            // compares by their bytes. A separate arm for them would slow down
+            // every other comparison.
             _ => self.cmp(other) == Ordering::Equal,
         }
     }
@@ -917,7 +945,7 @@ impl PartialEq for Value {
 impl Eq for Value {}
 
 impl Value {
-    /// What a value with members begins its hash with. Those of the members follow.
+    /// Starts the hash of a container. The hashes of its members must follow.
     pub(crate) fn hash_start(&self, state: &mut impl Hasher) {
         self.rank().hash(state);
         state.write_usize(self.count());
@@ -926,7 +954,7 @@ impl Value {
 
 impl Hash for Value {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        // `hash_start` says the same.
+        // `hash_start` must begin the hash of a container in the same way.
         self.rank().hash(state);
         match self {
             Value(Repr::Null) => {}
@@ -993,7 +1021,7 @@ mod tests {
         assert_eq!(text.size(), 4);
         let list = Value::array(vec![text.clone(), Value::int(1)]);
         assert_eq!(list.size(), 2 * MEMBER + 4);
-        // A set holds an equal member once.
+        // A set holds equal members once.
         let set = Value::set(vec![text.clone(), text.clone()]);
         assert_eq!(set.size(), MEMBER + 4);
         let object = Value::object(vec![(text.clone(), list.clone()), (text, list)]);
@@ -1005,7 +1033,7 @@ mod tests {
         let mut value = Value::from("x");
         for level in 1..=40 {
             value = Value::array(vec![value.clone(), value]);
-            // As many texts, and as many places on each level, as if none were shared.
+            // The size is the same as if no text and no list were shared.
             let leaves = 1_u64 << level;
             assert_eq!(value.size(), leaves + MEMBER * (2 * leaves - 2));
         }
@@ -1016,10 +1044,11 @@ mod tests {
         assert_eq!(Value::set(vec![value]).size(), u64::MAX);
     }
 
-    /// A made-up value, of strings that are UTF-8 and others.
+    /// Returns a generated value that may contain strings with invalid UTF-8.
     fn made(draw: &mut impl FnMut(usize) -> usize, depth: usize) -> Value {
         const STRINGS: [&[u8]; 6] = [b"", b"a", b"\xc3\xa9", b"b", b"a\xff", b"\xc3"];
-        // Mostly no such string, or every large value would hold one.
+        // Invalid strings are rare, because otherwise every large value would
+        // hold one.
         let string = |draw: &mut dyn FnMut(usize) -> usize| {
             let kinds = if draw(4) == 0 { STRINGS.len() } else { 4 };
             Value::from_bytes(STRINGS[draw(kinds)].to_vec())

@@ -1,6 +1,6 @@
-//! The record of a decision: masked by the policy as OPA does it
-//! (<https://www.openpolicyagent.org/docs/management-decision-logs>), and then an event
-//! for the audit log.
+//! The record of a decision. The policy masks it as in OPA
+//! (<https://www.openpolicyagent.org/docs/management-decision-logs>), and then it becomes
+//! an event of the audit log.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,7 +14,7 @@ use crate::buffers::{Buffers, Held, Payer};
 use crate::weight;
 use crate::world::World;
 
-/// What is asked for.
+/// What a request asks for.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Asked<'t> {
     /// The names of a path in the data.
@@ -22,49 +22,53 @@ pub(crate) enum Asked<'t> {
     Query(&'t str),
 }
 
-/// What an AuthZEN client is told.
+/// What an AuthZEN client gets as the answer.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Told {
-    /// `None` if it gets an error.
+    /// `None` if the client gets only an error. In a batch, an error comes with `false`.
     pub answer: Option<bool>,
-    /// The place in a batch.
+    /// The position in a batch.
     pub index: Option<usize>,
 }
 
-/// The facts of one decision, before it's recorded.
+/// The facts of one decision, before it is recorded.
 #[derive(Clone)]
 pub(crate) struct Decision<'t> {
-    /// What the client knows the decision by, or the batch that it's in.
+    /// The ID that the client gets for the decision, or for the batch that the decision
+    /// is in.
     pub id: RecordId,
     pub caller: Caller<'t>,
-    /// Whose memory the input and the result take until the record is written.
+    /// The client whose memory limit counts the input and the result until the record is
+    /// written.
     pub payer: Payer,
-    /// Counts the requests of this process.
+    /// The number of the request, counted within this process.
     pub request: u64,
     pub asked: Asked<'t>,
-    /// For AuthZEN, whose input has a subject, an action, and a resource.
+    /// Set for AuthZEN, whose input has a subject, an action, and a resource.
     pub told: Option<Told>,
     pub input: Option<Value>,
-    /// `None` if it's undefined, or if there's an error.
+    /// `None` if the result is undefined, or if there was an error.
     pub result: Option<Value>,
-    /// With a `code` and a `message`, and the `location` in the policy.
+    /// Has a `code`, a `message`, and the `location` in the policy if it is known.
+    /// Masking can remove everything but the `code`.
     pub error: Option<Value>,
     /// The name and revision of each bundle.
     pub bundles: Vec<(&'t str, Option<&'t str>)>,
-    /// Times in nanoseconds and counts, by OPA's names.
+    /// Times in nanoseconds and counts, under OPA's names.
     pub metrics: Vec<(&'static str, u64)>,
     pub at: SystemTime,
-    /// The paths that the policy has taken out, and those that it has changed.
+    /// The paths that the policy has removed. `masked` has the paths that it has changed.
     pub erased: Vec<String>,
     pub masked: Vec<String>,
 }
 
-/// Why a decision wasn't recorded. The request then has an error and no decision.
+/// Why a decision wasn't recorded. The request then gets an error instead of the
+/// decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NotLogged {
-    /// Too many records wait.
+    /// Too many records are waiting.
     Full,
-    /// They can't be written.
+    /// The records can't be written.
     Unwritable,
 }
 
@@ -77,11 +81,11 @@ impl From<Refused> for NotLogged {
     }
 }
 
-/// What marks a record that the policy couldn't mask.
+/// The erased paths in a record that the policy couldn't mask.
 const ALL: [&str; 2] = ["/input", "/result"];
 
 impl Decision<'_> {
-    /// The record in the form of OPA's events.
+    /// Returns the record in the form of OPA's events.
     pub fn event(&self, labels: &Value) -> Value {
         let text = |text: &str| Value::from(text);
         let mut members: Vec<(Value, Value)> = vec![
@@ -128,7 +132,8 @@ impl Decision<'_> {
         Value::object(members)
     }
 
-    /// Takes out all that can have a value of the request.
+    /// Removes the input, the result, the text of the query, and everything but the code
+    /// of the error. The path and the client stay in the record.
     fn erase_all(&mut self) {
         (self.input, self.result) = (None, None);
         // The message can have values of the input.
@@ -142,18 +147,19 @@ impl Decision<'_> {
         (self.erased, self.masked) = (ALL.map(str::to_owned).into(), Vec::new());
     }
 
-    /// Takes out the message of an error. It can quote a value that a mask has taken out
-    /// elsewhere.
+    /// Removes the message of an error, because it can quote a value that a mask has
+    /// removed elsewhere.
     fn erase_message(&mut self) {
         if let Some(error) = &mut self.error {
             let _ = error.remove_path(["message"]);
         }
     }
 
-    /// Asks the policy what to leave out. Gives `false` for a decision that it wants no
-    /// record of. `is_shown` says whether the record can have a value of the request at all:
-    /// without one there's nothing to mask. If the policy fails, all of these are left out,
-    /// as they may have what it would have taken out.
+    /// Asks the policy what to remove from the record. Returns `false` if the policy
+    /// wants no record of this decision. `is_shown` says whether the record can have any
+    /// value of the request. If it can't, the masks aren't evaluated. If a rule fails or
+    /// the time is up, `erase_all` removes the values, because the policy might have
+    /// removed any of them.
     pub fn mask(
         &mut self,
         world: &World,
@@ -169,7 +175,8 @@ impl Decision<'_> {
         if !has_mask && !has_drop {
             return true;
         }
-        // The records of a batch after a slow mask: there's no time to begin with theirs.
+        // The deadline can be over because an earlier record of the same batch had a slow
+        // mask. Then there is no time to mask this record.
         if options.deadline.is_some_and(|end| Instant::now() >= end) {
             self.erase_all();
             return true;
@@ -207,8 +214,8 @@ impl Decision<'_> {
         true
     }
 
-    /// The event for the audit log, and how many bytes of the request it holds. `effect` is
-    /// that of the value before it was masked.
+    /// Returns the event for the audit log, and about how many bytes of memory its input
+    /// and result take. `effect` is the effect of the result before it was masked.
     pub fn into_record(
         self,
         audit: &Audit,
@@ -237,7 +244,8 @@ impl Decision<'_> {
                 let value = self.input.as_ref()?.get_str(of)?.get_str(name)?;
                 Some(audit.text(value.as_str()?))
             };
-            // An empty one stands for what the settings leave out, so the record says so.
+            // An empty party tells the log that the settings leave this value out, so the
+            // record says so.
             let party = |of: &str, is_wanted: bool| match is_wanted {
                 false => Some(Party::new("", "")),
                 true => Some(Party::new(member(of, "type")?, member(of, "id")?)),
@@ -263,13 +271,13 @@ impl Decision<'_> {
             decision = decision.masked(format!("/decision{path}"));
         }
         let documents = [(wants.input, self.input), (wants.result, self.result)];
-        // To weigh one reads all of it, so that is done once.
+        // Computing the size reads the whole value, so it is done only once.
         let documents = documents.map(|(is_wanted, value)| {
             let size = value.as_ref().filter(|_| is_wanted).map_or(0, weight::of);
             (value, is_wanted, size)
         });
         let bytes = documents.iter().map(|(_, _, size)| size).sum();
-        // Without memory the record is without them, and says so.
+        // If there isn't enough memory, the record doesn't have the values, and says so.
         let held = buffers.take(&self.payer, bytes).map(Arc::new);
         let bytes = held.as_ref().map_or(0, |_| bytes as u64);
         let document = |value: Value, is_wanted: bool, size: usize| -> Option<Arc<dyn Document>> {
@@ -304,7 +312,7 @@ impl Decision<'_> {
             .detail("revision", &**revision);
         match self.told.and_then(|told| told.index) {
             Some(index) => event = event.detail("index", index),
-            // Each record of a batch has an ID of its own.
+            // Each record of a batch has its own ID.
             None => event = event.id(self.id),
         }
         if let Some(answer) = self.told.and_then(|told| told.answer) {
@@ -325,7 +333,8 @@ impl Decision<'_> {
         (event, bytes)
     }
 
-    /// Applies a mask: a path to remove, or an object with `op`, `path`, and `value`.
+    /// Applies a mask: a path to remove, or an object with `op`, `path`, and `value`. An
+    /// `upsert` without a `value` sets null.
     fn apply(&mut self, mask: &Value) -> Result<(), ()> {
         let member = |name| mask.get_str(name).and_then(Value::as_str);
         let (path, new) = match mask.as_str() {
@@ -343,7 +352,8 @@ impl Decision<'_> {
         let part = match names.next() {
             Some("input") => &mut self.input,
             Some("result") => &mut self.result,
-            // Results of built-in functions, which this log doesn't have.
+            // This part has the results of built-in functions, which this log doesn't
+            // have.
             Some("nd_builtin_cache") => return Ok(()),
             _ => return Err(()),
         };
@@ -377,12 +387,13 @@ impl Decision<'_> {
     }
 }
 
-/// The most bytes of the details `query` and `error`.
+/// The maximum bytes of the details `query` and `error`.
 const LONGEST_DETAIL: usize = 4096;
-/// The time of the evaluation, by OPA's name.
+/// The evaluation time, under OPA's name.
 const EVAL: &str = "timer_rego_query_eval_ns";
 
-/// What a value means as a decision, and why, if that isn't plain.
+/// Returns the effect of a decision's result, and a reason if the effect alone doesn't
+/// explain it.
 pub(crate) fn effect(
     result: &Result<Option<&Value>, Value>,
     is_authzen: bool,
@@ -407,7 +418,7 @@ pub(crate) fn effect(
     }
 }
 
-/// The message of an error, and where in the policy it is.
+/// Returns the message of an error, after its place in the policy.
 fn described(error: &Value) -> String {
     let member = |name: &str| error.get_str(name).and_then(Value::as_str);
     let Some(message) = member("message") else {
@@ -420,7 +431,7 @@ fn described(error: &Value) -> String {
     format!("{}{message}", place.unwrap_or_default())
 }
 
-/// An input or a result, until its record is written.
+/// An input or a result that is held until its record is written.
 struct Waiting {
     value: Value,
     size: usize,
@@ -437,11 +448,12 @@ impl Document for Waiting {
     }
 }
 
-/// More levels than the log writes.
+/// The maximum depth of a converted value. The log doesn't write values that are nested
+/// this deeply.
 const DEEPEST: usize = 24;
 
-/// The value as the log has it. A set is an array, and a key that isn't a text is its JSON,
-/// as in OPA. Numbers keep their digits.
+/// Returns the value as JSON for the log. As in OPA, a set becomes an array, and a key
+/// that isn't a string becomes its JSON text. Numbers keep their digits.
 fn converted(value: &Value, depth: usize) -> Json {
     if depth > DEEPEST {
         return Json::Null;
@@ -468,14 +480,16 @@ fn converted(value: &Value, depth: usize) -> Json {
     serde_json::from_str(&json::to_json(value)).unwrap_or(Json::Null)
 }
 
-/// A name in a mask, as it is, and as RFC 6901 has it.
+/// Returns a name in a mask as it is written, and also decoded as in RFC 6901 if that is
+/// different.
 fn spellings(name: &str) -> impl Iterator<Item = String> {
     let plain = name.replace("~1", "/").replace("~0", "~");
     std::iter::once(name.to_owned()).chain(Some(plain).filter(|plain| plain != name))
 }
 
-/// Changes the members that names lead to. An item of an array becomes null in
-/// place of being removed, so that the others keep their places for other masks.
+/// Changes the members that the names lead to, or removes them if `new` is `None`.
+/// Returns whether there was such a member. A removed item of an array becomes null, so
+/// that the other items keep their positions for other masks.
 fn edit(value: &mut Value, names: &[&str], new: Option<&Value>) -> bool {
     let Some((name, below)) = names.split_first() else {
         return false;
@@ -492,7 +506,7 @@ fn edit(value: &mut Value, names: &[&str], new: Option<&Value>) -> bool {
             }
             below => edit(&mut items[at], below, new),
         };
-        // A set is written as an array, and is one here from now on.
+        // A set is changed to an array here, because it is written as an array anyway.
         *value = Value::array(items);
         return done;
     }
@@ -502,7 +516,7 @@ fn edit(value: &mut Value, names: &[&str], new: Option<&Value>) -> bool {
     let names: Vec<String> = spellings(name).collect();
     let mut kept: Vec<(Value, Value)> = Vec::new();
     let mut is_done = false;
-    // The keys `1` and `"1"` are written alike, so one name can mean both.
+    // The keys `1` and `"1"` are written the same, so one name can mean both.
     for (key, value) in entries {
         let mut value = value.clone();
         if names.iter().any(|name| shows_as(key, name)) {
@@ -524,7 +538,7 @@ fn edit(value: &mut Value, names: &[&str], new: Option<&Value>) -> bool {
     is_done
 }
 
-/// Whether a key is written so in JSON.
+/// Returns whether a key is written like this name in JSON.
 fn shows_as(key: &Value, name: &str) -> bool {
     match key.as_str() {
         Some(key) => key == name,
@@ -536,7 +550,7 @@ fn remove(value: &mut Value, names: &[&str]) -> bool {
     edit(value, names, None)
 }
 
-/// Sets a member, and makes it with those before it if they aren't there.
+/// Sets a member. Members on the path that don't exist are created.
 fn put(value: &mut Value, names: &[&str], new: &Value) -> bool {
     edit(value, names, Some(new)) || value.set_path(names.iter().copied(), new.clone()).is_ok()
 }
@@ -545,11 +559,11 @@ fn number(number: u64) -> Value {
     i64::try_from(number).unwrap_or(i64::MAX).into()
 }
 
-/// A time as RFC 3339 has it, in UTC.
+/// Returns a time in the format of RFC 3339, in UTC.
 pub(crate) fn timestamp(at: SystemTime) -> String {
     let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
     let (days, seconds) = ((since.as_secs() / 86_400) as i64, since.as_secs() % 86_400);
-    // The days of 400 years from 1 March are always the same number.
+    // 400 years that begin on 1 March always have the same number of days.
     let shifted = days + 719_468;
     let (era, day) = (shifted.div_euclid(146_097), shifted.rem_euclid(146_097));
     let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;

@@ -26,7 +26,7 @@ finish() {
 }
 trap finish EXIT
 fail() { echo "FAILED: $*" >&2; exit 1; }
-# quietly <command>...: shows what it says only if it fails
+# quietly <command>...: shows the command's output only if the command fails
 quietly() { "$@" > "$work/said" 2>&1 || { cat "$work/said"; fail "$*"; }; }
 is() { [ "$2" = "$3" ] || fail "$1: '$2', not '$3'"; echo "ok: $1"; }
 # until_is <what> <expected> <command>...: waits for up to 2 minutes
@@ -103,7 +103,7 @@ refuses "writes to /audit/data/../a" "${without_tls[@]}" \
 refuses "which need audit.volume" "${without_tls[@]}" --set-json 'audit.config={"destinations":[{"type":"file","path":"/audit/data/a"}]}'
 helm template test "$chart" "${without_tls[@]}" "${siem[@]}" "${egress[@]}" --set audit.secret=siem > "$work/audited.yaml"
 kubeconform -strict -summary -kubernetes-version 1.37.0 "$work/audited.yaml"
-# 256 MiB for the spool and 4 MiB beside it, and an eighth more
+# 256 MiB for the spool, 4 MiB that the server needs in addition, and an eighth more.
 grep -q 'sizeLimit: 306708480$' "$work/audited.yaml" || fail "the size of the volume"
 refuses "networkPolicy.egress is required with settings.network-host" "${without_tls[@]}" --set settings.network-host=siem.pdp.svc
 refuses "settings can't have runtime" "${without_tls[@]}" --set settings.runtime=/policies/runtime.json
@@ -117,18 +117,19 @@ done
 
 echo "== Cluster"
 quietly kind create cluster --name "$cluster" --image "$node" --config deploy/test/kind.yaml --wait 120s
-docker tag "$image" registry.invalid/rego-rust-server:0.2.0
+docker tag "$image" registry.invalid/rego-rust-server:0.2.1
 docker image inspect "$python" > /dev/null 2>&1 || docker pull --quiet "$python"
-# With containerd's image store, Docker names every platform of an image and has the content of one.
-# kind asks for them all, so it gets an archive of that one. Older versions have no such option.
+# With containerd's image store, Docker lists every platform of an image but has the content of
+# only one. kind asks for all platforms, so it gets an archive with this one. Older versions of
+# Docker don't have the option.
 platform=()
 if docker save --help | grep -q -- --platform; then
   platform=(--platform "linux/$(docker version --format '{{.Server.Arch}}')")
 fi
-docker save "${platform[@]}" --output "$work/images.tar" registry.invalid/rego-rust-server:0.2.0 "$python"
+docker save "${platform[@]}" --output "$work/images.tar" registry.invalid/rego-rust-server:0.2.1 "$python"
 quietly kind load image-archive --name "$cluster" "$work/images.tar"
 rm "$work/images.tar"
-docker rmi registry.invalid/rego-rust-server:0.2.0 > /dev/null
+docker rmi registry.invalid/rego-rust-server:0.2.1 > /dev/null
 
 mkdir "$work/server" "$work/client" "$work/policies"
 names=(rego-rust-server rego-rust-server.pdp rego-rust-server.pdp.svc)
@@ -214,7 +215,7 @@ upgrade --set settings.queue=200
 for _ in $(seq "$restarts"); do
   kubectl rollout restart -n pdp deployment/rego-rust-server > /dev/null
   kubectl rollout status -n pdp deployment/rego-rust-server --timeout 3m > /dev/null
-  # Until the old pods have ended.
+  # Gives the old pods time to end.
   sleep 12
 done
 in_client pdp touch /tmp/stop
@@ -288,7 +289,7 @@ networkPolicy:
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
 YAML
 upgrade --values "$work/audit.yaml"
-# A pod that stops still answers for a while, without an audit log.
+# While the old pods stop, they still answer for a while, without an audit log.
 pods() { kubectl get pods -n pdp -l app.kubernetes.io/name=rego-rust-server --output name | wc -l; }
 until_is "the pods before it are gone" 2 pods
 decisions() { kubectl exec -n pdp siem -- sort -u "/tmp/$1" 2> /dev/null || true; }
@@ -309,7 +310,7 @@ for ip in $(kubectl get pods -n pdp -l app.kubernetes.io/name=rego-rust-server -
 done
 ready() { kubectl get deployment -n pdp rego-rust-server --output jsonpath='{.status.readyReplicas}'; }
 until_is "no pod is ready while the receiver is down" "" ready
-# Longer than the liveness probe needs to restart a container.
+# This is longer than the liveness probe needs to restart a container.
 sleep 80
 siem
 until_is "both are ready when it's back" 2 ready
@@ -341,8 +342,8 @@ policies:
 YAML
 helm install pdp "$chart" -n other --values "$work/values.yaml" --wait --timeout 3m > /dev/null
 in_other() { in_client other python /script/client.py ask http://pdp-rego-rust-server:8181 "$@"; }
-# The proxy of the node may learn of the first pod a moment after it is ready. After the
-# first answer, none may fail.
+# The node's proxy may learn of the first pod a moment after the pod is ready. After the first
+# answer, no request may fail.
 refused=0
 until answer=$(in_other payments read); [ "$answer" = "200 true" ]; do
   refused=$((refused + 1))
@@ -399,7 +400,7 @@ networkPolicy:
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
 YAML
 server=(-n other -l app.kubernetes.io/instance=pdp)
-# The pods of the chart before it.
+# Waits until the pods of the previous installation are gone.
 kubectl wait --for delete pods "${server[@]}" --timeout 60s > /dev/null
 kubectl apply -n other --filename - > /dev/null <<YAML
 apiVersion: v1
@@ -407,8 +408,9 @@ kind: PersistentVolumeClaim
 metadata: { name: saved, annotations: { volumeType: local } }
 spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Mi } } }
 YAML
-# Kubernetes applies fsGroup to a volume of the type "local", and not to the default, hostPath.
-# Not with --wait: it can't be ready before the service is there.
+# Kubernetes applies fsGroup to a volume of the type "local", but not to the default type,
+# hostPath. This installation doesn't use --wait, because the pod can't be ready before the
+# bundle service exists.
 helm install pdp "$chart" -n other --values "$work/values.yaml" > /dev/null
 until_is "a pod without its bundle has started" true \
   kubectl get pods "${server[@]}" --output 'jsonpath={.items[*].status.containerStatuses[*].started}'
@@ -419,7 +421,7 @@ is "a permit of the bundle" "$(in_other payments read)" "200 true"
 is "a deny of the bundle" "$(in_other sales read)" "200 false"
 is "no restarts" "$(kubectl get pods "${server[@]}" --output 'jsonpath={.items[*].status.containerStatuses[*].restartCount}')" 0
 kubectl delete -n other --wait --filename deploy/test/bundles.yaml > /dev/null
-# With no pod left, the volume is mounted anew.
+# When no pod is left, the volume is mounted again for the next pod.
 kubectl scale -n other deployment/pdp-rego-rust-server --replicas 0 > /dev/null
 kubectl wait --for delete pods "${server[@]}" --timeout 60s > /dev/null
 kubectl scale -n other deployment/pdp-rego-rust-server --replicas 1 > /dev/null

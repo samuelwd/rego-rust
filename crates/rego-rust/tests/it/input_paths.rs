@@ -1,13 +1,14 @@
-//! `Engine::input_paths`: what it gives for each kind of use, and made-up
-//! policies whose answers must stay the same when everything in the input that
-//! is outside the paths changes.
+//! Tests of `Engine::input_paths`: the result for each kind of use of `input`,
+//! and generated policies whose results must stay the same when everything
+//! outside the paths changes.
 
 mod made;
 
 use crate::p_with;
 use rego_rust::{Engine, Host, Value};
 
-/// The paths for a query, written as `a.b 1`, or why there are none.
+/// Returns the paths of a query as text, such as `a.b 1`, or the reason why
+/// they can't be determined.
 fn paths(modules: &[(&str, &str)], host: Host, query: &str) -> String {
     let engine = Engine::load_with_host(modules, host).unwrap_or_else(|e| panic!("{e}"));
     let query = engine.query(query).unwrap_or_else(|e| panic!("{e}"));
@@ -82,7 +83,8 @@ fn a_path_of_constant_keys_is_given() {
     ]);
 }
 
-/// All that a loop goes through is below the path that it goes through.
+/// For a loop, the reported path is that of the collection, which covers
+/// everything below it.
 #[test]
 fn a_loop_reads_what_it_goes_through() {
     check(&[
@@ -218,8 +220,8 @@ fn a_query_is_held_to_the_same() {
     );
 }
 
-/// The path is there, and what is read below it is not: `not` holds then, and for
-/// `false`, but not for `null`.
+/// A reported path can lack a member that the policy reads. `not` is then true,
+/// as for `false`, but not for `null`.
 #[test]
 fn a_path_does_not_name_what_is_missing_below_it() {
     for (policy, path) in [
@@ -234,7 +236,8 @@ fn a_path_does_not_name_what_is_missing_below_it() {
     }
 }
 
-/// Without somebody who gets the messages nothing is read for them.
+/// Without a `print` hook, the arguments of `print` aren't evaluated, so they
+/// read nothing.
 #[test]
 fn print_reads_only_for_a_host_that_gets_it() {
     let policy = [("t.rego", "package t\np if { print(input.a); input.b }")];
@@ -243,7 +246,7 @@ fn print_reads_only_for_a_host_that_gets_it() {
     assert_eq!(paths(&policy, host, "data.t.p"), "a b");
 }
 
-/// A policy may be deep and long: neither takes the stack.
+/// Neither a long chain of rules nor a deeply nested term overflows the stack.
 #[test]
 fn a_long_chain_and_a_deep_term_end_well() {
     let mut policy = String::from("package t\n");

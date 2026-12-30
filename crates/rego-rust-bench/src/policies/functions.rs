@@ -1,6 +1,7 @@
-//! Functions beside rules, in names with dots, asked for as if they were
-//! documents, by variable and under `with`; several of one name, defaults,
-//! `else`, and arguments of every shape.
+//! Functions beside rules, in names with dots. The questions use them as if
+//! they were documents, by variable, and under `with`. The policies also have
+//! several functions of one name, defaults, `else`, and arguments of every
+//! shape.
 
 use super::{Case, ask};
 use crate::calls::Draw;
@@ -50,7 +51,7 @@ fn rule(name: &str, draw: &mut Draw) -> String {
 struct Names {
     functions: Vec<(&'static str, usize)>,
     rules: Vec<&'static str>,
-    /// Whether they are asked for from a package of their own.
+    /// Whether the questions are in a package of their own.
     apart: bool,
 }
 

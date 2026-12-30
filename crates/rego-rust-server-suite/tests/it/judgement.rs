@@ -1,4 +1,5 @@
-//! What each kind of case allows, and what still fails it.
+//! The answers that each kind of case allows, and the answers that still fail
+//! it.
 
 use crate::replay::{Fault, play};
 use rego_rust_server_suite::case::{Allow, Answer, Case, Kind, Request, Step, read};
@@ -19,7 +20,8 @@ fn received(status: u16, body: &Value) -> Received {
     }
 }
 
-/// A case whose recorded answer is `expected`, while the server gives `given`.
+/// Judges a case whose recorded answer is `expected`, while the server answers
+/// with `given`. Returns the outcome, and whether it counts as a failure.
 fn judged(
     kind: Kind,
     allow: Option<Allow>,
@@ -54,8 +56,9 @@ fn judged(
             ..Step::default()
         }],
     };
-    // The server plays a case with the other answer, and the suite judges with
-    // the first one: the requests are the same.
+    // The server plays back a case with the answer `given`, and the suite
+    // judges with the case that expects `expected`. The requests of both cases
+    // are the same.
     let served = case(answer(given.0, given.1));
     let asked = case(answer(200, expected));
     crate::replay::play_other(&served, &asked, &Options::default(), |j| {
@@ -138,12 +141,12 @@ fn a_refusal_hides_no_wrong_answer_before_it() {
 
 #[test]
 fn a_run_without_a_case_does_not_pass() {
-    // Nothing listens there, and nothing is sent.
+    // No server listens at this address, and the program sends nothing.
     let server = ["--main", "http://127.0.0.1:1"];
     for options in [
         &["--only", "no-such-case"][..],
         &["--only", "pipelined-write", "--rounds", "0"],
-        // A case of a folder that has no server.
+        // The case belongs to a folder that has no server.
         &["--only", "bare"],
     ] {
         let program = env!("CARGO_BIN_EXE_rego-rust-server-suite");
@@ -207,7 +210,8 @@ fn a_body_of_its_own_needs_the_same_status() {
     assert!(judge(404, &json!("page")).1);
 }
 
-/// Another server words its messages in its own way, OPA doesn't.
+/// The wording of messages counts only in strict mode, which is for OPA itself.
+/// Another server may word them differently.
 #[test]
 fn wording_counts_for_opa_alone() {
     let mut seen = 0;
@@ -277,7 +281,7 @@ fn what_varies_is_recorded_as_its_type() {
     );
     assert_eq!(again("/errors/0/message", json!(1)).len(), 1);
     assert_eq!(again("/errors/1/message", json!("other")).len(), 1);
-    // A part that the case says is there has to be there.
+    // Recording fails if a member that the case requires is missing.
     case.varying = BTreeMap::from([("/metrics".into(), vec!["z".into()])]);
     assert!(recorded(&case, &received(200, &first), false).is_err());
 }

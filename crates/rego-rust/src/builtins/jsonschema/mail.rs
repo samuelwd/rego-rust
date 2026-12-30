@@ -1,5 +1,5 @@
-//! Whether a text is an address, as Go's `net/mail` reads one: `a@b.example`,
-//! `Name <a@b.example>`, or a group of one.
+//! Checks whether a text is an email address as Go's `net/mail` defines it:
+//! `a@b.example`, `Name <a@b.example>`, or a group with one address.
 //! <https://pkg.go.dev/net/mail>
 
 use std::net::IpAddr;
@@ -22,8 +22,8 @@ fn in_atom(c: char) -> bool {
     printable(c) && !"()<>[]:;@\\,\"".contains(c)
 }
 
-/// Whether the word is encoded (`=?charset?q?text?=`) in a set of characters
-/// that Go does not know.
+/// Returns whether the word is an encoded word (`=?charset?q?text?=`) in a
+/// character set that Go doesn't support.
 fn foreign(word: &str) -> bool {
     let inner = word.strip_prefix("=?").and_then(|w| w.strip_suffix("?="));
     let parts: Vec<&str> = inner.unwrap_or_default().splitn(3, '?').collect();
@@ -46,7 +46,7 @@ impl Reader<'_> {
         self.rest = self.rest.trim_start_matches([' ', '\t']);
     }
 
-    /// Spaces and comments; false when a comment has no end.
+    /// Skips spaces and comments. Returns `false` if a comment isn't closed.
     fn comments(&mut self) -> bool {
         self.spaces();
         while self.rest.starts_with('(') {
@@ -80,7 +80,8 @@ impl Reader<'_> {
         false
     }
 
-    /// How many addresses were read: more or fewer than one only in a group.
+    /// Reads an address and returns the number of addresses read. The number
+    /// can differ from one only for a group.
     fn address(&mut self, group: bool) -> Option<usize> {
         self.spaces();
         if self.rest.is_empty() {
@@ -123,7 +124,8 @@ impl Reader<'_> {
         }
     }
 
-    /// `local@domain`; nothing is taken when it is none.
+    /// Reads `local@domain`. If the text doesn't match, returns `false` and
+    /// leaves the position unchanged.
     fn plain(&mut self) -> bool {
         let before = self.rest;
         let found = self.local_and_domain();
@@ -161,7 +163,7 @@ impl Reader<'_> {
         }
     }
 
-    /// Words before a `<`.
+    /// Reads the display name before `<` or the group name before `:`.
     fn phrase(&mut self) -> Option<()> {
         let mut found = false;
         loop {
@@ -192,7 +194,7 @@ impl Reader<'_> {
         any_dots || !(atom.starts_with('.') || atom.ends_with('.') || atom.contains(".."))
     }
 
-    /// A text in quotes: whether it is empty.
+    /// Reads a quoted string, and returns whether it is empty.
     fn quoted(&mut self) -> Option<bool> {
         let mut escaped = false;
         let mut empty = true;

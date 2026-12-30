@@ -1,4 +1,4 @@
-//! TLS, and client certificates.
+//! TLS and client certificates.
 
 use std::fs::write;
 use std::io;
@@ -22,7 +22,7 @@ use crate::support::{
 
 pub(crate) type Authority = CertifiedIssuer<'static, KeyPair>;
 
-/// A certificate and its key, in PEM.
+/// A certificate and its private key, in PEM.
 pub(crate) struct Identity {
     pub certificate: String,
     pub key: String,
@@ -60,7 +60,7 @@ fn sign(authority: &Authority, params: CertificateParams) -> Identity {
 
 pub(crate) const YEARS: Range<i32> = 2020..4000;
 
-/// Writes a server's files, and gives the settings that name them.
+/// Writes the certificate files of a server, and returns the arguments that name them.
 fn settings(folder: &Path, server: &Identity, clients: Option<&Authority>) -> Vec<String> {
     let mut arguments = Vec::new();
     let mut add = |setting: &str, text: &str| {
@@ -81,7 +81,7 @@ fn start(arguments: &[String]) -> Server {
     Server::start(&folder_with(ALLOWS), &arguments)
 }
 
-/// Asks for a decision as a client that trusts `authority`.
+/// Asks for a decision as a client that trusts the CA `authority`.
 fn decide(server: &Server, authority: &Authority, own: Option<&Identity>) -> io::Result<Answer> {
     decide_with(server, authority, own, &[])
 }
@@ -99,7 +99,7 @@ fn decide_with(
     )
 }
 
-/// The settings of a client. Those that share them can resume a session.
+/// Returns the TLS settings of a client. Connections that share them can resume a session.
 fn client(authority: &Authority, own: Option<&Identity>) -> Arc<ClientConfig> {
     let mut roots = RootCertStore::empty();
     roots.add(authority.der().clone()).expect("a CA");
@@ -140,7 +140,8 @@ fn decisions_over_tls() {
     ));
     assert!(server.log().contains("https://"));
     assert!(permitted(decide(&server, &authority, None)));
-    // Without TLS there's no answer, and the admin listener stays as it is.
+    // A connection without TLS gets no HTTP response, and the admin listener still works
+    // without TLS.
     let live = message("GET", "/health", &[], b"");
     let plain = {
         let mut stream = server.connect();
@@ -190,7 +191,8 @@ fn only_a_client_with_a_certificate_of_the_ca_is_answered() {
     assert!(permitted(decide(&server, &servers, Some(&good))));
 }
 
-/// Either will do, but one that is wrong isn't made good by the other.
+/// Either a certificate or a token is enough, but if one is invalid, the other doesn't make
+/// up for it.
 #[test]
 fn a_certificate_or_a_token() {
     let (servers, clients, others) = (authority(), authority(), authority());
@@ -236,7 +238,7 @@ fn a_certificate_or_a_token() {
     );
 }
 
-/// The handshake shows who the client is, before any request.
+/// The handshake identifies the client before it sends any request.
 #[test]
 fn a_client_with_a_certificate_keeps_its_place() {
     let (servers, clients) = (authority(), authority());
@@ -247,8 +249,8 @@ fn a_client_with_a_certificate_keeps_its_place() {
     );
     arguments.push("--connections=4".into());
     let settings = client(&servers, Some(&identity(&clients, ClientAuth, YEARS)));
-    // Nothing tells when the server has read the end of the handshake. So it gets more time
-    // if that wasn't enough.
+    // Nothing shows when the server has processed the end of the handshake, so the test
+    // tries again with a longer wait.
     let keeps = |milliseconds: u64| {
         let server = start(&arguments);
         let mut known = open(&server, &settings);
@@ -267,7 +269,7 @@ fn a_client_with_a_certificate_keeps_its_place() {
     assert!([200, 2000, 10_000].into_iter().any(keeps));
 }
 
-/// A connection, and a session, can outlive the certificate that opened it.
+/// A connection or a TLS session can outlast the certificate that it was opened with.
 #[test]
 fn a_certificate_that_ends_ends_its_connection() {
     let (servers, clients) = (authority(), authority());
@@ -277,7 +279,8 @@ fn a_certificate_that_ends_ends_its_connection() {
         Some(&clients),
     ));
     let decision = message("POST", "/v1/data/app/allow", &[], EMPTY.as_bytes());
-    // Again with more time where the first ends before both are open.
+    // Tries again with a longer validity if the certificate expired before both connections
+    // were open.
     let opened = [4, 16, 64].into_iter().find_map(|seconds| {
         let mut params = CertificateParams::new(Vec::new()).expect("parameters");
         params.extended_key_usages = vec![ClientAuth];
@@ -291,7 +294,8 @@ fn a_certificate_that_ends_ends_its_connection() {
         are_in.then_some((end, client, both))
     });
     let (end, client, [mut kept, mut idle]) = opened.expect("both in time");
-    // Two seconds, as the certificate has its end in whole ones.
+    // Waits 2 more seconds, because the end of the certificate's validity has a precision
+    // of whole seconds.
     std::thread::sleep(
         end.duration_since(SystemTime::now()).unwrap_or_default() + Duration::from_secs(2),
     );
@@ -300,7 +304,7 @@ fn a_certificate_that_ends_ends_its_connection() {
         (answer.status, answer.header("connection")),
         (401, Some("close"))
     );
-    // It can't be kept open with a path that needs no authentication either.
+    // A path that needs no authentication can't keep the connection open either.
     let answer = exchange(&mut idle, &message("GET", "/health", &[], b"")).expect("an answer");
     assert_eq!(answer.status, 401);
     assert!(exchange(&mut open(&server, &client), &decision).is_err());
@@ -320,24 +324,25 @@ fn a_new_client_ca_ends_the_connections_of_the_old_one() {
     let decision = message("POST", "/v1/data/app/allow", &[], EMPTY.as_bytes());
     let mut kept = open(&server, &client);
     assert!(permitted(exchange(&mut kept, &decision)));
-    // The same CAs in another order.
+    // The same CAs in another order aren't a change.
     write(&file, other.pem() + &old.pem()).expect("a file");
     assert_eq!(server.reload().status, 200);
     assert!(permitted(exchange(&mut kept, &decision)));
-    // Without the other one, connections are checked again.
+    // If one of the CAs is removed, certificates must be checked again, so existing
+    // connections are refused.
     settings(&folder, &certificate, Some(&old));
     assert_eq!(server.reload().status, 200);
     let answer = exchange(&mut kept, &decision).expect("an answer");
     assert_eq!(answer.status, 401);
     let mut kept = open(&server, &client);
     assert!(permitted(exchange(&mut kept, &decision)));
-    // The same CA, with a new certificate of the server and without.
+    // The same CA stays valid, whether the server's certificate changes or not.
     for certificate in [&certificate, &identity(&servers, ServerAuth, YEARS)] {
         settings(&folder, certificate, Some(&old));
         assert_eq!(server.reload().status, 200);
         assert!(permitted(exchange(&mut kept, &decision)));
     }
-    // A server certificate that is wrong doesn't keep the CA in use.
+    // An invalid server private key doesn't prevent the client CA from being reloaded.
     settings(&folder, &certificate, Some(&new));
     write(folder.join("tls-key"), "none").expect("a file");
     let answer = server.reload();
@@ -358,7 +363,8 @@ fn a_new_client_ca_ends_the_connections_of_the_old_one() {
     )));
 }
 
-/// Without client certificates there's nothing to check again.
+/// With client certificates, a session is never resumed, because that would skip the check
+/// of the certificate.
 #[test]
 fn a_session_is_resumed_only_without_client_certificates() {
     let (servers, clients) = (authority(), authority());
@@ -392,7 +398,7 @@ fn a_reload_takes_new_certificates() {
     assert_eq!(server.reload().status, 200);
     assert!(permitted(decide(&server, &second, None)));
     assert!(!permitted(decide(&server, &first, None)));
-    // To open a pipe would wait for its writer.
+    // Opening a named pipe would block until something opens it for writing.
     let key = folder.join("tls-key");
     std::fs::remove_file(&key).expect("the file");
     let made = std::process::Command::new("mkfifo").arg(&key).status();
@@ -401,7 +407,7 @@ fn a_reload_takes_new_certificates() {
     assert_eq!(answer.status, 500);
     assert!(answer.body.contains("not a file"), "{}", answer.body);
     std::fs::remove_file(&key).expect("the pipe");
-    // A key that doesn't fit, and no key.
+    // A key that doesn't match the certificate, and a file without a key.
     for key in [identity(&second, ServerAuth, YEARS).key, "none".into()] {
         write(folder.join("tls-key"), key).expect("a file");
         assert_eq!(server.reload().status, 500);

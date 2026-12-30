@@ -1,14 +1,14 @@
-//! Made-up loops that compare what they go through with something known:
-//! what the evaluator may look up in a table rather than read in full. The
-//! lists are long enough to get one, and hold values that are easy to take
-//! for one another: 1 and 1.0, "1" and 1, `null` and no field at all.
+//! Made-up loops that compare the items of a list with a known value. The
+//! evaluator may use a lookup table for such a loop instead of reading the
+//! whole list. The lists are long enough to get a table, and hold values that
+//! are easy to confuse: 1 and 1.0, "1" and 1, `null` and a missing field.
 
 use crate::calls::Draw;
 use rego_rust::{Engine, EvalError, Options, Query, Value};
 use std::fmt::Write as _;
 
-/// What every made-up rule stands beside. The sets and the object are made by
-/// rules, so that they hold members no JSON has.
+/// The rules that every made-up rule can use. The sets and the object come from
+/// rules, so that they can have members that JSON doesn't have.
 pub const BASE: &str = r#"package calls
 
 flat := {v | some v in data.base.flat}
@@ -37,7 +37,7 @@ clash := 2 if input.n == 2
 small(v) if v < 3
 "#;
 
-/// Values as they stand in JSON, a few of them equal under two texts.
+/// Values in JSON's notation. A few of them are equal but written differently.
 const VALUES: &[&str] = &[
     "1",
     "1.0",
@@ -48,7 +48,8 @@ const VALUES: &[&str] = &[
     "\"1\"",
     "\"a\"",
     "\"ab\"",
-    // Of one length and with the same ends, so with one print.
+    // The same length, first characters, and last characters, so both have the
+    // same fingerprint in the engine (`value.rs`).
     "\"a-text-with-1-in-its-middle\"",
     "\"a-text-with-2-in-its-middle\"",
     "\"\"",
@@ -69,7 +70,7 @@ const VALUES: &[&str] = &[
     "9007199254740992",
 ];
 
-/// The data and the input of one seed, as JSON.
+/// Returns the data and the input for one seed, as JSON.
 pub fn documents(draw: &mut Draw) -> (String, String) {
     let mut data = String::from("{\"base\": {");
     let _ = write!(data, "\"flat\": {}, ", flat(draw, 34));
@@ -84,7 +85,7 @@ pub fn documents(draw: &mut Draw) -> (String, String) {
     let _ = write!(data, "\"pairs\": [{pairs}], ");
     let _ = write!(data, "\"few\": {}, ", rows(draw, 3));
     let _ = write!(data, "\"map\": {}, ", map(draw, 34));
-    // Texts that look like numbers, for keys that are numbers.
+    // Keys that are strings but look like numbers.
     let count = 34 + draw.below(20);
     let numbered = list(count, |at| format!("\"{at}\": {}", row(draw, at)));
     let _ = write!(data, "\"numbered\": {{{numbered}}}, \"empty\": [], ");
@@ -108,7 +109,8 @@ pub fn documents(draw: &mut Draw) -> (String, String) {
     (data, input)
 }
 
-/// One of the values, half the time of the first few, so that many are equal.
+/// Returns one of the values. Half of the time it is chosen from the first nine
+/// only, so that many are equal.
 fn value(draw: &mut Draw) -> &'static str {
     match draw.below(2) {
         0 => VALUES[draw.below(9)],
@@ -137,7 +139,8 @@ fn map(draw: &mut Draw, least: usize) -> String {
     format!("{{{}}}", list(count, entry))
 }
 
-/// An object some of whose fields are missing, or a value that is none.
+/// Returns an object in which some fields may be missing, or sometimes a value
+/// that isn't an object.
 fn row(draw: &mut Draw, at: usize) -> String {
     if draw.below(12) == 0 {
         return value(draw).into();
@@ -157,7 +160,7 @@ fn row(draw: &mut Draw, at: usize) -> String {
     out + "}"
 }
 
-/// The lists of rows, and of plain values.
+/// Collections of rows.
 const ROWS: &[&str] = &[
     "data.base.rows",
     "data.base.rows",
@@ -171,8 +174,9 @@ const ROWS: &[&str] = &[
     "by_id",
     "local",
 ];
+/// Collections of plain values.
 const FLAT: &[&str] = &["data.base.flat", "input.flat", "input.few", "flat"];
-/// Lists whose keys are asked for, with keys that some have.
+/// Lists that are searched by key, and keys that some of them have.
 const KEYED: &[&str] = &[
     "data.base.map",
     "data.base.numbered",
@@ -192,13 +196,15 @@ const FIELDS: &[&str] = &[
 
 struct Body<'d> {
     draw: &'d mut Draw,
-    /// Variables that hold a row, and those that hold any value.
+    /// Variables that hold a row.
     rows: Vec<String>,
+    /// Variables that can hold any value.
     values: Vec<String>,
     next: usize,
 }
 
-/// One rule, whose value shows every way through its body, in order.
+/// Returns one rule. Its value has the solutions of its body, in order in an
+/// array or in a set, or only shows whether there are any.
 pub fn rule(name: &str, draw: &mut Draw) -> String {
     let mut body = Body {
         draw,
@@ -237,7 +243,8 @@ impl Body<'_> {
         name
     }
 
-    /// Something with a value before the loop starts, or only sometimes.
+    /// Returns an expression that has a value before the loop starts, or that
+    /// has one only sometimes.
     fn known(&mut self) -> String {
         let choice = self.draw.below(16);
         match choice {
@@ -260,7 +267,7 @@ impl Body<'_> {
         }
     }
 
-    /// A comparison of this with something known, either way round.
+    /// Returns a comparison of `what` with a known value, in either order.
     fn compared(&mut self, what: &str) -> String {
         let known = self.known();
         let op = self
@@ -272,7 +279,8 @@ impl Body<'_> {
         format!("{what} {op} {known}")
     }
 
-    /// Something in between that can fail, or say no.
+    /// Returns a statement between the loop and its comparison that can fail or
+    /// be false.
     fn between(&mut self, row: &str) -> String {
         let field = self.draw.of(FIELDS);
         let with = self.draw.of(&["to_number", "count", "same", "small"]);
@@ -283,7 +291,7 @@ impl Body<'_> {
         }
     }
 
-    /// A loop and what is asked of its members.
+    /// Adds a loop and the conditions on its items.
     fn search(&mut self, out: &mut Vec<String>) {
         let list = self.draw.of(ROWS);
         let field = self.draw.of(FIELDS);
@@ -301,7 +309,9 @@ impl Body<'_> {
         };
         match self.draw.below(18) {
             16 | 17 => {
-                // A key behind the loop's own, which is a number or a text.
+                // Looks up a key in a collection, or in each item that a loop
+                // finds. The key is a constant or an expression, which can be
+                // undefined or end with an error.
                 let value = self.fresh(|b| &mut b.values);
                 let key = match self.draw.below(3) {
                     0 => self.draw.of(&["input.n", "wanted", "clash", "input.y"]),
@@ -340,7 +350,9 @@ impl Body<'_> {
                 });
             }
             13 => {
-                // By another name, and with something harmless in between.
+                // The row or one of its fields gets another name, and a
+                // condition on the row may stand between the loop and the
+                // comparison.
                 let row = self.fresh(|b| &mut b.rows);
                 out.push(format!("some {row} in {list}{with}"));
                 let own = self.rows.pop();
@@ -369,7 +381,7 @@ impl Body<'_> {
                 });
             }
             15 => {
-                // What the list or the other side evaluates may end in an error.
+                // Evaluating the list or the other side may end in an error.
                 let value = self.fresh(|b| &mut b.values);
                 let list = self.draw.of(&["bad", "bad", "data.base.flat", "flat"]);
                 out.push(format!("some {value} in {list}"));
@@ -394,7 +406,8 @@ impl Body<'_> {
                     }
                     _ => format!("{row} := {list}[_]{with}"),
                 });
-                // What it is compared with must not be the row itself always.
+                // Removes the row for now, so that the row isn't always
+                // compared with itself.
                 let own = self.rows.pop();
                 if self.draw.below(4) == 0 {
                     let between = self.between(&row);
@@ -456,7 +469,8 @@ impl Body<'_> {
                 ));
             }
             _ => {
-                // Of one list with itself, or with another: both are gone through.
+                // Joins a list with itself or with another list, with a loop
+                // over each.
                 let other = self.draw.of(ROWS);
                 let (a, b) = (self.fresh(|b| &mut b.rows), self.fresh(|b| &mut b.rows));
                 let (f, g) = (self.draw.of(FIELDS), self.draw.of(FIELDS));
@@ -473,8 +487,8 @@ impl Body<'_> {
     }
 }
 
-/// An evaluation's end, as text that shows everything: the values as they are
-/// written, their order, or the error.
+/// Returns the full result of an evaluation as text: the values as written and
+/// in order, or the error.
 pub fn end(
     engine: &Engine,
     query: &Query,

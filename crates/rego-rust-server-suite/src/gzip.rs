@@ -1,10 +1,11 @@
-//! Gzip (RFC 1952) and the compression in it (RFC 1951), as far as a judge
-//! needs them: it writes without compressing, and reads everything.
+//! Gzip (RFC 1952) and the compression that it uses (RFC 1951), as far as the
+//! suite needs them. [`wrap`] stores bytes without compressing them, and
+//! [`unwrap`] reads files that others compressed.
 
-/// The most that a compressed answer can grow to.
+/// The maximum size of a compressed answer after decompression.
 const LARGEST: usize = 64 << 20;
 
-/// A valid gzip file with the bytes stored as they are.
+/// Returns a valid gzip file that stores the bytes without compression.
 #[must_use]
 pub fn wrap(bytes: &[u8]) -> Vec<u8> {
     let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
@@ -24,11 +25,12 @@ pub fn wrap(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// What a gzip file holds.
+/// Returns the content of a gzip file.
 ///
 /// # Errors
-/// When the bytes aren't exactly one gzip file, its checksum or length is
-/// wrong, or it holds more than 64 MiB.
+/// If the bytes aren't exactly one gzip file, if its header has optional parts
+/// other than a file name, if its checksum or length is wrong, or if its
+/// content is larger than 64 MiB.
 pub fn unwrap(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() < 18 || bytes[..3] != [0x1f, 0x8b, 8] {
         return Err("not a gzip file".into());
@@ -61,7 +63,7 @@ pub fn unwrap(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// The length modulo 2^32, as the format has it.
+/// Returns the length modulo 2^32, as the gzip format requires.
 fn size(bytes: &[u8]) -> u32 {
     u32::try_from(bytes.len() & 0xffff_ffff).unwrap_or(0)
 }
@@ -79,7 +81,7 @@ fn crc(bytes: &[u8]) -> u32 {
 
 struct Bits<'a> {
     bytes: &'a [u8],
-    /// The next bit.
+    /// The position of the next bit.
     at: usize,
 }
 
@@ -103,8 +105,8 @@ impl Bits<'_> {
     }
 }
 
-/// A Huffman code: how many symbols there are of each length, and the symbols
-/// in the order of their codes.
+/// A Huffman code: the number of symbols of each length, and the symbols in the
+/// order of their codes.
 struct Code {
     counts: [usize; 16],
     symbols: Vec<usize>,
@@ -175,7 +177,7 @@ fn inflate(bits: &mut Bits) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The two codes at the start of a block that brings its own.
+/// Reads the two codes at the start of a block that has its own Huffman codes.
 fn codes(bits: &mut Bits) -> Result<(Code, Code), String> {
     const ORDER: [usize; 19] = [
         16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
@@ -262,7 +264,8 @@ fn block(
 mod tests {
     use super::{crc, unwrap, wrap};
 
-    /// From RFC 1952's own checksum and Python's `gzip.compress`.
+    /// The checksum is the usual test value of CRC-32, which RFC 1952 uses. The
+    /// file is from Python's `gzip.compress`.
     #[test]
     fn reads_what_others_wrote() {
         assert_eq!(crc(b"123456789"), 0xcbf4_3926);
@@ -273,7 +276,7 @@ mod tests {
         assert_eq!(unwrap(&fixed).as_deref(), Ok(&b"hello hello hello"[..]));
     }
 
-    /// A block that brings its own codes, from Python too.
+    /// A block that has its own Huffman codes, also from Python.
     #[test]
     fn reads_a_block_with_its_own_codes() {
         let squares: Vec<_> = (0..200).map(|n| (n * n).to_string()).collect();
@@ -296,7 +299,8 @@ mod tests {
     #[test]
     fn refuses_a_changed_file() {
         let good = wrap(b"some text");
-        // The rest of the byte at 10 is padding, which nothing reads.
+        // The other bits of the byte at 10 are padding, which `unwrap` doesn't
+        // read.
         for place in (0..3).chain(11..good.len()) {
             let mut bad = good.clone();
             bad[place] ^= 0x10;

@@ -1,22 +1,22 @@
 #!/bin/sh
-# Times our engine, regorus and OPA on the same files, one after another,
-# never two at once.
+# Times our engine, regorus, and OPA on the same files, one after another, never
+# two at once.
 #
 #   sh crates/rego-rust-bench/speed.sh [-t seconds] [-w workload] [-e engine]
 #
-# -t  how long to time each pair of our engine or regorus (1 by default; use 10 for
-#     figures to keep). `opa bench` chooses its own time, about a second, and
-#     runs once for each two seconds asked here.
-# -w  team, list, rbac, rules, prefixes or scan; all of them by default. The
-#     token checks run when they are named, with -e "ours opa": token-hs256,
-#     token-rs256, token-es256 and token-decode-verify.
-# -e  ours, regorus, regorus-engine, regorus-rvm or opa; all but
+# -t  how long to time each pair of a workload and our engine or regorus (1 by
+#     default; use 10 for figures to keep). `opa bench` chooses its own time,
+#     about a second, and runs once for every two seconds asked for here.
+# -w  team, list, rbac, rules, prefixes, or scan; all of them by default. The
+#     token checks run only when they are named, with -e "ours opa": token-hs256,
+#     token-rs256, token-es256, and token-decode-verify.
+# -e  ours, regorus, regorus-engine, regorus-rvm, or opa; all but
 #     regorus-engine by default.
 #
-# OPA runs from the program OPA names (OPA=/usr/bin/opa), or else in Docker
-# from openpolicyagent/opa:1.22.2-static, with no network, where its peak
-# memory is not read. SPEED names the
-# built program, for a machine without cargo.
+# OPA runs from the program OPA names (OPA=/usr/bin/opa), or else in Docker from
+# openpolicyagent/opa:1.22.2-static, with no network. OPA's peak memory is not
+# measured in Docker. SPEED names the built program, for a machine without
+# cargo.
 set -eu
 cd "$(dirname "$0")/../.."
 seconds=1 workloads= engines="ours regorus regorus-rvm opa"
@@ -48,7 +48,7 @@ opa_bench() {
     case "$program" in /*) ;; *) program="$PWD/$program" ;; esac
     (cd "$files/$workload" && exec "$program" "$@") > "$files/opa.json" &
     process=$!
-    # The most memory it held, read until it ends.
+    # Reads the process's peak memory until the process ends.
     while now=$(sed -n 's/^VmHWM:[^0-9]*\([0-9]*\).*/\1/p' "/proc/$process/status" 2>/dev/null); do
       [ -n "$now" ] || break
       peak=$now
@@ -59,7 +59,8 @@ opa_bench() {
     docker run --rm --network none --memory 4g -v "$files/$workload:/w:ro" -w /w "$image" "$@" > "$files/opa.json"
   fi
   load=$(cut -d' ' -f1 /proc/loadavg)
-  # One JSON object for each count; the figures are nanoseconds.
+  # `opa bench` prints one JSON object for each count. The figures are
+  # nanoseconds.
   awk -v w="$workload" -v load="$load" -v peak="$peak" '
     function value(line) { sub(/^[^:]*:[ ]*/, "", line); sub(/,?[ ]*$/, "", line); return line + 0 }
     /"histogram_timer_rego_query_eval_ns_median"/ { median = value($0) }

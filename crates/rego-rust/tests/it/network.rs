@@ -1,5 +1,5 @@
-//! `http.send`, `net.lookup_ip_addr` and `opa.runtime`. The servers here are
-//! the tests' own, on loopback; nothing leaves the machine.
+//! Tests of `http.send`, `net.lookup_ip_addr`, and `opa.runtime`. The servers
+//! belong to the tests and listen on loopback, so nothing leaves the machine.
 
 use rego_rust::{Engine, EvalCode, Host, Limits, Network, Options, Value, json};
 use std::io::{Read, Write};
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 const OK: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
 
-/// Reads one request, body and all.
+/// Reads one request, including its body.
 fn request(stream: &mut impl Read) -> String {
     let mut all = Vec::new();
     let mut buffer = [0; 4096];
@@ -31,8 +31,9 @@ fn request(stream: &mut impl Read) -> String {
     }
 }
 
-/// A server that gives these answers, one to a connection, and tells what it
-/// was asked. `{port}` in an answer is its own port.
+/// Starts a server that gives these answers, one for each connection. Returns
+/// its port, and the requests that it receives. `{port}` in an answer stands
+/// for the server's port.
 fn server(answers: &[&str]) -> (u16, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -71,7 +72,8 @@ fn eval(engine: &Engine, now_ns: Option<i64>) -> Result<Value, String> {
     Ok(results.pop().expect("p has a value").remove("x").unwrap())
 }
 
-/// The parts are shared, so the value is small until it is written.
+/// The parts of the value are shared, so it takes little memory until it is
+/// written.
 #[test]
 fn a_request_is_written_no_longer_than_the_size_limit() {
     let mut large = Value::from("aaaaaaaa");
@@ -95,13 +97,15 @@ fn a_request_is_written_no_longer_than_the_size_limit() {
         let query = engine.query("data.t.p = x").unwrap();
         let options = Options::default().with_limits(Limits::default().with_size(1 << 20));
         let ended = engine.eval(&query, &Value::null(), Some(&input), &options);
-        // To put a large value in an object is counted before it is written.
+        // Putting a large value into an object already counts steps, before the
+        // value is written.
         let limits = [EvalCode::Size, EvalCode::Budget];
         assert!(limits.contains(&ended.unwrap_err().code), "{field}");
     }
 }
 
-/// What `http.send` gives for a request, or the message it fails with.
+/// Returns the response of `http.send` to a request, or the message of the
+/// error.
 fn sent(network: Network, request: &str) -> Result<Value, String> {
     eval(
         &engine(&format!("p := http.send({request})"), network),
@@ -190,7 +194,8 @@ fn hosts_and_addresses_not_allowed() {
         sent(loopback(), &get("file:///etc/passwd")),
         "unsupported protocol scheme",
     );
-    // OPA would send these, so that they have no answer may not pass in silence.
+    // OPA supports these options and this engine doesn't. An undefined result
+    // would hide the difference, so the requests must be errors.
     let files = r#"{"method": "get", "url": "http://127.0.0.1:1/", "tls_ca_cert_file": "/a"}"#;
     for request in [&get("unix://127.0.0.1/x?socket=%2Frun%2Fa.sock"), files] {
         let error = sent(loopback(), request).expect_err("it is not supported");
@@ -200,7 +205,7 @@ fn hosts_and_addresses_not_allowed() {
         sent(loopback(), &get("http://127.0.0.1@example.com/")),
         "disallowed host: example.com",
     );
-    // A name that is allowed, with an address that is not.
+    // The name is allowed, but its address isn't.
     let named = || Network::to(["localhost"]);
     let other_port = Network::to(["localhost", "127.0.0.1:2"]);
     refused(
@@ -211,12 +216,12 @@ fn hosts_and_addresses_not_allowed() {
         sent(named(), &get("http://localhost:1/")),
         "disallowed address",
     );
-    // Other ways to write an address that is not allowed.
+    // Other notations of an address that isn't allowed.
     for name in ["2130706433", "0x7f.1", "127.1"] {
         let url = format!("http://{name}:1/");
         refused(sent(Network::to([name]), &get(&url)), "address");
     }
-    // One port alone.
+    // Only one port is allowed.
     let port = Network::to(["127.0.0.1:1"]);
     refused(
         sent(port.clone(), &get("http://127.0.0.1:2/")),
@@ -266,7 +271,8 @@ fn redirects_are_followed_when_asked_and_checked_each_time() {
     assert!(second.starts_with("get /c?d http/1.1"), "{second}");
     assert!(second.contains("authorization: s"), "{second}");
 
-    // To another origin: the body goes on, what says who asks does not.
+    // A 307 redirect keeps the method and the body. A redirect to another
+    // origin drops the `authorization` header, but keeps `x-a`.
     let (other, asked) = server(&[OK]);
     let (port, _first) = server(&[&to(307, &format!("http://127.0.0.1:{other}/x"))]);
     sent(loopback(), &get(port, follow)).unwrap();
@@ -319,7 +325,7 @@ fn limits_on_size_time_and_count() {
         "body of the request is too large",
     );
 
-    // A server that takes the connection and says nothing.
+    // A server that accepts the connection but never answers.
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = silent.local_addr().unwrap().port();
     let started = std::time::Instant::now();
@@ -327,7 +333,8 @@ fn limits_on_size_time_and_count() {
     refused(sent(loopback(), &get(port, short)), "deadline exceeded");
     let network = loopback().with_time(Duration::from_millis(100));
     let late = "budget_exceeded: the evaluation's requests took too long";
-    // Not a value either, where the policy asks for errors as values.
+    // This limit covers all requests of an evaluation. Exceeding it ends the
+    // evaluation, even though the policy asks for errors as values.
     let quiet = r#", "timeout": 0, "raise_error": false"#;
     refused(sent(network.clone(), &get(port, quiet)), late);
     let many = r#", "timeout": "10ms", "max_retry_attempts": 1000000"#;
@@ -374,7 +381,8 @@ fn errors_as_values() {
     }
 }
 
-/// Each header is looked for among the ignored ones, not compared with each of them.
+/// Each header is looked up in the ignored ones, not compared with each of
+/// them.
 #[test]
 fn many_headers_and_many_ignored() {
     let names = "[n | some i in numbers.range(1, 100000); n := sprintf(\"%s%d\", [P, i])]";
@@ -391,7 +399,8 @@ fn many_headers_and_many_ignored() {
     assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
 }
 
-/// The functions of the network replace others, where the host has turned them on.
+/// The network functions can replace other functions if the host has enabled
+/// them.
 #[test]
 fn a_function_of_the_network_replaces_another() {
     let (port, _asked) = server(&["HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n7"]);
@@ -416,7 +425,7 @@ fn the_same_request_is_sent_once() {
     let twice = eval(&engine(&policy, loopback()), None).unwrap();
     assert_eq!(twice.to_string(), r#"["1", "1"]"#);
 
-    // Kept by the engine for as long as the response says.
+    // The engine keeps the response for as long as the response allows.
     let policy = format!(r#"p := http.send({get}, "cache": true}}).raw_body"#);
     let engine = engine(&policy, loopback());
     let at = |seconds: i64| Some((1_767_607_200 + seconds) * 1_000_000_000);
@@ -440,7 +449,7 @@ fn look_ups_are_for_allowed_names() {
         eval(&engine(&look("internal.example"), loopback()), None),
         "disallowed host",
     );
-    // One evaluation looks a name up once.
+    // One evaluation looks up each name only once.
     let twice = "a := net.lookup_ip_addr(\"localhost\")
 f(x) := net.lookup_ip_addr(x)
 p := a == f(\"localhost\")";
@@ -482,8 +491,8 @@ fn with_body(kind: &str, body: &str) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\n\r\n{body}")
 }
 
-/// The body counts as `json.unmarshal` and `yaml.unmarshal` count a text, and
-/// takes of the network's time.
+/// Parsing the body counts like `json.unmarshal` and `yaml.unmarshal`, and uses
+/// the time that is allowed for requests.
 #[test]
 fn reading_a_response_is_held_to_the_limits() {
     let ends = |answer: &str, limits: Limits, time: u64| {
@@ -502,7 +511,7 @@ fn reading_a_response_is_held_to_the_limits() {
     let steps = |steps| Limits::default().with_steps(steps);
     let list = format!("[{}1]", "1,".repeat(100_000));
     let (as_json, as_yaml) = ("application/json", "application/yaml");
-    // 100,000 for the request itself.
+    // The request itself counts 100,000 steps.
     let json_list = with_body(as_json, &list);
     assert_eq!(ends(&json_list, steps(290_000), 10_000), "budget_exceeded");
     assert_eq!(ends(&json_list, steps(400_000), 10_000), "");
@@ -511,7 +520,7 @@ fn reading_a_response_is_held_to_the_limits() {
     assert_eq!(ends(&yaml_list, steps(1_300_000), 10_000), "");
     let size = Limits::default().with_size(2 * list.len() as u64);
     assert_eq!(ends(&json_list, size, 10_000), "size_exceeded");
-    // To read it takes about ten times as long as there is.
+    // Parsing this body takes about ten times as long as the time limit.
     let long = with_body(as_yaml, &format!("[{}a]", "a: 1,".repeat(400_000)));
     let any = steps(1 << 40).with_size(1 << 40);
     assert_eq!(ends(&long, any, 30), "budget_exceeded");
@@ -522,8 +531,9 @@ fn reading_a_response_is_held_to_the_limits() {
     }
 }
 
-/// The library that sends requests takes 128 headers and 64 KiB of them. OPA
-/// takes more, so to go on as if nothing had answered would be a wrong answer here.
+/// The HTTP library accepts at most 128 headers and 64 KiB of headers. OPA
+/// accepts more, so treating such a response as a failed request would be a
+/// wrong result.
 #[test]
 fn a_response_with_too_many_headers_ends_the_evaluation() {
     let many = |headers: String| format!("HTTP/1.1 200 OK\r\n{headers}Content-Length: 2\r\n\r\nok");
@@ -540,13 +550,14 @@ fn a_response_with_too_many_headers_ends_the_evaluation() {
     refused(get(&long), "size_exceeded");
 }
 
-/// A server with a certificate for `name`, and the authority that signed it.
+/// Starts a server with a certificate for `name`. Returns its port and the
+/// authority that signed the certificate.
 fn tls_server(name: &str) -> (u16, String) {
     let (port, authority, _shown) = tls_server_that_gives(name, OK);
     (port, authority)
 }
 
-/// Takes any certificate of a client, and none too.
+/// Accepts any client certificate, and clients without one.
 #[derive(Debug)]
 struct AnyClient(rustls::crypto::WebPkiSupportedAlgorithms);
 
@@ -586,8 +597,9 @@ impl rustls::server::danger::ClientCertVerifier for AnyClient {
     }
 }
 
-/// The same with an answer of its own, `{port}` in it being its port. It also
-/// tells of each request whether the client showed a certificate.
+/// Starts a TLS server that gives this answer, in which `{port}` stands for its
+/// port. Also returns, for each request, whether the client showed a
+/// certificate.
 fn tls_server_that_gives(name: &str, answer: &str) -> (u16, String, Receiver<bool>) {
     let mut authority = rcgen::CertificateParams::default();
     authority.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
@@ -628,7 +640,9 @@ fn tls_server_that_gives(name: &str, answer: &str) -> (u16, String, Receiver<boo
     (port, authority_cert.pem(), shown)
 }
 
-/// OPA shows it wherever the redirect leads.
+/// OPA shows the client certificate to every server that a redirect leads to.
+/// This engine doesn't show it to another origin, even if only the port
+/// differs.
 #[test]
 fn a_client_certificate_is_not_shown_to_another_host() {
     let (other, other_authority, shown_to_other) = tls_server_that_gives("127.0.0.1", OK);
@@ -648,7 +662,7 @@ fn a_client_certificate_is_not_shown_to_another_host() {
             key.serialize_pem()
         )
     };
-    // Asked itself, the other host does see it.
+    // A direct request shows the certificate to the second server.
     sent(loopback(), &request(other)).unwrap();
     assert!(shown_to_other.recv().unwrap());
     let got = sent(loopback(), &request(first)).unwrap();
@@ -670,7 +684,8 @@ fn certificates_are_checked() {
             ["127.0.0.1", "service.example:PORT"].map(|h| h.replace("PORT", &port.to_string())),
         )
     };
-    // The server would answer to the name, which the host did not list.
+    // The server has a certificate for this name, but the host didn't allow the
+    // name.
     for name in [named, host] {
         let request = get(&format!("{trusted}{name}"));
         refused(
@@ -678,7 +693,8 @@ fn certificates_are_checked() {
             "disallowed host: service.example",
         );
     }
-    // Not trusted, then trusted under another name.
+    // First the certificate isn't trusted, and then it is trusted but has
+    // another name.
     refused(sent(listed(), &get(named)), "tls: ");
     refused(sent(loopback(), &get(&trusted)), "tls");
     for name in [named, host] {

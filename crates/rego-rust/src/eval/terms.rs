@@ -1,4 +1,4 @@
-//! Expressions: one value, or none (undefined).
+//! Evaluates expressions. An expression has one value, or none (undefined).
 
 use super::env::{CallKey, Mock};
 use super::{Machine, Res, weight};
@@ -9,19 +9,22 @@ use crate::lookup;
 use crate::plan::{Compr, Expr, Op, Root, TextPart};
 use crate::value::{Repr, Value};
 
-/// The function `x in xs` calls.
+/// The built-in function that `x in xs` calls.
 const MEMBER: &str = "internal.member_2";
 
-/// An expression's value without evaluating anything, where that can be said.
+/// The result of [`Machine::peek`], which looks up a value without evaluating
+/// anything.
 pub enum Peek<'v> {
     Value(&'v Value),
+    /// The expression is undefined.
     Nothing,
-    /// It has to be evaluated.
+    /// The expression has to be evaluated.
     Ask,
 }
 
 impl<'p> Machine<'p> {
-    /// Looks at a plain expression's value in place.
+    /// Returns a reference to the value of a constant, a variable, or a simple
+    /// reference, without copying the value.
     pub fn peek<'v>(&'v self, expr: &'v Expr) -> Peek<'v> {
         match expr {
             Expr::Const(value) => Peek::Value(value),
@@ -55,7 +58,7 @@ impl<'p> Machine<'p> {
                             other => return other,
                         },
                     };
-                    // To look for a long key takes steps, which are counted.
+                    // Looking up a long key costs steps, which `peek` can't count.
                     if key.reading() > 0 {
                         return Peek::Ask;
                     }
@@ -70,7 +73,8 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// Whether a statement of only this expression holds.
+    /// Returns whether a statement that consists of only this expression holds: the
+    /// expression has a value other than `false`.
     pub fn test(&mut self, expr: &'p Expr) -> Res<bool> {
         if let Expr::Compare(op, sides) = expr {
             return Ok(self.compare(*op, sides)? == Some(true));
@@ -86,14 +90,14 @@ impl<'p> Machine<'p> {
         self.compared(op, &sides.0, &sides.1)
     }
 
-    /// Whether the comparison holds; `None` when a side has no value.
+    /// Returns whether the comparison holds, or `None` if a side is undefined.
     pub fn compared(&mut self, op: Op, left: &'p Expr, right: &'p Expr) -> Res<Option<bool>> {
         match (self.peek(left), self.peek(right)) {
             (Peek::Value(a), Peek::Value(b)) if op.steps(a, b) == 0 => {
                 return Ok(Some(op.holds(a, b)));
             }
-            // The left side is evaluated first: a rule there may end in an
-            // error even if the right side has no value.
+            // If only the right side is known to be undefined, the left side must
+            // still be evaluated, because a rule there may end in an error.
             (Peek::Nothing, _) | (Peek::Value(_), Peek::Nothing) => return Ok(None),
             _ => {}
         }
@@ -107,7 +111,7 @@ impl<'p> Machine<'p> {
         Ok(Some(self.context.holds(op, &a, &b)?))
     }
 
-    /// The expression's value, or `None` when it has none.
+    /// Evaluates the expression. Returns `None` if it is undefined.
     pub fn expr(&mut self, expr: &'p Expr) -> Res<Option<Value>> {
         match self.peek(expr) {
             Peek::Value(value) => return Ok(Some(value.clone())),
@@ -150,7 +154,7 @@ impl<'p> Machine<'p> {
             }
             Expr::ObjectCompr(compr) => Some(self.object_compr(compr)?),
             Expr::Call(call) => match &*call.args {
-                // Most calls: their arguments need no list of their own.
+                // Most calls have one or two arguments, which don't need a `Vec`.
                 [a] => {
                     let Some(a) = self.expr(a)? else {
                         return Ok(None);
@@ -191,7 +195,7 @@ impl<'p> Machine<'p> {
         Ok(Some(out))
     }
 
-    /// A set of these, with the steps of sorting them.
+    /// Makes a set of the values, and counts the steps of sorting them.
     pub fn set_of(&mut self, list: Vec<Value>) -> Res<Value> {
         self.context.tick(Value::sorting(list.iter()))?;
         let set = self.context.set(list)?;
@@ -226,11 +230,12 @@ impl<'p> Machine<'p> {
         self.object_of(out).map_err(|fault| fault.at(compr.at))
     }
 
-    /// An object of these entries, no two of which may give one key two values.
+    /// Makes an object of the entries. Fails with [`EvalCode::Conflict`] if a key has
+    /// two different values.
     ///
-    /// OPA says so of a comprehension. Here the same goes for an object that is
-    /// written out, such as `{"admin": false, input.k: true}` with `input.k`
-    /// `"admin"`: which of the two counts would be a guess.
+    /// OPA has this rule for object comprehensions. This engine also applies it to
+    /// object literals. For example, if `input.k` is `"admin"`, then
+    /// `{"admin": false, input.k: true}` doesn't say which value counts.
     fn object_of(&mut self, mut entries: Vec<(Value, Value)>) -> Res<Value> {
         self.context
             .tick(Value::sorting(entries.iter().map(|(key, _)| key)))?;
@@ -248,7 +253,7 @@ impl<'p> Machine<'p> {
         self.made(object)
     }
 
-    /// A template string. A part with no value reads `<undefined>`.
+    /// Evaluates a template string. An undefined part is written as `<undefined>`.
     /// <https://www.openpolicyagent.org/docs/policy-language#string-interpolation>
     fn template(&mut self, parts: &'p [TextPart]) -> Res<Value> {
         let mut out = self.context.buffer();
@@ -277,14 +282,15 @@ impl<'p> Machine<'p> {
         self.made(out.value())
     }
 
-    /// Calls a function, or what a `with` put in its place.
+    /// Calls a function, or its replacement if a `with` replaces the function.
     pub fn call(&mut self, callee: Callee, args: &[Value]) -> Res<Option<Value>> {
         if !self.env.mocks.is_empty()
             && let Some(mock) = self.env.mocks.get(&CallKey::of(callee))
         {
             return match mock.clone() {
                 Mock::Value(value) => Ok(Some(value)),
-                // The functions stay replaced for it, unlike below.
+                // The expression uses the function replacements from `with`.
+                // `call_unmocked` disables those replacements for the call.
                 Mock::Late(expr) => self.expr(expr),
                 Mock::Call(by) => self.call_unmocked(by, args),
             };
@@ -292,7 +298,8 @@ impl<'p> Machine<'p> {
         self.call_itself(callee, args)
     }
 
-    /// `x in xs` when neither side has to be evaluated, with nothing copied.
+    /// Evaluates `x in xs` without copying either side. Returns `None` if the call has
+    /// to be evaluated the usual way, for example because a side isn't known yet.
     fn member_in_place(&mut self, callee: Callee, a: &'p Expr, b: &'p Expr) -> Res<Option<bool>> {
         let Callee::Builtin(builtin) = callee else {
             return Ok(None);
@@ -303,7 +310,8 @@ impl<'p> Machine<'p> {
         let (Peek::Value(a), Peek::Value(b)) = (self.peek(a), self.peek(b)) else {
             return Ok(None);
         };
-        // A long value to look for takes steps, counted before they are done.
+        // Searching for a long value costs steps, which must be counted before the
+        // search. `call_itself` does that.
         if lookup::reading(a, b) > 0 {
             return Ok(None);
         }
@@ -319,7 +327,7 @@ impl<'p> Machine<'p> {
             Callee::Builtin(builtin) => builtin,
             Callee::Custom(custom) => return self.custom(custom, args),
         };
-        // A call costs by the size of what it reads.
+        // The cost of a call depends on the size of its arguments.
         let size: u64 = args.iter().map(weight).sum();
         self.context.tick(1 + size / 16)?;
         if builtin.name == MEMBER {
@@ -333,9 +341,9 @@ impl<'p> Machine<'p> {
                 return Ok(Some(Value(Repr::Bool(found))));
             }
         }
-        // A string that is not UTF-8 goes only to what is known to read it as
-        // OPA does. Anything else ends the evaluation: no value here could let
-        // a `not` hold.
+        // A string that isn't UTF-8 is passed only to built-in functions that are
+        // known to handle it as OPA does. For any other function, the evaluation ends
+        // with an error, because an undefined call could make a `not` hold.
         #[cfg(debug_assertions)]
         for arg in args.iter().filter(|arg| arg.size() < 1 << 14) {
             assert_eq!(arg.holds_raw(), arg.finds_raw(), "{arg}");

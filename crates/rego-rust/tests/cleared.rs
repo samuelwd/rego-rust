@@ -1,6 +1,7 @@
-//! What a private key leaves in memory once a policy has signed with it. The
-//! test looks through all the memory this process can write to, freed blocks
-//! included, so it has the process to itself.
+//! Tests that no additional copy of a private key stays in memory after a
+//! policy has signed with the key or parsed it. The test counts pieces of the
+//! keys before and after the evaluation, in all writable memory of its process,
+//! including freed blocks. No other test may therefore run in the same process.
 #![cfg(all(any(feature = "crypto", feature = "fips"), target_os = "linux"))]
 
 use aws_lc_rs::encoding::{AsBigEndian as _, AsDer as _, EcPrivateKeyBin, Pkcs8V1Der};
@@ -12,20 +13,23 @@ use rego_rust::{Engine, Options, Value};
 use std::os::unix::fs::FileExt as _;
 use std::sync::Mutex;
 
-/// What to look for, masked so that the search does not find itself.
+/// The bytes to search for. They are masked, so that the search doesn't find
+/// its own copy.
 struct Needle(&'static str, Vec<u8>);
 
 const MASK: u8 = 0xa5;
 const LENGTH: usize = 24;
 
-/// From the middle, as a freed block loses its first bytes to the allocator.
+/// Takes the bytes from the middle of the secret, because the allocator
+/// overwrites the first bytes of a freed block.
 fn needle(what: &'static str, secret: &[u8]) -> Needle {
     let from = (secret.len() - LENGTH) / 2;
     let masked = secret[from..from + LENGTH].iter().map(|b| b ^ MASK);
     Needle(what, masked.collect())
 }
 
-/// A number's bytes as `num-bigint` keeps them.
+/// Returns the needle for a number in the byte order in which `num-bigint`
+/// stores it.
 fn turned(what: &'static str, number: &[u8]) -> Needle {
     let mut needle = needle(what, number);
     needle.1.reverse();
@@ -33,10 +37,11 @@ fn turned(what: &'static str, number: &[u8]) -> Needle {
 }
 
 const CHUNK: usize = 1 << 20;
-/// Outside the heap: what is read of the heap must not land in it.
+/// This buffer isn't on the heap, because the search would otherwise find its
+/// own copies of the heap's content.
 static BUFFER: Mutex<[u8; CHUNK + LENGTH - 1]> = Mutex::new([0; CHUNK + LENGTH - 1]);
 
-/// How often each is in memory now.
+/// Returns how often each needle is in the writable memory of this process.
 fn found(needles: &[Needle]) -> Vec<usize> {
     let memory = std::fs::File::open("/proc/self/mem").expect("the memory opens");
     let maps = std::fs::read_to_string("/proc/self/maps").expect("the map is read");
@@ -51,7 +56,7 @@ fn found(needles: &[Needle]) -> Vec<usize> {
         let [mut at, to] = [from, to].map(|n| u64::from_str_radix(n, 16).expect("an address"));
         while at < to {
             let size = usize::try_from(to - at).map_or(chunk.len(), |n| n.min(chunk.len()));
-            // A page that is only reserved cannot be read.
+            // Pages that are only reserved can't be read.
             let read = memory.read_at(&mut chunk[..size], at).unwrap_or(0);
             for byte in &mut chunk[..read] {
                 *byte ^= MASK;
@@ -63,7 +68,7 @@ fn found(needles: &[Needle]) -> Vec<usize> {
                     rest = &rest[next + 1..];
                 }
             }
-            // It must hold nothing when the search comes to it.
+            // The search also covers this buffer, so it must be empty by then.
             chunk.fill(0);
             at += CHUNK as u64;
         }
@@ -71,7 +76,8 @@ fn found(needles: &[Needle]) -> Vec<usize> {
     counts
 }
 
-/// The numbers of an RSA key: PKCS#8, with PKCS#1 in it.
+/// Returns the numbers of an RSA key. The key is in PKCS#8, which contains
+/// PKCS#1.
 fn numbers(mut der: &[u8]) -> Vec<&[u8]> {
     fn next<'a>(der: &mut &'a [u8]) -> (u8, &'a [u8]) {
         let (mut length, mut start) = (usize::from(der[1]), 2);
@@ -122,7 +128,8 @@ fn a_private_key_is_cleared_once_it_was_used() {
     let secret: Vec<u8> = d[..60].iter().map(|b| b ^ 0x3c).collect();
     let mac = URL_SAFE_NO_PAD.encode(&secret);
     let oct = object(&[("kty", "oct"), ("k", &mac)]);
-    // Neither of these can be read to its end.
+    // Neither of these two is a usable key. The first isn't valid Base64 at its
+    // end, and the second is valid PEM whose bytes aren't a private key.
     let broken: Vec<u8> = d[60..120].iter().map(|b| b ^ 0x3c).collect();
     let broken_text = format!("{}*", URL_SAFE_NO_PAD.encode(&broken));
     let bad = object(&[("kty", "oct"), ("k", &broken_text)]);

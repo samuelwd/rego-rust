@@ -1,5 +1,6 @@
-//! YAML in and out, for `yaml.*` and for data files. `saphyr-parser` reads the
-//! text, and what a plain scalar means is decided here.
+//! Reads and writes YAML, for the `yaml.*` functions and for data files.
+//! `saphyr-parser` parses the text, and this module decides what a plain scalar
+//! means.
 
 mod held;
 mod scalar;
@@ -17,48 +18,52 @@ pub(crate) use held::held;
 use scalar::Scalar;
 pub use write::{can_write, write};
 
-/// How deep a document may nest: a value is built by calls that go as deep.
+/// How deep a document may be nested. The reader is recursive.
 const MAX_DEPTH: usize = 200;
-/// How large a document's value may be, its aliases written out, where nobody
-/// gives a limit.
+/// The largest value of a document, in bytes, if the caller sets no limit. Each
+/// alias counts as the value it stands for.
 pub(crate) const MAX_SIZE: u64 = 1 << 30;
-/// About how many bytes a value takes beside its text, and one of a map.
+/// The approximate bytes that a value takes in addition to its text. A map
+/// entry counts twice.
 const EACH: u64 = 48;
-/// What a list or a map takes in addition.
+/// The bytes that a list or a map takes in addition.
 const LIST: u64 = 64;
 
 struct Reader<'t> {
     events: Parser<'t, saphyr_parser::StrInput<'t>>,
-    /// What each name stands for, with how many values OPA reads for it.
+    /// The value of each anchor, and the number of values that OPA counts for
+    /// it.
     anchors: HashMap<usize, (Value, u64)>,
-    /// How many values OPA has read so far, and how many of them for an alias.
+    /// How many values OPA has counted so far, and how many of them came from
+    /// aliases.
     made: u64,
     again: u64,
-    /// How many bytes the values may still take, each alias counted as what it
-    /// stands for.
+    /// How many more bytes the values may take. Each alias counts as the value
+    /// it stands for.
     left: u64,
     lines: Vec<&'t str>,
-    /// The line of the block that was looked at last.
+    /// The most recent line that `check_tab` looked at outside of brackets.
     line: Line<'t>,
     /// How many `[` and `{` are open.
     flow: usize,
 }
 
-/// A line, and what its start is: found once, however much stands on it.
+/// A line, with facts about its start that are computed only once.
 #[derive(Default)]
 struct Line<'t> {
     number: usize,
     text: &'t str,
-    /// How many spaces and tabs it starts with, and where the first tab is.
+    /// How many spaces and tabs the line starts with, and the position of the
+    /// first tab.
     blanks: usize,
     tab: Option<usize>,
-    /// A column, and the byte it is at.
+    /// A column and its byte offset, where the next search starts.
     place: (usize, usize),
 }
 
 impl<'t> Line<'t> {
     fn new(number: usize, text: &'t str) -> Line<'t> {
-        // A byte order mark takes no column.
+        // A byte order mark doesn't count as a column.
         let text = text.trim_start_matches('\u{feff}');
         let blanks = text.bytes().take_while(|b| matches!(b, b' ' | b'\t'));
         Line {
@@ -70,12 +75,13 @@ impl<'t> Line<'t> {
         }
     }
 
-    /// Whether a tab stands before the column, and nothing but blanks.
+    /// Whether a tab comes before the column, with only blanks up to there.
     fn starts_with_tab(&self, column: usize) -> bool {
         column <= self.blanks && self.tab.is_some_and(|tab| tab < column)
     }
 
-    /// The character at a column: the search goes on from the last one.
+    /// Returns the character at a column. Searches from the column that was
+    /// found last.
     fn at(&mut self, column: usize) -> Option<char> {
         if column < self.place.0 {
             self.place = (0, 0);
@@ -87,7 +93,8 @@ impl<'t> Line<'t> {
     }
 }
 
-/// The lines as `saphyr-parser` counts them: `\r` alone ends one too.
+/// Splits a text into lines as `saphyr-parser` counts them. A `\r` alone also
+/// ends a line.
 fn lines(text: &str) -> Vec<&str> {
     let ends = |line: &'_ str| line.strip_suffix('\r').map_or(line.len(), str::len);
     text.split('\n')
@@ -102,16 +109,17 @@ fn lines(text: &str) -> Vec<&str> {
 ///
 /// # Errors
 ///
-/// Returns a [`ParseError`] if any document isn't valid YAML, has an array or
-/// object as a key, is nested deeper than 200 levels, or would take more than
-/// 1 GiB of memory.
+/// Returns a [`ParseError`] if any document isn't valid YAML, has an array,
+/// object, or null as a key, has a scalar with a `!!timestamp` tag, or is
+/// nested deeper than 200 levels, or if the values of all documents together
+/// would take more than 1 GiB of memory.
 pub fn parse(text: &str) -> Result<Value, ParseError> {
     let (value, _) = read(text, MAX_SIZE)?;
     Ok(value)
 }
 
-/// The same for a value that takes at most so many bytes, and tells about how
-/// many it takes.
+/// Parses a YAML text whose value takes at most `most` bytes. Returns the value
+/// of the first document and the approximate bytes that all values took.
 pub(crate) fn read(text: &str, most: u64) -> Result<(Value, u64), Refused> {
     let start = text.strip_prefix('\u{feff}').unwrap_or(text);
     if !start.chars().all(scalar::is_allowed) {
@@ -137,7 +145,8 @@ pub(crate) fn read(text: &str, most: u64) -> Result<(Value, u64), Refused> {
             event => {
                 let value = reader.value(event, 0)?;
                 first.get_or_insert(value);
-                // OPA reads no further, so nothing that follows is too much.
+                // OPA only reads the first document. With this count, `alias`
+                // never rejects a later document.
                 (reader.made, reader.again) = (1 << 60, 0);
             }
         }
@@ -170,15 +179,15 @@ impl<'t> Reader<'t> {
                 self.check_tab(&event, span.start.line(), span.start.col())?;
                 Ok(event)
             }
-            // The parser's own limit, on brackets.
+            // The parser has its own limit on nested brackets.
             Some(Err(error)) if error.info() == "recursion limit exceeded" => Err(too_deep()),
             Some(Err(error)) => Err(format!("yaml: {error}").into()),
             None => Ok(Event::StreamEnd),
         }
     }
 
-    /// Refuses a tab before the first thing on a line of a block, as OPA's
-    /// reader does and `saphyr-parser` does not.
+    /// Rejects a tab before the first token on a line outside of brackets.
+    /// OPA's parser rejects it, and `saphyr-parser` doesn't.
     fn check_tab(&mut self, event: &Event, line: usize, column: usize) -> Result<(), String> {
         let container = matches!(event, Event::SequenceStart(..) | Event::MappingStart(..));
         if self.flow > 0 {
@@ -204,8 +213,10 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
-    /// Counts the values of an alias, which `goyaml.v2` refuses when they are too
-    /// large a part of all: 99% of 400,000 values, and 10% of 4,000,000.
+    /// Counts the values of an alias. Like `goyaml.v2`, returns an error if too
+    /// many of all values come from aliases: more than 99% of up to 400,000
+    /// values, falling to 10% of 4,000,000 values or more. Up to 1,000 values,
+    /// or up to 100 from aliases, are always allowed.
     /// <https://github.com/kubernetes-sigs/yaml/blob/v1.6.0/goyaml.v2/decode.go>
     #[allow(clippy::cast_precision_loss)]
     fn alias(&mut self, values: u64) -> Read<()> {
@@ -258,7 +269,8 @@ impl<'t> Reader<'t> {
                         event => items.push(self.value(event, depth + 1)?),
                     }
                 }
-                // There may be many of one item, and a list begins with room for four.
+                // A new list allocates space for four items, and a document can
+                // have many lists with one item.
                 items.shrink_to_fit();
                 (Value::array(items), anchor)
             }
@@ -288,7 +300,7 @@ impl<'t> Reader<'t> {
                         self.anchors.insert(anchor, ((&*text).into(), 1));
                     }
                     let event = self.next()?;
-                    // OPA reads the maps in a list, and not the list.
+                    // OPA counts the maps in the list, but not the list itself.
                     self.made -= u64::from(matches!(event, Event::SequenceStart(..)));
                     let value = self.value(event, depth + 1)?;
                     let all = match &value {
@@ -326,7 +338,7 @@ impl<'t> Reader<'t> {
             let value = self.value(event, depth + 1)?;
             entries.push((key, value));
         }
-        // What the map says itself goes over what it merges in.
+        // The map's own entries replace entries that it merges.
         merged.append(&mut entries);
         merged.shrink_to_fit();
         Ok(Value::object(merged))
@@ -335,13 +347,15 @@ impl<'t> Reader<'t> {
 
 const CORE: &str = "tag:yaml.org,2002:";
 
-/// A tag in full, `tag:yaml.org,2002:int` for `!!int`. `!` alone is none.
+/// Returns the full name of a tag, such as `tag:yaml.org,2002:int` for `!!int`.
+/// Returns `None` for no tag and for `!` alone.
 fn whole(tag: Option<&Tag>) -> Option<String> {
     let tag = tag.map(|tag| format!("{}{}", tag.handle, tag.suffix));
     tag.filter(|tag| tag != "!")
 }
 
-/// Whether a key stands for what its value, a map or some, holds.
+/// Whether a key is a merge key (`<<`), whose value is a map or a list of maps
+/// to merge.
 fn is_merge(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> bool {
     text == "<<"
         && match whole(tag) {
@@ -358,9 +372,10 @@ fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Read<Scalar> {
     }
 }
 
-/// The value with every string that is not UTF-8 as the text that JSON has for
-/// it. A set that holds one becomes an array in the set's order, as in JSON.
-/// `None` when two keys of an object would be one.
+/// Returns the value with every string that isn't valid UTF-8 replaced by its
+/// text in JSON. A set that holds such a string becomes an array in the set's
+/// order, as in JSON. Returns `None` if two keys of an object would become
+/// equal.
 pub(crate) fn as_text(value: &Value) -> Option<Value> {
     if !value.holds_raw() {
         return Some(value.clone());

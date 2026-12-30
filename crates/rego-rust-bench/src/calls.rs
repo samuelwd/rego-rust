@@ -1,7 +1,9 @@
-//! Made-up calls of every built-in function OPA has and our engine takes.
+//! Made-up calls of the built-in functions that OPA has and our engine
+//! supports, except a few whose answers can't be compared.
 //!
-//! The arguments follow the types OPA declares (`opa capabilities`), drawn
-//! from lists of texts and numbers that built-ins are known to stumble on.
+//! The arguments follow the types that OPA declares (`opa capabilities`). They
+//! are drawn from lists of strings and numbers that are known to be difficult
+//! for built-in functions.
 
 mod lists;
 mod raw;
@@ -20,7 +22,7 @@ impl Draw {
         Draw(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1)
     }
 
-    /// A number below `bound`.
+    /// Returns a number below `bound`, or zero if `bound` is zero.
     pub fn below(&mut self, bound: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
@@ -33,8 +35,8 @@ impl Draw {
     }
 }
 
-/// Built-ins whose answer is the machine's, the time's or chance's; and those
-/// that write to OPA's own output.
+/// Built-in functions whose answer depends on the machine, the time, or chance,
+/// those that write to OPA's own output, and the operators `eq` and `assign`.
 const LEFT_OUT: &[&str] = &[
     "rand.intn",
     "uuid.rfc4122",
@@ -45,7 +47,8 @@ const LEFT_OUT: &[&str] = &[
     "assign",
 ];
 
-/// The texts and numbers a built-in is given, by the start of its name.
+/// Returns the strings and numbers that a built-in function is given, chosen by
+/// its name.
 fn pools(name: &str) -> (&'static [&'static str], &'static [&'static str]) {
     let starts = |prefix: &str| name.starts_with(prefix);
     match name {
@@ -74,16 +77,18 @@ fn pools(name: &str) -> (&'static [&'static str], &'static [&'static str]) {
     }
 }
 
-/// One text that is a call, and the built-in it calls.
+/// The text of one call, and the name of the built-in function that it calls.
 pub struct Call {
     pub name: String,
     pub text: String,
 }
 
-/// `each` calls of every built-in in the list `opa capabilities` prints that
-/// `Engine::load` takes. The names left out come second. With `raw`, half of the
-/// strings are not UTF-8, and each answer is written in Rego's notation, where
-/// their bytes show.
+/// Makes `each` calls of every built-in function that `opa capabilities` lists,
+/// `Engine::load` accepts, and `LEFT_OUT` doesn't name. A function without
+/// arguments gets one call. The second result has the names of the functions
+/// that were left out. With `raw`, about half of the strings have changed
+/// bytes, and most of these are not UTF-8. Each answer is then written in
+/// Rego's notation, which shows its bytes.
 pub fn all(
     capabilities: &Value,
     each: usize,
@@ -101,13 +106,15 @@ pub fn all(
             .and_then(|d| d.get_str("args"))
             .and_then(Value::items)
             .unwrap_or_default();
-        // Every schema that holds such a byte is refused here.
+        // Our engine refuses every schema that has a string that isn't UTF-8,
+        // so there is no answer to compare.
         let endless = raw && name == "json.match_schema";
         if endless || LEFT_OUT.contains(&name) || !takes(name, args.len()) {
             left.push(name.to_string());
             continue;
         }
-        // One without arguments has one answer.
+        // A function without arguments always gives the same answer, so one
+        // call is enough.
         let count = if args.is_empty() { 1 } else { each };
         let pools = Pools::new(name, raw);
         for _ in 0..count {
@@ -115,15 +122,17 @@ pub fn all(
             for (at, arg) in args.iter().enumerate() {
                 let comma = if at == 0 { "" } else { ", " };
                 let term = term(arg, pools, 0, draw);
-                // `object.get` gives a value of any type, so that OPA's type
-                // checker refuses no call and the built-in itself answers.
+                // OPA's type checker sees `object.get` as a value of any type.
+                // So it accepts every call, and the built-in function itself
+                // checks its arguments.
                 let _ = write!(text, "{comma}object.get({{}}, 1, {term})");
             }
-            // A relation has many answers, so all of them are asked for.
+            // A relation has several answers, so the call collects all of them.
             if builtin.get_str("relation").and_then(Value::as_bool) == Some(true) {
                 text = format!("[x | {text}, x)]");
             } else if name == "to_number" {
-                // Compared as text, since JSON has no `5.` and no `+5`.
+                // The numbers are compared as strings, because JSON can't write
+                // `5.` or `+5`.
                 text = format!("sprintf(\"%v\", [{text})])");
             } else {
                 text.push(')');
@@ -145,17 +154,17 @@ fn takes(name: &str, args: usize) -> bool {
     Engine::load(&[("a.rego", &format!("package a\np := {name}({args})"))]).is_ok()
 }
 
-/// What the arguments of a built-in are drawn from.
+/// The values from which the arguments of a built-in function are drawn.
 #[derive(Clone, Copy)]
 struct Pools {
     texts: &'static [&'static str],
     numbers: &'static [&'static str],
-    /// Makes up another text of the kind it reads.
+    /// Makes another string of the kind that the function reads.
     made: Option<fn(&mut Draw) -> String>,
-    /// Whether an object may have a key that is no text. Not every built-in is
-    /// asked with one.
+    /// Whether an object may have a key that isn't a string. Only some built-in
+    /// functions are tested with such keys.
     any_key: bool,
-    /// Whether strings may be no UTF-8.
+    /// Whether some strings are not UTF-8.
     raw: bool,
 }
 
@@ -172,7 +181,8 @@ impl Pools {
                 _ => texts::json(draw),
             }),
             "json.filter" | "json.remove" | "json.patch" => Some(texts::path),
-            // The answers would be too long: a `/0` has four billion addresses.
+            // These functions only get texts from their lists. A made-up `/0`
+            // network, for example, would expand to four billion addresses.
             "regex.globs_match" | "net.cidr_expand" => None,
             _ if name.starts_with("regex.") => Some(texts::regex),
             _ if name.starts_with("glob.") => Some(texts::glob),
@@ -200,7 +210,8 @@ impl Pools {
         }
     }
 
-    /// A text as Rego and JSON write it.
+    /// Returns a string, written as in Rego and JSON. With `raw`, half of the
+    /// strings are calls of `hex.decode` instead.
     fn text(self, draw: &mut Draw) -> String {
         let text = match self.made {
             Some(made) if draw.below(2) == 0 => made(draw),
@@ -213,10 +224,11 @@ impl Pools {
     }
 }
 
-/// A term of a type as `opa capabilities` writes it.
+/// Returns a term of the given type, or sometimes of another one. The type is
+/// written as in `opa capabilities`.
 fn term(kind: &Value, pools: Pools, depth: usize, draw: &mut Draw) -> String {
     let text = |key: &str| kind.get_str(key).and_then(Value::as_str);
-    // Now and then something of another type.
+    // Sometimes a value of another type is used.
     if draw.below(40) == 0 {
         return anything(pools, depth, draw);
     }
@@ -275,7 +287,8 @@ fn term(kind: &Value, pools: Pools, depth: usize, draw: &mut Draw) -> String {
                     )
                 ));
             }
-            // Keys all differ, as OPA refuses an object with one key twice.
+            // All keys differ, because OPA refuses an object that has the same
+            // key twice.
             let last = if pools.any_key {
                 draw.of(&["\"c\"", "1", "1.0", "[1]"])
             } else {
@@ -299,7 +312,8 @@ fn term(kind: &Value, pools: Pools, depth: usize, draw: &mut Draw) -> String {
     }
 }
 
-/// A number of the pool, or a made-up one where any number will do.
+/// Returns a number from the pool. If the pool is `NUMBERS`, half of the
+/// numbers are made up.
 fn number(pools: Pools, draw: &mut Draw) -> String {
     if pools.numbers.len() == NUMBERS.len() && draw.below(2) == 0 {
         return figures::number(draw);

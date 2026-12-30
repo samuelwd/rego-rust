@@ -1,6 +1,7 @@
-//! What requests are answered with: the policies, their queries, and the data.
-//! A request takes them once, so a reload or a change in between isn't seen by
-//! half of it.
+//! The policies, compiled queries, and data that requests are answered with. An evaluation uses
+//! one [`World`] from start to end, so that a reload or change during the request can't affect
+//! only part of the decision. A write checks the authorization again if the world has changed in
+//! the meantime.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -12,40 +13,41 @@ use crate::bundle::Bundle;
 use crate::target::{integer, place};
 use crate::texts::Texts;
 
-/// How many queries for paths are kept, and how long a path's text can be for
-/// that. A client can ask for any number of paths.
+/// The maximum number of cached path queries and the maximum query length in bytes eligible
+/// for caching. Clients can request arbitrarily many different paths.
 const MOST_QUERIES: usize = 1000;
 const LONGEST_KEPT: usize = 1024;
 
-/// How many names of a path a query has. A longer one would nest too deep.
+/// The largest number of path names in a query. A longer query would nest too deeply.
 const MOST_NAMES: usize = 100;
-/// No value nests deeper, and so no path leads further.
+/// The deepest nesting of a value, so longer paths never lead to one.
 const DEEPEST: usize = 1000;
 
-/// The policies of one load, with what is prepared of them.
+/// The policies of one load, with the queries that are compiled for them.
 pub(crate) struct Policies {
     pub engine: Engine,
     pub texts: Arc<Texts>,
-    /// A query that holds in any case, to check data against the rules.
+    /// A query that always succeeds. Evaluating it checks the data against the rules.
     always: Query,
     /// `data.system.authz.allow`.
     pub authorize: Query,
     /// `data.system.log.mask` and `data.system.log.drop`.
     pub mask: Query,
     pub drop: Query,
-    /// Whether there can be rules for these.
+    /// Whether there may be rules for the mask and drop queries.
     has_mask: bool,
     has_drop: bool,
-    /// The SHA-256 of what the policies are, with `sha256:` before it.
+    /// The SHA-256 that identifies the policies' content, prefixed with `sha256:`, from
+    /// [`Texts::revision`].
     pub revision: Arc<str>,
     paths: Mutex<HashMap<String, Arc<Query>>>,
     pub bundles: Vec<Bundle>,
     pub counts: Counts,
-    /// Whether every bundle of the settings is there.
+    /// Whether all bundles in the settings have been loaded.
     pub are_complete: bool,
 }
 
-/// What a load has read.
+/// The numbers of policies, data files, and bundles that a load has read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub policies: usize,
@@ -53,13 +55,14 @@ pub(crate) struct Counts {
     pub bundles: usize,
 }
 
-/// The query for the value at a path, or at the first names of a long one, which it
-/// gives as `x`.
+/// Returns the text of the query for the value at a path, which is bound to `x`. For a long path,
+/// the query covers only the first `MOST_NAMES` names, and [`below`] follows the rest.
 fn text_of(path: &[String]) -> String {
     let mut text = String::from("x = data");
     for name in path.iter().take(MOST_NAMES) {
         text += &match integer(name) {
-            // It finds an item of an array, and the member of an object too.
+            // A number finds an array item, and also an object member whose key is the text of
+            // the number.
             Some(number) => format!("[{number}]"),
             None => format!("[{}]", quoted(name)),
         };
@@ -71,7 +74,7 @@ fn owned(path: &str) -> Vec<String> {
     path.split('/').map(str::to_owned).collect()
 }
 
-/// Limits for what only looks at a few values.
+/// Returns limits for queries that look at only a few values.
 fn small() -> Options {
     Options::default().with_limits(Limits::default().with_steps(10_000))
 }
@@ -99,8 +102,9 @@ impl Policies {
             counts,
             are_complete: true,
         };
-        // A package below `mask`, or a rule such as `mask.a`, isn't a mask, but somebody wants
-        // one. The evaluation says so.
+        // A package below `system.log.mask`, or a rule such as `mask.a`, doesn't define a valid
+        // mask, but shows that one is intended. The query is therefore evaluated, and that
+        // reports the mistake.
         let own = ["system", "log"];
         let could_have = policies.texts.modules.iter().any(|module| {
             let package = module.package.as_deref();
@@ -111,7 +115,7 @@ impl Policies {
         Ok(policies)
     }
 
-    /// The query for a path, and whether it was there already.
+    /// Returns the query for a path, and whether it was cached.
     pub fn query(&self, path: &[String]) -> Result<(Arc<Query>, bool), LoadError> {
         let text = text_of(path);
         let paths = || self.paths.lock().unwrap_or_else(PoisonError::into_inner);
@@ -121,7 +125,8 @@ impl Policies {
         let query = Arc::new(self.engine.query(&text)?);
         if text.len() <= LONGEST_KEPT {
             let mut paths = paths();
-            // Whoever asks for that many different paths has no use for them again.
+            // The whole cache is cleared at the limit. A client that asks for this many different
+            // paths is unlikely to repeat them.
             let old = if paths.len() >= MOST_QUERIES {
                 std::mem::take(&mut *paths)
             } else {
@@ -134,14 +139,14 @@ impl Policies {
         Ok((query, false))
     }
 
-    /// Checks that no value of the data is where a rule is.
+    /// Checks that no data value is at the path of a rule.
     pub fn check(&self, data: &Value) -> Result<(), EvalError> {
         self.engine
             .eval(&self.always, data, None, &small())
             .map(drop)
     }
 
-    /// Whether a rule is at a path, or above it.
+    /// Returns whether there's a rule at a path or above it.
     pub fn has_rule(&self, path: &[String]) -> bool {
         let below = |value, name: &String| Value::object(vec![(name.as_str().into(), value)]);
         let path = &path[..path.len().min(DEEPEST)];
@@ -151,15 +156,15 @@ impl Policies {
     }
 }
 
-/// The policies and the data of a moment.
+/// The policies and data that are in use at one moment.
 pub(crate) struct World {
     pub policies: Arc<Policies>,
     pub data: Value,
-    /// The data takes at most so much memory.
+    /// An upper bound of the memory that the data takes, in bytes.
     pub bytes: usize,
 }
 
-/// The value that the names of a path after those of its query lead to.
+/// Follows the names of a path that its query doesn't cover, and returns the value there.
 pub(crate) fn below(value: Value, path: &[String]) -> Option<Value> {
     let mut names = path.iter().skip(MOST_NAMES);
     names.try_fold(value, |value, name| match value.items() {
@@ -168,7 +173,7 @@ pub(crate) fn below(value: Value, path: &[String]) -> Option<Value> {
     })
 }
 
-/// All values but those of the package `system`.
+/// Returns all values except the package `system`.
 pub(crate) fn without_system(all: &Value) -> Value {
     let entries = all.entries().into_iter().flatten();
     let others = entries.filter(|(name, _)| name.as_str() != Some("system"));
@@ -179,8 +184,8 @@ pub(crate) fn without_system(all: &Value) -> Value {
     )
 }
 
-/// Whether names lead to an item of an array in the data by another text than its plain
-/// integer. The engine reads `01` as an item there, as OPA does.
+/// Returns whether a path reaches an array in the data with a name that isn't an index in its
+/// plain form, such as `01` or `-1`. The engine would accept `01` as an index, as OPA does.
 pub(crate) fn misreads(data: &Value, names: impl Iterator<Item = impl AsRef<str>>) -> bool {
     let mut value = data;
     for name in names {
@@ -196,8 +201,8 @@ pub(crate) fn misreads(data: &Value, names: impl Iterator<Item = impl AsRef<str>
 }
 
 impl World {
-    /// Whether `data.system.log` can have a rule with this name. It can also be a value in a data
-    /// file.
+    /// Returns whether `data.system.log` may have a value with this name, from a rule or from a
+    /// data file.
     pub fn has_log_rule(&self, name: &str) -> bool {
         let has_rule = match name {
             "mask" => self.policies.has_mask,
@@ -207,7 +212,7 @@ impl World {
         has_rule || data().is_some()
     }
 
-    /// The value that a query has for `x`, or `None` if it's undefined.
+    /// Returns the value that a query binds to `x`, or `None` if it's undefined.
     pub fn value(
         &self,
         query: &Query,
@@ -222,13 +227,13 @@ impl World {
     }
 }
 
-/// The world in use, and those who replace it one after the other.
+/// The [`World`] in use. A lock ensures that it's replaced by one change at a time.
 pub(crate) struct Current {
     world: RwLock<Arc<World>>,
     changing: Mutex<IsChanged>,
 }
 
-/// Whether the data has changes that aren't in any file.
+/// Whether clients have changed the data since the files were loaded.
 struct IsChanged(bool);
 
 impl Current {
@@ -249,19 +254,20 @@ impl Current {
             &mut *self.world.write().unwrap_or_else(PoisonError::into_inner),
             new,
         );
-        // This can take long, so it's after the lock.
+        // Dropping the old world can take long, so it happens after the lock is released.
         drop(old);
     }
 
-    /// Takes what a load has made. Gives whether changes of the data are lost by it.
+    /// Replaces the world with that of a new load. Returns whether this discards changes that
+    /// clients made to the data.
     pub fn replace(&self, world: World) -> bool {
         let mut changed = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         self.put(world);
         std::mem::take(&mut changed.0)
     }
 
-    /// Takes a new world that keeps the clients' changes of the data. `make` makes it of
-    /// the one in use.
+    /// Replaces the world with the one that `make` returns, and doesn't reset the flag for
+    /// changes by clients. `make` receives the world in use and decides which data is kept.
     pub fn update<E>(&self, make: impl FnOnce(&World) -> Result<World, E>) -> Result<(), E> {
         let _changed = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let now = self.world();
@@ -269,8 +275,8 @@ impl Current {
         Ok(())
     }
 
-    /// Changes the data. `change` makes the new world of the one in use, or gives
-    /// `None` to leave it.
+    /// Changes the data. `change` receives the world in use and returns the new one, or `None` to
+    /// keep the current one.
     pub fn change<E>(
         &self,
         change: impl FnOnce(&World) -> Result<Option<World>, E>,

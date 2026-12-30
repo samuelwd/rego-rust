@@ -1,8 +1,9 @@
-//! What is evaluated first within a statement, where an error can show it.
+//! Tests the order of evaluation within a statement, in cases where an error
+//! shows it.
 //!
-//! The answers are OPA 1.22.2's, with `--disable-indexing`, so that
-//! every rule is evaluated in full. An `error` is the conflict of the rule
-//! `clash`.
+//! The expected results are those of OPA 1.22.2 with `--disable-indexing`, so
+//! that the index skips no rule. With the rules in `CLASH`, `error` stands for
+//! the conflict of the rule `clash`.
 
 use super::{agree, evaluated};
 use rego_rust::{Engine, EvalCode, Options, json};
@@ -13,8 +14,8 @@ const INPUT: &str =
 const CLASH: &str =
     "clash := input.xs[0]\nclash := input.xs[1] if input.one\nf(a, b) := [a, b]\ng(a) := a if a\n";
 
-/// The calls and rules of a statement come before what it goes through, so
-/// an empty list hides no error.
+/// If a statement evaluates `clash` before it iterates over an empty list, the
+/// conflict ends the evaluation. The empty list doesn't hide the error.
 #[test]
 fn an_empty_list_hides_no_error() {
     agree(
@@ -58,8 +59,8 @@ fn an_empty_list_hides_no_error() {
     );
 }
 
-/// What comes first ends the statement when it has no value, and an error
-/// behind it is not reached.
+/// If the first part of a statement has no value, the statement ends, and an
+/// error in a later part doesn't occur.
 #[test]
 fn what_has_no_value_ends_the_statement_first() {
     agree(
@@ -88,8 +89,8 @@ fn what_has_no_value_ends_the_statement_first() {
     );
 }
 
-/// `p[i] := input.xs[i]`: what a rule's head reads is a statement behind its
-/// body, and may give a variable its value.
+/// In `p[i] := input.xs[i]`, the references in the head act as a statement
+/// after the body, and can give a variable its value.
 #[test]
 fn a_head_gives_its_variables_values() {
     agree(
@@ -110,7 +111,7 @@ fn a_head_gives_its_variables_values() {
     );
 }
 
-/// `{"admin": false, input.k: true}`, where `input.k` is `"admin"`.
+/// Tests `{"admin": false, input.k: true}`, where `input.k` is `"admin"`.
 #[test]
 fn a_computed_key_replaces_no_other() {
     let engine = Engine::load(&[(
@@ -141,7 +142,9 @@ written := {input.k: 1, \"a\": 2, \"a\": 3}",
     assert_eq!(ask("written", once), "error");
 }
 
-/// The first of two equal keys is kept, with the last value.
+/// If two keys are equal before the evaluation, the first key and the last
+/// value are kept. Keys that only become equal during the evaluation can
+/// conflict.
 #[test]
 fn a_key_written_twice() {
     agree(
@@ -156,7 +159,7 @@ fn a_key_written_twice() {
     );
 }
 
-/// A name in the pattern of a `some … in` stands for no rule.
+/// A name in the pattern of `some … in` doesn't refer to a rule.
 #[test]
 fn the_pattern_of_some_names_no_rule() {
     agree(
@@ -174,8 +177,8 @@ fn the_pattern_of_some_names_no_rule() {
     );
 }
 
-/// In strict mode an error can end an evaluation here where OPA evaluates less:
-/// `docs/differences.md`, "Errors and order".
+/// In strict mode, an error can end an evaluation here in cases where OPA
+/// evaluates less (`docs/differences.md`, "Errors and order").
 #[test]
 fn an_error_that_opa_can_pass_over() {
     let options = Options::default().with_strict(true);
@@ -187,7 +190,8 @@ fn an_error_that_opa_can_pass_over() {
             "r contains \"admin\" if to_number(input.s) > 0\np if not r.other",
             None,
         ),
-        // What ends the rule before the call hides it here too.
+        // If an earlier statement ends the rule before the call, the error
+        // doesn't occur here either.
         ("p if { input.k == 1; to_number(input.s) > 0 }", Some(0)),
         (
             "p if { some x in [\"1\", \"x\"]; to_number(x) > 0 }",

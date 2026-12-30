@@ -1,14 +1,18 @@
-//! Compares our engine with OPA on made-up policies: which load, which rules
-//! have a value, and which. `policies.sh` does all of it.
+//! Compares our engine with OPA on made-up policies: which policies load, which
+//! rules have a value, and the values. `policies.sh` runs the whole comparison.
 //!
 //! ```sh
 //! policies write <folder> <policies of each kind> <seed>
 //! policies compare <folder> [all]
 //! ```
 //!
-//! A policy that OPA refuses and that loads here is a difference. So is a value
-//! where OPA has none, has another or ends with an error. What fails closed here alone is counted by
-//! its kind, which must be one of `CLOSED`; `all` prints those too.
+//! It is a difference if OPA refuses a policy that loads here, or if our engine
+//! gives a value where OPA has none, has another one, or ends with an error.
+//! Where only our engine refuses or ends with an error, the case is counted by
+//! its error, which must be one of `CLOSED`. Documented refusals by OPA, sets
+//! that OPA prints with duplicate members, and the policies in `known.txt` are
+//! counted separately. With `all`, the `CLOSED` cases and the differences in
+//! listed policies are printed too.
 
 use rego_rust::{Engine, Options, Value, ValueRef, json};
 use rego_rust_bench::calls::Draw;
@@ -22,20 +26,21 @@ use std::{env, fs};
 
 type Failure = Box<dyn std::error::Error>;
 
-/// What only this engine refuses or ends with, where OPA has an answer: also in
-/// `docs/differences.md`.
+/// The errors with which our engine may refuse a policy or end an evaluation
+/// where OPA has an answer. `docs/differences.md` also describes them.
 const CLOSED: [&str; 4] = [
-    // Below a document that `with` replaces.
+    // In a reference below a document that `with` replaces.
     UNCALLED,
     "rego_unsafe_var_error",
     "rego_recursion_error",
     "eval_conflict_error",
 ];
 
-/// A function named without its call.
+/// Part of the message for a function that is named without being called.
 const UNCALLED: &str = "used as reference, not called";
 
-/// Part of an internal error, after which there is no answer to compare.
+/// Part of the message of an OPA internal error. After that error, OPA has no
+/// answer to compare.
 const UNBOUND: &str = "that requires evaluation";
 
 fn main() -> ExitCode {
@@ -80,7 +85,8 @@ fn write_case(dir: &Path, case: &Case) -> Result<(), Failure> {
     }
     fs::write(load.join("data.json"), case.data)?;
     fs::write(dir.join("input.json"), case.input)?;
-    // All at once, and one by one for when an error in one hides the others.
+    // One query for all rules at once, and the rules one by one, for when an
+    // error in one rule hides the others.
     let each = |path: &String| format!("[y | y := {path}]");
     let whole: Vec<String> = case.asked.iter().map(each).collect();
     fs::write(dir.join("whole"), format!("x := [{}]", whole.join(", ")))?;
@@ -88,19 +94,21 @@ fn write_case(dir: &Path, case: &Case) -> Result<(), Failure> {
     Ok(())
 }
 
-/// How a question ends: the value a document has, if any, or an error's code.
+/// The result of a question: the value of a document, if any, or an error's
+/// code.
 type Answer = Result<Option<Value>, String>;
 
 fn shown(answer: &Answer) -> String {
     match answer {
-        // `opa eval` prints `1e21` as `1e+21`, whatever it holds.
+        // `opa eval` prints `1e21` as `1e+21`, whichever form the number has.
         Ok(Some(value)) => json::to_json(value).replace("e+", "e"),
         Ok(None) => "undefined".into(),
         Err(code) => code.clone(),
     }
 }
 
-/// The same of our own, whose sets are written as lists.
+/// Returns the same text for an answer of our engine, with sets written as
+/// lists.
 fn shown_here(answer: &Answer) -> String {
     match answer {
         Ok(Some(value)) => shown(&Ok(Some(comparable(value, false)))),
@@ -108,8 +116,9 @@ fn shown_here(answer: &Answer) -> String {
     }
 }
 
-/// A value read from JSON, with each member of a set once. Which lists are
-/// sets our own value tells.
+/// Returns a value read from JSON with the duplicate members of each set
+/// removed. JSON writes sets as lists, so our own value shows which lists are
+/// sets. Sets inside objects or other sets are left as they are.
 fn once(want: &Value, ours: &Value) -> Value {
     if let (Some(all), Some(own)) = (want.items(), ours.items()) {
         if matches!(ours.view(), ValueRef::Set(_)) {
@@ -128,7 +137,7 @@ fn once(want: &Value, ours: &Value) -> Value {
     want.clone()
 }
 
-/// An answer of `opa eval`: the value of `x`, or its errors.
+/// Reads an answer of `opa eval`: the value of `x`, if any, or the errors.
 fn read(line: &str) -> Result<Result<Option<Value>, Vec<Value>>, Failure> {
     let answer = json::parse(line)?;
     if let Some(errors) = answer.get_str("errors").and_then(Value::items) {
@@ -143,7 +152,7 @@ fn field<'v>(error: &'v Value, name: &str) -> &'v str {
     error.get_str(name).and_then(Value::as_str).unwrap_or("")
 }
 
-/// OPA's answers, or the errors it refuses the policy with.
+/// Returns OPA's answers, or the errors with which OPA refuses the policy.
 fn theirs(dir: &Path) -> Result<Result<Vec<Answer>, Vec<Value>>, Failure> {
     let text = fs::read_to_string(dir.join("opa.txt"))?;
     let mut lines = text.lines();
@@ -168,8 +177,8 @@ fn theirs(dir: &Path) -> Result<Result<Vec<Answer>, Vec<Value>>, Failure> {
     Ok(Ok(each.collect()))
 }
 
-/// The policy as each way of our own runs it: with its indexes, without them,
-/// and with plain loops alone.
+/// Runs the policy in the three ways that our engine has: with its indexes,
+/// without lookups (plain loops), and without the rule index.
 fn ours(dir: &Path, asked: &[&str]) -> Result<[Result<Vec<Answer>, String>; 3], Failure> {
     let load = dir.join("load");
     let mut modules = Vec::new();
@@ -206,24 +215,26 @@ fn ours(dir: &Path, asked: &[&str]) -> Result<[Result<Vec<Answer>, String>; 3], 
 #[derive(Default)]
 struct Counts {
     policies: usize,
-    /// Policies with no answer from OPA to compare with.
+    /// Policies for which OPA gave no answer at all.
     died: usize,
-    /// Questions that ended with `UNBOUND`: nothing to compare with.
+    /// Questions for which OPA's evaluation ended with `UNBOUND`, so there is
+    /// no answer to compare.
     unbound: usize,
-    /// Answers that are the same once each set is read as a set.
+    /// Answers that are equal once the duplicate members of each set are
+    /// removed.
     twice: usize,
     refused: usize,
     values: usize,
     undefined: usize,
     errors: usize,
-    /// By the code of what fails closed here alone.
+    /// Refusals and errors that only our engine has, by error code.
     closed: BTreeMap<String, usize>,
-    /// Policies that OPA alone refuses, as `docs/differences.md` says.
+    /// Policies that only OPA refuses, as `docs/differences.md` describes.
     open: usize,
-    /// Differences of the policies in `known.txt`.
+    /// Differences in policies that `known.txt` lists.
     listed: usize,
     differ: usize,
-    /// Whether what is listed is printed too.
+    /// Whether the differences that are listed or documented are printed too.
     all: bool,
     shows: Vec<String>,
 }
@@ -234,7 +245,8 @@ impl Counts {
         self.shows.push(what);
     }
 
-    /// Something ends with this error here, or is refused, and not in OPA.
+    /// Records that our engine refuses the policy or ends with this error where
+    /// OPA doesn't.
     fn closes(&mut self, code: &str, what: String) {
         *self.closed.entry(code.to_owned()).or_default() += 1;
         if !CLOSED.contains(&code) {
@@ -294,14 +306,15 @@ fn compare(dir: &Path, all: bool) -> Result<bool, Failure> {
     Ok(differ == 0 && values > 0 && undefined > 0 && refused > 0)
 }
 
-/// The text of all modules of a case.
+/// Returns the text of all modules of a case.
 fn modules_of(dir: &Path) -> String {
     let read = |module| fs::read_to_string(dir.join(format!("load/{module}.rego")));
     (0..3).filter_map(|module| read(module).ok()).collect()
 }
 
-/// Whether rules of one name have keys as in `u.b[k]` and also, twice at least,
-/// as in `u[k][x]`: OPA gives some of them the types of others.
+/// Returns whether rules of one name have a head such as `u.b[k]` and also at
+/// least two heads such as `u[k][x]`. OPA gives some of these rules the types
+/// of others, so it can refuse such a policy.
 fn has_mixed_heads(dir: &Path) -> Result<bool, Failure> {
     let mut names: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for file in fs::read_dir(dir.join("load"))? {
@@ -322,7 +335,7 @@ fn has_mixed_heads(dir: &Path) -> Result<bool, Failure> {
     Ok(names.values().any(mixed))
 }
 
-/// Counts what one case shows, and keeps what is to be printed.
+/// Compares one case, counts the results, and keeps the text to print.
 fn compare_case(dir: &Path, counts: &mut Counts) -> Result<(), Failure> {
     let asked = fs::read_to_string(dir.join("asked"))?;
     let asked: Vec<&str> = asked.lines().collect();

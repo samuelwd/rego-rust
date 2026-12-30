@@ -1,5 +1,7 @@
-//! The memory for the bodies of requests and responses, and for
-//! inputs and results that wait to be recorded. Nobody can take so much of it that others have none.
+//! The memory for the bodies of requests and responses, and for inputs and results that
+//! wait to be recorded. Each client has a limit, so that one client can't take the memory
+//! of all others. An eighth of the memory is reserved for the admin listener, whose
+//! clients have no limit of their own.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,33 +10,34 @@ use hyper::body::Bytes;
 
 use crate::shares::Who;
 
-/// The first bytes of each body or document, which count for nothing: there are only as
-/// many of them as connections and waiting records. So most requests get in when the
-/// memory is in use.
+/// The first bytes of each body or document, which aren't counted. The number of
+/// connections and waiting records limits them already. Because of this, most requests
+/// are answered even when the memory is in use.
 pub(crate) const SMALL: usize = 8 << 10;
 
-/// Whose memory it is.
+/// Who the memory is counted for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Payer {
-    /// Clients of the admin listener. A part is theirs alone.
+    /// Clients of the admin listener. A part of the memory is reserved for them.
     Admin,
     Client(Who),
-    /// One that nobody has let in yet. All of these together have a part.
+    /// A client that hasn't been authenticated yet. All of these clients together have
+    /// one part.
     Stranger(Who),
 }
 
-/// How much is taken.
+/// How much of the memory is in use.
 #[derive(Default)]
 struct Used {
     all: usize,
     strangers: usize,
-    /// Without those of the admin listener.
+    /// The bytes of each client, without the clients of the admin listener.
     each: HashMap<Who, usize>,
 }
 
 pub(crate) struct Buffers {
     most: usize,
-    /// What one client can have of it: a half for 2, and so on.
+    /// The divisor for the part that one client can have: 2 means a half, and so on.
     part: usize,
     used: Mutex<Used>,
 }
@@ -52,7 +55,7 @@ impl Buffers {
         self.used.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Memory for something whose length isn't known yet.
+    /// Returns the holder for memory whose size isn't known yet.
     pub fn open(self: &Arc<Self>, payer: &Payer) -> Held {
         Held {
             buffers: Arc::clone(self),
@@ -61,7 +64,7 @@ impl Buffers {
         }
     }
 
-    /// Memory for so many bytes, if there's enough left.
+    /// Takes memory of this size. Returns `None` if there isn't enough left.
     pub fn take(self: &Arc<Self>, payer: &Payer, bytes: usize) -> Option<Held> {
         let mut held = self.open(payer);
         held.grow(bytes).then_some(held)
@@ -118,7 +121,7 @@ impl Buffers {
     }
 }
 
-/// A part of the memory, given back when it's dropped.
+/// A part of the memory. It is given back when this value is dropped.
 pub(crate) struct Held {
     buffers: Arc<Buffers>,
     payer: Payer,
@@ -126,8 +129,8 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Takes more, up to so many bytes in all. If there isn't enough left, it stays as it
-    /// is.
+    /// Increases the memory to `bytes` in all. If there isn't enough left, returns
+    /// `false` and keeps the size as it is.
     pub fn grow(&mut self, bytes: usize) -> bool {
         let more = bytes.saturating_sub(SMALL).saturating_sub(self.counted);
         if more > 0 && !self.buffers.add(&self.payer, more) {
@@ -137,8 +140,9 @@ impl Held {
         true
     }
 
-    /// Makes room for more bytes in a list that this is the memory of, in steps that
-    /// double it, but for no more than `most` in all. The error is that there's no memory.
+    /// Makes room for `more` bytes in a list whose memory this value counts. The capacity
+    /// is at least doubled each time, but goes above `most` only if the bytes need it.
+    /// Returns an error if there isn't enough memory.
     pub fn make_room(&mut self, list: &mut Vec<u8>, more: usize, most: usize) -> Result<(), ()> {
         if more <= list.capacity() - list.len() {
             return Ok(());
@@ -164,7 +168,7 @@ impl Drop for Held {
     }
 }
 
-/// The body of a response, whose memory is given back when it's sent.
+/// Returns the body of a response. Its memory is given back after the body was sent.
 pub(crate) fn body_of(mut bytes: Vec<u8>, held: Held) -> Bytes {
     struct Owner(
         Vec<u8>,
@@ -175,7 +179,7 @@ pub(crate) fn body_of(mut bytes: Vec<u8>, held: Held) -> Bytes {
             &self.0
         }
     }
-    // It can have room for twice as much, which isn't counted.
+    // The list can have twice the capacity that it needs, and the rest isn't counted.
     bytes.shrink_to_fit();
     Bytes::from_owner(Owner(bytes, held))
 }
@@ -215,14 +219,14 @@ mod tests {
     fn nobody_takes_what_others_need() {
         let buffers = Buffers::new(64 * KB, 2);
         let of = |payer: &Payer, kilobytes: usize| buffers.take(payer, kilobytes * KB + SMALL);
-        // Strangers have a quarter each, and half together.
+        // Each stranger can have a quarter, and all strangers together a half.
         let strangers = [of(&stranger(1), 16), of(&stranger(2), 16)];
         assert!(strangers.iter().all(Option::is_some));
         assert!(of(&stranger(3), 1).is_none() && of(&stranger(1), 1).is_none());
-        // What is small gets in.
+        // A small body is always accepted.
         assert!(of(&stranger(1), 0).is_some());
         drop(strangers);
-        // Each client has half, and a part is left for the admin listener.
+        // Each client can have a half, and a part is reserved for the admin listener.
         let _one = of(&client("one"), 32).unwrap();
         assert!(of(&client("one"), 1).is_none());
         let _other = of(&client("other"), 24).unwrap();

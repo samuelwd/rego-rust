@@ -1,4 +1,5 @@
-//! The names a chain's authorities may give, after Go's `constraints.go`.
+//! Checks the names in a chain against the name constraints of its authorities.
+//! Follows Go's `constraints.go`.
 
 use super::cert::Cert;
 use super::extensions::{Range, Subtrees, domain, mailbox};
@@ -6,8 +7,8 @@ use super::{Context, Failure};
 use crate::builtins::gourl;
 use std::net::IpAddr;
 
-/// Whether every name in the chain is one that each authority above it may
-/// give. The chain goes from the leaf to the root.
+/// Returns whether every name in the chain is allowed by all authorities above
+/// it. The chain goes from the leaf to the root.
 pub fn hold(context: &mut Context, chain: &[&Cert<'_>]) -> Result<bool, Failure> {
     for (at, cert) in chain.iter().enumerate() {
         if !cert.extensions.has_names {
@@ -21,7 +22,8 @@ pub fn hold(context: &mut Context, chain: &[&Cert<'_>]) -> Result<bool, Failure>
             break;
         }
         context.tick(1 + cert.raw.len() as u64 / 16)?;
-        // One name that cannot be read fails, whatever the constraints are on.
+        // If a single name is invalid, the check fails, even if no constraint
+        // applies to names of its kind.
         let Some(names) = read(cert) else {
             return Ok(false);
         };
@@ -36,17 +38,18 @@ pub fn hold(context: &mut Context, chain: &[&Cert<'_>]) -> Result<bool, Failure>
     Ok(true)
 }
 
-/// How many names or rules there are, and how many bytes in them all.
+/// The number of names or rules, and their total length in bytes.
 #[derive(Clone, Copy)]
 struct Size {
     count: u64,
     bytes: u64,
 }
 
-/// What it takes to hold every name against every rule: a step for each pair,
-/// and more for long texts. Two texts are compared over the length of the
-/// shorter at most, so all the comparisons together read no more than each
-/// rule's bytes once for each name, nor than each name's once for each rule.
+/// Returns the steps for checking every name against every rule: one step for
+/// each pair, and more for long texts. Comparing two texts reads at most the
+/// length of the shorter one. All comparisons together therefore read at most
+/// the bytes of all rules once for each name, and at most the bytes of all names
+/// once for each rule.
 fn cost(names: Size, permitted: Size, excluded: Size) -> u64 {
     let rules = permitted.count + excluded.count;
     let bytes = permitted.bytes + excluded.bytes;
@@ -64,10 +67,10 @@ fn weight(of: &Subtrees) -> Size {
     }
 }
 
-/// A domain, of a name or of a rule, read once for all it is held against.
+/// The domain of a name or a rule, split once for all comparisons.
 struct Domain<'a> {
     text: &'a str,
-    /// What follows the first label, from its dot on.
+    /// The part after the first label, including the dot.
     parent: Option<&'a str>,
 }
 
@@ -77,7 +80,7 @@ impl<'a> Domain<'a> {
         Domain { text, parent }
     }
 
-    /// The parent of a name matters only where the name begins with a wildcard.
+    /// The parent of a name is needed only if the name starts with a wildcard.
     fn name(text: &'a str) -> Self {
         match text.starts_with('*') {
             true => Domain::rule(text),
@@ -91,7 +94,7 @@ struct Names<'a> {
     dns: Vec<Domain<'a>>,
     /// The hosts of URIs.
     hosts: Vec<Domain<'a>>,
-    /// What comes before the `@`, and the domain after it.
+    /// The part before the `@`, and the domain after it.
     emails: Vec<(Vec<u8>, Domain<'a>)>,
 }
 
@@ -109,9 +112,9 @@ impl Names<'_> {
     }
 }
 
-/// The host of `host:port` as Go's `net.SplitHostPort` finds it: a bracket
-/// stands around the whole host or nowhere, and only then may the host have a
-/// colon of its own.
+/// Returns the host of `host:port` like Go's `net.SplitHostPort`. Brackets are
+/// allowed only around the whole host, and only a host in brackets can contain a
+/// colon.
 fn without_port(both: &str) -> Option<&str> {
     let (host, port) = both.rsplit_once(':')?;
     let (host, odd): (_, &[char]) = match host.strip_prefix('[') {
@@ -125,7 +128,7 @@ fn read<'a>(cert: &'a Cert<'_>) -> Option<Names<'a>> {
     let names = &cert.extensions.names;
     let mut hosts = Vec::new();
     for uri in &names.uris {
-        // A name that is no text is no domain either.
+        // A name that isn't UTF-8 isn't a valid domain either.
         let mut host = std::str::from_utf8(&uri.host).ok()?;
         if host.is_empty() {
             return None;
@@ -186,11 +189,12 @@ fn mailboxes(names: &[(Vec<u8>, Domain<'_>)], permitted: &[String], excluded: &[
     })
 }
 
-/// A rule on addresses, read once for all the names it is held against.
+/// A rule for email addresses, parsed once for all names.
 enum Mail<'a> {
     Domain(Domain<'a>),
     Box(Vec<u8>, &'a str),
-    /// One that cannot be read holds for nothing. Its certificate was refused.
+    /// An invalid rule, which matches nothing. A certificate with such a rule
+    /// was already refused.
     Unread,
 }
 
@@ -226,8 +230,9 @@ fn contains(range: &Range, ip: &IpAddr) -> bool {
     }
 }
 
-/// Go's `dnsHasSuffix`: the name is the rule's, or lies below it. A rule that
-/// begins with a dot holds for what is below it alone, and an empty one for all.
+/// Go's `dnsHasSuffix`: returns whether the name is equal to the rule or a
+/// subdomain of it. A rule that starts with a dot matches only subdomains, and
+/// an empty rule matches every name.
 fn under(rule: &str, name: &str) -> bool {
     let (rule, name) = (rule.as_bytes(), name.as_bytes());
     let Some(at) = name.len().checked_sub(rule.len()) else {
@@ -237,7 +242,7 @@ fn under(rule: &str, name: &str) -> bool {
         && (at == 0 || rule.is_empty() || rule[0] == b'.' || name[at - 1] == b'.')
 }
 
-/// Whether a name with a wildcard could stand for the one excluded.
+/// Returns whether a name with a wildcard could match the excluded name.
 fn beside(rule: &Domain<'_>, name: &Domain<'_>) -> bool {
     match (rule.parent, name.parent) {
         (Some(one), Some(other)) => one.eq_ignore_ascii_case(other),

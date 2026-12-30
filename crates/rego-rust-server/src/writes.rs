@@ -1,5 +1,6 @@
-//! Changes of the data by clients: `PUT`, `PATCH`, and `DELETE` on `/v1/data`.
-//! They hold until the files are loaded again with other contents.
+//! Handles changes of the data by clients: `PUT`, `PATCH`, and `DELETE` on `/v1/data`.
+//! The changes last until the files are loaded again with different content, or until
+//! a new version of a bundle replaces the data at its roots.
 
 use std::sync::Arc;
 
@@ -17,10 +18,10 @@ use crate::target::place;
 use crate::weight;
 use crate::world::{World, misreads};
 
-/// Why there's no change, if it isn't an error.
+/// The reason why the data isn't changed.
 enum Stopped {
     Refused(Refused),
-    /// `If-None-Match: *` and there is a document.
+    /// The request has `If-None-Match: *`, and the document already exists.
     Present,
 }
 
@@ -30,7 +31,7 @@ impl From<Refused> for Stopped {
     }
 }
 
-/// OPA's, which clients may look for.
+/// OPA's error message, which clients may match on.
 const NOT_FOUND: &str = "storage_not_found_error: document does not exist";
 
 fn of_change(error: &ChangeError) -> Refused {
@@ -46,7 +47,7 @@ fn of_change(error: &ChangeError) -> Refused {
     Refused::new(status, code, message)
 }
 
-/// Whether the data has a value at a path. Rules don't count.
+/// Returns whether the data has a value at a path. Rules aren't considered.
 fn has(data: &Value, path: &[String]) -> bool {
     let member = |value: &Value, name: &String| match value.items() {
         Some(items) => items.get(place(name)?).cloned(),
@@ -57,19 +58,20 @@ fn has(data: &Value, path: &[String]) -> bool {
         .is_some()
 }
 
-/// A path as a JSON Pointer.
+/// Converts a path to a JSON Pointer.
 fn pointer(path: &[String]) -> String {
     let escape = |name: &String| format!("/{}", name.replace('~', "~0").replace('/', "~1"));
     path.iter().map(escape).collect()
 }
 
-/// The answer if a path leads to an item by a name that isn't an integer as we take it.
+/// Returns an error if a path reaches an array with a name that isn't an index in its
+/// plain form, such as `01`. Names from the first `-` on aren't checked.
 fn check_items(data: &Value, path: &str) -> Result<(), Refused> {
     let names = path
         .split('/')
         .skip(1)
         .map(|name| name.replace("~1", "/").replace("~0", "~"))
-        // It's the place after the last item.
+        // `-` stands for the position after the last item.
         .take_while(|name| name != "-");
     if misreads(data, names) {
         return Err(Refused::new(
@@ -81,7 +83,8 @@ fn check_items(data: &Value, path: &str) -> Result<(), Refused> {
     Ok(())
 }
 
-/// The operations of a patch, with the document's own path before theirs.
+/// Returns the operations of a patch, with the path of the document prepended to each
+/// `path`.
 fn placed(data: &Value, patch: &Value, path: &[String]) -> Result<Value, Refused> {
     let before = pointer(path);
     let operations = patch
@@ -108,14 +111,15 @@ fn placed(data: &Value, patch: &Value, path: &[String]) -> Result<Value, Refused
     ))
 }
 
-/// Makes the changed data of a request.
+/// Applies the change of a request, and returns the new data, or `None` if there's
+/// nothing to change.
 fn changed(
     world: &World,
     ask: &Ask,
     path: &[String],
     body: Option<&Value>,
 ) -> Result<Option<Value>, Stopped> {
-    // The members of the old data are shared, and stay as they are.
+    // The clone shares its members with the old data, which isn't modified.
     let mut data = world.data.clone();
     let missing = || Refused::invalid("the request has no body");
     check_items(&data, &pointer(path))?;
@@ -142,13 +146,13 @@ fn changed(
     Ok(Some(data))
 }
 
-/// What the data has for the package `system`: with it the server decides who may ask
-/// for what, and what the decision log has. In data it's for the files alone.
+/// Returns the data of the package `system`, which can control who may send requests
+/// and what the decision log contains. Clients can't change it.
 fn own(data: &Value) -> Option<&Value> {
     data.get_str(OWN_PACKAGE)
 }
 
-/// Changes the data, if the policies and the limits allow the result.
+/// Changes the data if the policies and the limits allow the result.
 pub(crate) fn write(
     server: &Server,
     ask: &Ask,
@@ -179,7 +183,7 @@ pub(crate) fn write(
         let Some(data) = data else {
             return Ok(None);
         };
-        // The change can be of the root.
+        // A change of the root document can include `system`.
         if path.is_empty() && own(&data) != own(&now.data) {
             return Err(Refused::own().into());
         }
@@ -206,7 +210,7 @@ pub(crate) fn write(
         }))
     });
     match result {
-        // A patch without an operation.
+        // The patch had no operations.
         Ok(()) if !is_changed => Ok(empty(StatusCode::NO_CONTENT)),
         Ok(()) => {
             server.events.report(&Event::DataChanged {
@@ -222,7 +226,8 @@ pub(crate) fn write(
     }
 }
 
-/// Reads the body of a change, which is JSON whatever its type says.
+/// Reads the body of a change. Returns `None` for `DELETE` and for an empty body. The
+/// body is always read as JSON, whatever the content type is.
 pub(crate) fn document(ask: &mut Ask, most: usize) -> Result<Option<Value>, Refused> {
     if ask.method == Method::DELETE {
         return Ok(None);

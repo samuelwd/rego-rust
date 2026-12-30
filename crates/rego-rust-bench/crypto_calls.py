@@ -1,12 +1,15 @@
-"""Writes made-up calls of the token, certificate, key and AWS functions.
+"""Writes random calls of the token, certificate, key, and AWS functions.
 
     python3 crypto_calls.py <folder> <seed> <calls of each group>
 
-Good tokens, keys and certificates, and the same ones broken on purpose, as one
-rule a line in <folder>/calls.rego. OPA and our engine evaluate that file, and
-`differential compare` holds the answers against each other. See crypto.sh.
+Writes <folder>/calls.rego, with one rule a line. Some of the tokens, keys, and
+certificates are valid, and others are broken on purpose. OPA and our engine
+evaluate that file, and `differential compare` compares the answers. See crypto.sh.
 
-Every key is made here for this run. None is used anywhere else.
+A group gets one to four times the given number of calls (see GROUPS). Any
+further arguments are the names of the only groups to write.
+
+The keys are generated for each run, and are used nowhere else.
 """
 
 import base64
@@ -77,7 +80,9 @@ def jwk(key, private=False):
 
 
 def sign(alg, key, message):
-    """The signature the algorithm makes, or some bytes where key and algorithm do not fit."""
+    """Returns the signature of the message, or random bytes if the key can't sign with the
+    algorithm. HMAC with an asymmetric key uses the PEM text of its public key. About one in
+    20 ECDSA signatures is in DER, which isn't valid in a token."""
     kind, bits = alg[:2], alg[2:]
     try:
         if kind == "HS":
@@ -154,7 +159,7 @@ NAMES = ["me", "you", "", ["me"], ["me", "you"], [], ["you", 1], 1, None, {"me":
 
 
 def payload():
-    # Every `iss` is a text.
+    # Every `iss` value is a string.
     out = {"sub": r.choice(["ann", "b\u00f6b", "\u0000", "<&>"])}
     for name, values in (("exp", TIMES), ("nbf", TIMES), ("iss", ["me", "you", "", "ME"]), ("aud", NAMES)):
         if r.random() < 0.35:
@@ -166,7 +171,8 @@ def payload():
 
 
 def broken(token):
-    """The token with one fault."""
+    """Returns the token after one random change. The result is usually invalid, but a few
+    changes have no effect."""
     at = r.randrange(len(token) + 1)
     parts = token.split(".")
     which = r.randrange(3)
@@ -186,7 +192,7 @@ def token(alg, key):
         head = dump({"alg": alg, "cty": r.choice(["JWT", "JWT", "jwt"])})
     head, body = head.encode(), body.encode()
     if r.random() < 0.04:
-        # Not UTF-8, or not always.
+        # A few bytes, usually not UTF-8, go in at a random place.
         at = r.randrange(len(body) + 1)
         body = body[:at] + r.randbytes(r.randint(1, 3)) + body[at:]
     message = f"{url(head)}.{url(body)}"
@@ -228,7 +234,8 @@ def extras(alg):
     if r.random() < 0.05:
         out[r.choice(["x5t", "x5u", "x5t#S256", "foo", "D"])] = r.choice(["x", 1, None])
     if r.random() < 0.02:
-        # Not a text: ours refuses a key of two types, where OPA takes the last.
+        # The value is never a string. If `kty` occurs in two spellings with different types, our
+        # engine refuses the key, and OPA uses the last type.
         out["Kty"] = r.choice([1, None])
     return out
 
@@ -270,8 +277,8 @@ def bad_pem(text):
     return "\n".join(lines)
 
 
-# Tags past 30 and lengths at Go's limits: `encoding/asn1` reads some of them, and
-# `cryptobyte` none.
+# Parts of unusual elements. Of the tags above 30, `encoding/asn1` reads some, and `cryptobyte`
+# reads none. Some lengths are at Go's limits.
 ODD_TAGS = ["1f1f", "3f44", "ff44", "bf44", "9f1e", "9f8044", "bf87ffffff7f", "bf8880808000", "80", "a0", "a1", "a2",
             "e1", "02", "22", "30", "04", "06", "03", "05", "00"]
 ODD_LENGTHS = ["00", "0100", "03020101", "80", "810161", "837fffff61", "8410000000", "847fffffff", "8480000000",
@@ -279,7 +286,8 @@ ODD_LENGTHS = ["00", "0100", "03020101", "80", "810161", "837fffff61", "84100000
 
 
 def with_odd_element(der):
-    """DER with an odd element somewhere, and the lengths around it mended."""
+    """Returns the DER element with an unusual element inserted at a random place, and
+    corrects the lengths of the elements around it."""
     head = 2 + (der[1] & 0x7F if der[1] & 0x80 else 0)
     parts, at = [], head
     while at < len(der):
@@ -297,7 +305,7 @@ def with_odd_element(der):
 
 
 def mangled(der):
-    """DER with a few bytes changed, or an odd element."""
+    """Returns the DER with one to three random changes, or with an unusual element."""
     if r.random() < 0.25:
         return with_odd_element(der)
     raw = bytearray(der)
@@ -318,7 +326,8 @@ def mangled(der):
 
 
 def public_text(alg, name):
-    """A key as a policy may hold it: PEM, a certificate, a JWK or a set."""
+    """Returns a key in a form that a policy can contain: PEM, a certificate, a JWK, or a
+    JWK set. Some are broken. The name "-" stands for a shared secret."""
     if name == "-":
         key = r.choice(SECRETS) if r.random() < 0.5 else "secret"
         out = jwk(key)
@@ -352,7 +361,9 @@ def rego(value):
 
 
 def untyped(value):
-    """The value, of no type that OPA could refuse before it runs."""
+    """Returns a Rego expression for the value. Values other than strings go through
+    `json.unmarshal`, which hides their type. Otherwise, OPA's type check could refuse the
+    policy before the evaluation."""
     return rego(value) if isinstance(value, str) else f"json.unmarshal({rego(rego(value))})"
 
 
@@ -422,7 +433,8 @@ def sign_call():
         call = f"io.jwt.encode_sign(json.unmarshal({rego(head)}), json.unmarshal({rego(payload())}), {untyped(own)})"
     used = re.search('"alg": ?"([PE]S[0-9]+)"', head)
     if used:
-        # Not the same twice: what comes out must check.
+        # Signatures of the PS and ES algorithms differ from call to call, so the rule checks that
+        # the signature is valid instead of comparing the token.
         check = spki(key).decode() if name != "-" else "x"
         return f"[io.jwt.verify_{used[1].lower()}(t, {rego(check)}) | t := {call}]"
     return call
@@ -503,7 +515,9 @@ def oid_der(text):
 
 
 def certificate(subject, key, issuer, signer, ca=None, odd=0.0, names=None, uses=None, start=-10, end=3650, digest=None):
-    """A certificate. `odd` is how likely each unusual part is."""
+    """Returns a signed certificate. `odd`, from 0 to 1, scales the probability of unusual
+    parts. `start` and `end` are the days of its validity, counted from now, unless `odd`
+    leads to other days."""
     maybe = lambda chance=1.0: r.random() < odd * chance
     if maybe(0.3):
         start, end = r.choice([(-10, -1), (5, 50), (-1, 1)])
@@ -578,7 +592,8 @@ CERTS = []
 
 
 def tried(make):
-    """What `make` makes. Some of its draws are too odd for the library to write."""
+    """Returns the result of `make`, which is called again for as long as the `cryptography`
+    package refuses its random values."""
     while True:
         try:
             return make()

@@ -1,5 +1,7 @@
-//! Changes of a part of a value. What each request does to the data was asked
-//! of OPA 1.22.2's server: `PUT`, `DELETE` and `PATCH` of `/v1/data`.
+//! Tests of changes to a part of a value. The expected results are those of the
+//! server of OPA 1.22.2, for `PUT`, `DELETE`, and `PATCH` requests to
+//! `/v1/data`, except for the changes that only this engine refuses
+//! (`docs/differences.md`, "Changing data").
 
 use crate::empty;
 use rego_rust::{ChangeCode, ChangeError, Engine, Options, Value, json};
@@ -19,8 +21,9 @@ fn parsed(text: &str) -> Value {
     json::parse(text).unwrap_or_else(|e| panic!("{e}: {text}"))
 }
 
-/// Checks a change of `BASE`: the first key's new value, `gone`, or the error's
-/// code. Nothing else changes, whether or not the value is shared.
+/// Checks a change of `BASE`. `want` is the new value of the first key, `gone`,
+/// or the code of the error. Nothing else may change, whether or not the value
+/// is shared.
 #[track_caller]
 fn becomes(change: impl Fn(&mut Value) -> Result<(), ChangeError>, key: &str, want: &str) {
     let base = parsed(BASE);
@@ -73,7 +76,9 @@ fn a_path_is_set_as_opa_does() {
         ("l/0/a", CONFLICT),
         ("d/-/x", CONFLICT),
         ("d/x/x", CONFLICT),
-        // Whether this inserts or replaces, `apply_patch` says by its name.
+        // `set_path` can't tell whether this would insert or replace an item,
+        // so it returns an error. In `apply_patch`, `add` inserts and `replace`
+        // replaces.
         ("l/0", CONFLICT),
     ] {
         let keys: Vec<&str> = path.split('/').collect();
@@ -115,7 +120,8 @@ fn a_path_is_removed_as_opa_does() {
 #[test]
 fn a_patch_is_applied_as_opa_does() {
     let object = r#"{"v": 1}"#;
-    // The path, and what `add`, `replace` and `remove` make of its first key.
+    // The path, and the results of `add`, `replace`, and `remove`: the new
+    // value of the path's first key, `gone`, or the code of the error.
     for (path, add, replace, remove) in [
         (
             "/o/a",
@@ -189,7 +195,7 @@ fn a_patch_is_applied_as_opa_does() {
         ("/a~1b", object, object, "gone"),
         ("/m~0n", object, object, "gone"),
         ("/a~01b", object, NOT_FOUND, NOT_FOUND),
-        // OPA's server reads these otherwise than RFC 6901.
+        // OPA's server reads these paths differently than RFC 6901.
         ("/", INVALID, INVALID, INVALID),
         ("o/a", INVALID, INVALID, INVALID),
         ("//o/a", INVALID, INVALID, INVALID),
@@ -363,14 +369,14 @@ fn a_patch_has_a_limit() {
     assert_eq!(error.code, ChangeCode::Size);
 }
 
-/// A patch of so many operations.
+/// Returns a patch with this many operations.
 fn repeated(count: usize, operation: impl Fn(usize) -> String) -> Value {
     let all: Vec<String> = (0..count).map(operation).collect();
     parsed(&format!("[{}]", all.join(",")))
 }
 
-/// Each operation moves a whole list or object: the patch ends before it has
-/// taken long, and leaves nothing behind.
+/// Each operation moves a whole list or object. The patch must fail before it
+/// takes long, and must not change the value.
 #[test]
 fn a_patch_that_moves_too_much_is_refused() {
     let items = vec!["1"; 100_000].join(",");
@@ -391,12 +397,13 @@ fn a_patch_that_moves_too_much_is_refused() {
     value
         .apply_patch(&repeated(900, front))
         .expect("it moves less");
-    // At the end nothing moves.
+    // Adding at the end moves nothing.
     let end = |_| r#"{"op":"add","path":"/l/-","value":2}"#.into();
     value
         .apply_patch(&repeated(10_000, end))
         .expect("it moves nothing");
-    // To find how deep a list is without its deepest item takes a look at all.
+    // Without its deepest item, a list has to look at all items to find its new
+    // depth.
     let deep = |n| {
         let value = if n % 2 == 0 { "[[]]" } else { "1" };
         format!(r#"{{"op":"replace","path":"/l/99999","value":{value}}}"#)
@@ -409,7 +416,7 @@ fn a_patch_that_moves_too_much_is_refused() {
     assert_eq!(value, base);
 }
 
-/// The way down a path takes long too when it is long.
+/// A long path takes long to follow, so its length counts too.
 #[test]
 fn a_patch_with_many_long_paths_is_refused() {
     let mut base = empty();
@@ -463,7 +470,7 @@ fn an_error_is_short_whatever_the_path() {
     assert_eq!(value, parsed(r#"{"a": 1}"#));
 }
 
-/// Made-up numbers, the same ones each time.
+/// Generates numbers. The same seed gives the same numbers.
 struct Draws(u32);
 
 impl Draws {
@@ -491,7 +498,7 @@ impl Draws {
         ["a", "b", "0", "1", "x/y", "x~y", ""][self.below(7)].into()
     }
 
-    /// An operation whose path mostly leads somewhere.
+    /// Returns an operation whose path usually exists.
     fn operation(&mut self, value: &Value) -> Value {
         let (mut at, mut path) = (value, String::new());
         while self.below(5) > 0 {
@@ -522,8 +529,8 @@ impl Draws {
     }
 }
 
-/// The built-in `json.patch` is another implementation, which OPA's cases and
-/// recorded results test.
+/// The built-in function `json.patch` is a separate implementation, which is
+/// tested with OPA's cases and recorded results.
 #[test]
 fn made_up_patches_do_what_json_patch_does() {
     let engine = Engine::load(&[]).expect("no modules is a policy");
@@ -537,7 +544,7 @@ fn made_up_patches_do_what_json_patch_does() {
         for _ in 0..6 {
             let count = 1 + draws.below(2);
             let patch = Value::array((0..count).map(|_| draws.operation(&value)).collect());
-            // An empty key at an end is refused here alone.
+            // Only `apply_patch` refuses a path with an empty key at an end.
             let ends = |one: &Value| {
                 let path = one.get_str("path").and_then(Value::as_str);
                 path.is_some_and(|path| path.starts_with("//") || path.ends_with('/'))
@@ -585,8 +592,9 @@ text := json.marshal([data.bindings, data.users, data.names])
 sum := {u: n | some u, _ in data.users; n := count([1 | some b in data.bindings; b.user == u])}
 "#;
 
-/// The same policy over data that is changed again and again, with its lookup
-/// tables, and over the same data parsed afresh.
+/// Changes data many times, and compares the results of a policy with those for
+/// the same data parsed again. The changed data keeps the lookup tables of its
+/// unchanged parts.
 #[test]
 fn changed_data_gives_what_parsed_data_gives() {
     let engine = Engine::load(&[("t.rego", POLICY)]).expect("the policy loads");
@@ -620,7 +628,7 @@ fn changed_data_gives_what_parsed_data_gives() {
             input.push((name.into(), format!("{letter}{}", draws.below(9)).into()));
         }
         let input = Value::object(input);
-        // Often enough for the tables.
+        // Repeated often enough that the engine builds the lookup tables.
         for _ in 0..9 {
             ask(&data, &input, false);
         }
@@ -680,7 +688,7 @@ fn the_tables_of_what_did_not_change_stay() {
     }
     let bytes = data.lookup_bytes();
     assert!(bytes > 1_000, "{bytes}");
-    // Once in place, and once in a copy.
+    // One change happens in place, and one in a copy.
     data.set_path(["users", "a", "team"], "y".into())
         .expect("it is there");
     assert_eq!(data.lookup_bytes(), bytes);
@@ -688,7 +696,7 @@ fn the_tables_of_what_did_not_change_stay() {
     data.set_path(["users", "b", "team"], "z".into())
         .expect("a new user");
     assert_eq!(data.lookup_bytes(), bytes);
-    // What is below a member belongs to the table too.
+    // The table of a list also depends on the values inside its members.
     data.set_path(["bindings", "7", "role"], "new".into())
         .expect("it is there");
     assert_eq!(data.lookup_bytes(), 0);

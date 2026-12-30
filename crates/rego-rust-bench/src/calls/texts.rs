@@ -1,16 +1,16 @@
-//! Made-up texts in the small languages that built-ins read. Most hold to the
-//! rules, and some break one.
+//! Made-up strings in the small languages that built-in functions read. Most of
+//! them are valid, and some break a rule.
 
 use super::Draw;
 
 type Make = fn(&mut Draw) -> String;
 
-/// Up to `most` pieces, one after another.
+/// Returns up to `most` pieces, joined together.
 fn some(draw: &mut Draw, most: usize, piece: Make) -> String {
     (0..draw.below(most + 1)).map(|_| piece(draw)).collect()
 }
 
-/// Now and then one of these, and mostly nothing.
+/// Returns an item of the list one time in six, and an empty string otherwise.
 fn rarely<'t>(draw: &mut Draw, list: &[&'t str]) -> &'t str {
     if draw.below(6) == 0 {
         draw.of(list)
@@ -19,8 +19,8 @@ fn rarely<'t>(draw: &mut Draw, list: &[&'t str]) -> &'t str {
     }
 }
 
-/// A format of `sprintf`: flags, a width and a precision past what a number
-/// may be, arguments by their place, and every verb.
+/// Returns a format for `sprintf`, with flags, widths and precisions beyond the
+/// allowed range, arguments by position, and most verbs.
 pub fn format(draw: &mut Draw) -> String {
     let verb = |draw: &mut Draw| {
         let mut out = String::from("%");
@@ -41,8 +41,9 @@ pub fn format(draw: &mut Draw) -> String {
     some(draw, 3, verb)
 }
 
-/// A regular expression. The group of cased letters is left out: together with
-/// `(?i)` it ends the evaluation here.
+/// Returns a regular expression. The Unicode class of cased letters is never
+/// used, because our engine ends the evaluation with an error if that class is
+/// combined with `(?i)`.
 pub fn regex(draw: &mut Draw) -> String {
     let flags = rarely(draw, &["(?i)", "(?s)", "(?m)", "(?U)", "(?im)", "(?i-s)"]);
     format!("{flags}{}", either(draw, 0))
@@ -185,7 +186,7 @@ fn escape(draw: &mut Draw) -> &'static str {
     ])
 }
 
-/// What may stand in `[…]`.
+/// Returns a member of a character class (`[…]`).
 fn member(draw: &mut Draw) -> String {
     match draw.below(5) {
         0 | 1 => letter(draw),
@@ -213,7 +214,8 @@ fn member(draw: &mut Draw) -> String {
     }
 }
 
-/// A glob, with the characters that a regular expression would read otherwise.
+/// Returns a glob, including characters that have another meaning in regular
+/// expressions.
 pub fn glob(draw: &mut Draw) -> String {
     fn piece(draw: &mut Draw) -> String {
         draw.of(&[
@@ -260,12 +262,12 @@ pub fn glob(draw: &mut Draw) -> String {
     some(draw, 5, piece)
 }
 
-/// A name of one of few nodes, so that paths meet.
+/// Returns one of only four node names, so that paths meet.
 pub fn node(draw: &mut Draw) -> String {
     draw.of(&["a", "b", "c", "d"]).into()
 }
 
-/// A path to what may be there, or past it.
+/// Returns a path to a place that may or may not exist.
 pub fn path(draw: &mut Draw) -> String {
     some(draw, 4, |draw| {
         draw.of(&["a", "/a", "/b", "/c", "/0", "/1", "/-", "/", "/a~1b", "/~0"])
@@ -273,7 +275,7 @@ pub fn path(draw: &mut Draw) -> String {
     })
 }
 
-/// A duration, with OPA's own units.
+/// Returns a duration, including the units that only OPA has.
 pub fn duration(draw: &mut Draw) -> String {
     let part = |draw: &mut Draw| {
         let digits = draw.of(&[
@@ -300,7 +302,8 @@ pub fn duration(draw: &mut Draw) -> String {
     format!("{}{}", rarely(draw, &["-", "+"]), some(draw, 3, part))
 }
 
-/// A JSON text, with halves of surrogate pairs and numbers written in many ways.
+/// Returns a JSON text, which may be invalid, with halves of surrogate pairs
+/// and with numbers written in many ways.
 pub fn json(draw: &mut Draw) -> String {
     json_at(draw, 0)
 }
@@ -376,7 +379,7 @@ fn json_at(draw: &mut Draw, depth: usize) -> String {
     }
 }
 
-/// The address of a page, whole or in part.
+/// Returns a URL or a part of one.
 pub fn address(draw: &mut Draw) -> String {
     let first = draw.of(&["http://", "https://", "//", "x://", "", ""]);
     let part = |draw: &mut Draw| {
@@ -429,7 +432,7 @@ pub fn address(draw: &mut Draw) -> String {
     format!("{first}{}", some(draw, 4, part))
 }
 
-/// An IPv4 address, with or without the length of a block's prefix.
+/// Returns an IPv4 address, with or without a prefix length. Some are invalid.
 pub fn block4(draw: &mut Draw) -> String {
     let count = [4, 4, 4, 4, 3, 5][draw.below(6)];
     let part = |draw: &mut Draw| {
@@ -468,7 +471,8 @@ fn prefix(draw: &mut Draw) -> &'static str {
     ])
 }
 
-/// An address of either kind, IPv4 written as IPv6 among them.
+/// Returns an IPv4 or IPv6 address, including IPv4 addresses written as IPv6.
+/// Some are invalid.
 pub fn block(draw: &mut Draw) -> String {
     match draw.below(4) {
         0 | 1 => block4(draw),
@@ -482,7 +486,7 @@ pub fn block(draw: &mut Draw) -> String {
     }
 }
 
-/// A version.
+/// Returns a semantic version. Some are invalid.
 pub fn version(draw: &mut Draw) -> String {
     let part = |draw: &mut Draw| {
         draw.of(&[
@@ -515,7 +519,7 @@ pub fn version(draw: &mut Draw) -> String {
     )
 }
 
-/// What may be base64, hexadecimal or a query.
+/// Returns a string that may be base64, hexadecimal, or a query string.
 pub fn encoded(draw: &mut Draw) -> String {
     some(draw, 6, |draw| {
         draw.of(&[
@@ -526,7 +530,7 @@ pub fn encoded(draw: &mut Draw) -> String {
     })
 }
 
-/// An amount with a unit.
+/// Returns an amount with a unit. Either part can be missing or invalid.
 pub fn amount(draw: &mut Draw) -> String {
     let number = draw.of(&[
         "1",

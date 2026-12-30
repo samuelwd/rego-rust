@@ -1,4 +1,5 @@
-//! What a policy can reach and learn: nothing, unless the settings say so.
+//! A policy can't use the network or read runtime information unless the settings
+//! allow it.
 
 use std::fs::write;
 use std::io::{Read as _, Write as _};
@@ -18,7 +19,8 @@ fn a_policy_reaches_and_learns_nothing_by_default() {
         &folder_with("package app\nallow := true\n"),
         &["--query-api", "on"],
     );
-    // The policies above are refused as a whole where the engine doesn't have them.
+    // `POLICY` can't be loaded without these functions, so each one is tried in a
+    // query.
     for query in [
         "opa.runtime()",
         "http.send({\"method\":\"GET\",\"url\":\"http://127.0.0.1:1\"})",

@@ -1,5 +1,5 @@
-// The files of `rego-rust-server`, which is a program and no library: each target
-// of the server includes them as its own.
+// The source files of `rego-rust-server`. The server is a program and not a
+// library, so each of its targets includes these files as its own modules.
 
 #[allow(dead_code, unused_imports)]
 #[path = "../../crates/rego-rust-server/src/answer.rs"]

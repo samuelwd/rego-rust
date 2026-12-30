@@ -1,21 +1,24 @@
-//! What a rule needs of the input, or of a function's arguments, for its body
-//! to hold: read from the steps that every way through the body takes.
+//! Finds the conditions that the input or a function's arguments must meet for a rule's
+//! body to hold. The conditions come from the steps that every path through the body
+//! takes.
 //!
-//! Read, with `x` a path of constant keys below `input` or an argument, a
-//! variable given such a value, or each member of a list there
-//! (`x[_]`, `some v in x`):
+//! In the following list, `c` is a constant. `x` is a path of constant keys below `input`
+//! or an argument, a variable with the value of such a path, or each member of the
+//! value there (`x[_]`, `some v in x`). These statements give a condition:
 //!
-//! - `x == c`, `x = c`, and a constant argument or part of a pattern;
-//! - `x in c`, a constant array, set or object;
-//! - `c in x`;
-//! - `startswith(x, c)`, `endswith(x, c)` and `contains(x, c)`;
-//! - `glob.match(c, d, x)` when `*` is the only sign in `c`, by the text before
-//!   the first or after the last.
+//! - `x == c`, `x = c`, and a constant argument or constant part of a pattern
+//! - `x in c`, where `c` is a constant array, set, or object
+//! - `c in x`
+//! - `startswith(x, c)`, `endswith(x, c)`, and `contains(x, c)`
+//! - `glob.match(c, d, x)` if `*` is the only special character in `c`. The condition
+//!   is the text before the first `*` or after the last.
 //!
-//! Never read: `not`, `!=`, `<` and its like, `every`, `or`, a statement with
-//! `with`, `data`, a key that is no constant, regular expressions, a function
-//! of `x` (`lower(x) == c`), and what comes after a statement that could end
-//! the evaluation with an error.
+//! These never give a condition: `not`, `!=`, `<` and the other order comparisons,
+//! `every`, `or`, a statement with `with`, `data`, a key that isn't a constant, regular
+//! expressions, a function of `x` (`lower(x) == c`), and anything after a call of `print`
+//! or after a statement that could end the evaluation with an error in both modes. After
+//! a statement that could do so only in strict mode, a condition is used only outside
+//! strict mode.
 
 use super::noise::{Listener, Noise};
 use super::{Origin, Place, Want};
@@ -24,30 +27,34 @@ use crate::plan::{Call, Expr, Iter, Key, Op, Pattern, Root, Rule, Slot, Step};
 use crate::value::{Repr, Value};
 use std::collections::HashMap;
 
-/// A rule with more `else`s, or a comparison with more constants, is always
-/// tried: the index would grow by each, and spare little.
+/// `MOST_BRANCHES` limits the number of branches, including the body and its `else`s.
+/// A rule with more branches is always tried. `MOST_WANTS` limits the tests in one
+/// condition. Other conditions of the same rule can still be indexed. Both limits
+/// keep the index small.
 const MOST_BRANCHES: usize = 32;
 const MOST_WANTS: usize = 100;
-/// Longer paths are not followed, so that names for parts of parts of the
-/// input take no more room than they are written with.
+/// The maximum number of keys in a place's path. The limit keeps the paths small if a
+/// policy assigns parts of the input to variables, parts of those to others, and so on.
 const LONGEST_PATH: usize = 32;
-/// A glob or a text searched for that is longer is not indexed.
+/// The maximum length, in bytes, of an indexed glob pattern, and of the text that an
+/// indexed `contains` searches for.
 const LONGEST_GLOB: usize = 256;
 const LONGEST_INNER: usize = 4096;
 
-/// The rule holds only if the value at the place, or one of its members there,
-/// is one of those wanted.
+/// A condition of a rule: the rule can hold only if the value at `place`, or one of the
+/// members if the place has `each`, passes one of the tests in `wants`.
 #[derive(Clone, Debug)]
 pub struct Condition {
     pub place: Place,
     pub wants: Vec<Want>,
-    /// Whether the value is given to a text function, which fails on others.
+    /// Whether the value is passed to a string function, which fails if the value isn't
+    /// a string.
     pub text: bool,
-    /// Whether what comes before it fails in strict mode.
+    /// Whether something before the condition can fail with an error in strict mode.
     pub strict: bool,
 }
 
-/// The conditions of a rule, at most one for each place.
+/// Returns the conditions of a rule, at most one for each place.
 pub fn conditions(rule: &Rule, listener: &mut Listener) -> Vec<Condition> {
     if rule.branches.len() > MOST_BRANCHES {
         return Vec::new();
@@ -82,7 +89,8 @@ pub fn conditions(rule: &Rule, listener: &mut Listener) -> Vec<Condition> {
             }
         }
         let here = best(reader.found);
-        // The rule fails only when its body fails, and then every `else`.
+        // The rule fails only if its body and every `else` fail, so only conditions
+        // that all branches have at the same place are kept.
         all = Some(match all {
             None => here,
             Some(before) => both(before, &here),
@@ -96,7 +104,7 @@ pub fn conditions(rule: &Rule, listener: &mut Listener) -> Vec<Condition> {
     best(found)
 }
 
-/// Keeps for each place the condition that fewest values meet.
+/// Keeps one condition for each place: the one with the lowest [`rank`].
 fn best(found: Vec<Condition>) -> Vec<Condition> {
     let mut places: HashMap<Place, usize> = HashMap::new();
     let mut out: Vec<Condition> = Vec::new();
@@ -113,6 +121,9 @@ fn best(found: Vec<Condition>) -> Vec<Condition> {
     out
 }
 
+/// Orders the conditions at one place from more to less useful. Conditions that work in
+/// strict mode come first, then those with only equality tests, then those with fewer
+/// tests.
 fn rank(condition: &Condition) -> (bool, bool, usize) {
     let loose = |want: &Want| !matches!(want, Want::Equal(_));
     (
@@ -122,7 +133,8 @@ fn rank(condition: &Condition) -> (bool, bool, usize) {
     )
 }
 
-/// The conditions of one `else` or the other: those at a place both look at.
+/// Combines the conditions of two branches, of which either can hold. A place that both
+/// branches test gets a condition with the tests of both. Other places are dropped.
 fn both(before: Vec<Condition>, here: &[Condition]) -> Vec<Condition> {
     let here: HashMap<&Place, &Condition> = here.iter().map(|c| (&c.place, c)).collect();
     let join = |mut one: Condition| {
@@ -137,10 +149,10 @@ fn both(before: Vec<Condition>, here: &[Condition]) -> Vec<Condition> {
 
 struct Reader<'l, 'p> {
     listener: &'l mut Listener<'p>,
-    /// The variables that hold the value at a place, or one of its members.
+    /// The variables whose value is the value at a place, or one of its members.
     slots: HashMap<Slot, Place>,
     found: Vec<Condition>,
-    /// Of the steps read so far.
+    /// How the steps read so far can end the evaluation.
     noise: Noise,
 }
 
@@ -174,7 +186,8 @@ fn known(expr: &Expr) -> Option<Value> {
 impl Reader<'_, '_> {
     fn step(&mut self, step: &Step) {
         let own = self.listener.step(step);
-        // A text function's own failure is seen to when the index is read.
+        // The failure of the string function itself isn't counted for its own
+        // condition: `Table::one` handles it when the index is used.
         let before = self.noise;
         if self.text(step) {
             self.noise = before.max(own);
@@ -245,7 +258,8 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// What the value at the place must be to match.
+    /// Adds the conditions under which the value at the place matches the pattern, and
+    /// records the variables that the pattern gives a value.
     fn pattern(&mut self, place: Place, pattern: &Pattern) {
         match pattern {
             Pattern::Any => {}
@@ -275,7 +289,7 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `x in ["read", "list"]` or `"admin" in x`.
+    /// Reads a membership test, such as `x in ["read", "list"]` or `"admin" in x`.
     fn member(&mut self, call: &Call) {
         let (Callee::Builtin(builtin), [value, among]) = (call.callee, &*call.args) else {
             return;
@@ -326,8 +340,8 @@ impl Reader<'_, '_> {
         self.pattern(place, &iter.out);
     }
 
-    /// Reads a call of a text function with a constant. Answers whether the
-    /// step is one.
+    /// Reads a call of a string function with a constant. Returns `true` if the step is
+    /// such a call and its condition can be used.
     fn text(&mut self, step: &Step) -> bool {
         let Step::Test(Expr::Call(call)) = step else {
             return false;
@@ -344,7 +358,7 @@ impl Reader<'_, '_> {
             }
             ("contains", [value, Expr::Const(Value(Repr::String(text, _)))]) => {
                 let want = match text.len() {
-                    // Every text holds it, and starts with it.
+                    // Every string contains the empty string and starts with it.
                     0 => Some(Want::Starts("".into())),
                     1..=LONGEST_INNER => Some(Want::Holds((**text).into())),
                     _ => None,
@@ -373,8 +387,9 @@ impl Reader<'_, '_> {
     }
 }
 
-/// What a text must start or end with, or be, to match the glob. None when the
-/// glob has another sign than `*`, or is one that `glob.match` refuses.
+/// Returns what a string must start with, end with, or be equal to, to match the glob.
+/// Returns `None` if the glob has a special character other than `*`, is too long, or
+/// has delimiters that `glob.match` doesn't accept.
 fn glob(pattern: &str, delimiters: &Value) -> Option<Want> {
     let single = |item: &Value| item.as_str().is_some_and(|d| d.chars().count() == 1);
     let good = match delimiters {

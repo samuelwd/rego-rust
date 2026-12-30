@@ -1,4 +1,4 @@
-//! Runs a template, as `text/template/exec.go` does.
+//! Runs a template as Go's `text/template/exec.go` does.
 
 use super::MAIN;
 use super::functions::{self, Function};
@@ -8,13 +8,13 @@ use crate::error::{EvalCode, Fault};
 use crate::value::{Repr, Value};
 use std::rc::Rc;
 
-/// How deep templates may run each other. Go stops at 100,000.
+/// How deep templates can call each other. Go's limit is 100,000.
 const MAX_DEPTH: usize = 2000;
 
-/// A value in a template, by Go's types.
+/// A value in a template, by its Go type.
 #[derive(Clone)]
 pub enum Item<'v> {
-    /// No value at all, such as a key that is not there.
+    /// No value, such as a missing key.
     Missing,
     /// JSON's null.
     Null,
@@ -23,7 +23,7 @@ pub enum Item<'v> {
     /// One byte of a text.
     Byte(u8),
     Float(f64),
-    /// A number of the policy, which is its text.
+    /// A number from the policy, as its text.
     Number(Rc<str>),
     Text(&'v str),
     Made(Rc<str>),
@@ -31,8 +31,8 @@ pub enum Item<'v> {
     Map(&'v [(Value, Value)]),
 }
 
-/// Part of an array: `all[start..start + length]`, with nulls past its end
-/// where Go's slice has room for more.
+/// A part of an array: `all[start..start + length]`. `room` is the capacity of
+/// Go's slice. Items after the end of the array are null.
 #[derive(Clone, Copy)]
 pub struct Slice<'v> {
     pub all: &'v [Value],
@@ -56,7 +56,8 @@ impl<'v> From<&'v Value> for Item<'v> {
             Value(Repr::Object(_)) => Item::Map(value.pairs().unwrap_or_default()),
             Value(Repr::Array(_)) | Value(Repr::Set(_)) => {
                 let all = value.items().unwrap_or_default();
-                // What Go's `append` has set aside by then.
+                // An estimate of the capacity of Go's slice: a power of two up
+                // to length 512, and no extra capacity above that.
                 let room = match all.len() {
                     0 => 0,
                     length @ 1..=512 => length.next_power_of_two(),
@@ -94,7 +95,7 @@ impl Item<'_> {
         }
     }
 
-    /// The text it is, a number's too.
+    /// Returns the value's text, also for a number from the policy.
     pub fn text(&self) -> Option<&str> {
         match self {
             Item::Number(text) | Item::Made(text) => Some(text),
@@ -108,7 +109,7 @@ pub fn fail<T>(message: impl Into<String>) -> Result<T, Failure> {
     Err(Failure::Failed(format!("template: {}", message.into())))
 }
 
-/// What a list of nodes says to the loop around it.
+/// How the loop around a list of nodes continues after the list.
 #[derive(PartialEq)]
 enum Next {
     On,
@@ -120,7 +121,7 @@ pub struct Run<'v, 't, 'c> {
     pub context: &'c mut Context,
     templates: &'t Templates<'t>,
     out: String,
-    /// The variables of the template that runs, the latest last.
+    /// The variables of the running template. The newest is last.
     names: Vec<(&'t str, Item<'v>)>,
     depth: usize,
 }
@@ -150,7 +151,8 @@ impl<'v, 't> Run<'v, 't, '_> {
         Ok(())
     }
 
-    /// Counts the making of a text, and checks its size.
+    /// Checks the size of a text that is about to be made, and counts the steps
+    /// for it.
     pub fn made(&mut self, size: usize, new: usize) -> Result<(), Failure> {
         self.context.room(size)?;
         Ok(self.context.tick(1 + new as u64 / 16)?)
@@ -260,12 +262,13 @@ impl<'v, 't> Run<'v, 't, '_> {
         if ran {
             return Ok(Next::On);
         }
-        // As in Go, a `break` here is this loop's.
+        // As in Go, a `break` in the `else` part belongs to this loop.
         let next = self.inner(dot, other)?;
         Ok(if next == Next::Break { Next::On } else { next })
     }
 
-    /// One turn of a loop; false when it was the last.
+    /// Runs one iteration of a loop. Returns `false` on `break` and `true`
+    /// otherwise.
     fn turn(
         &mut self,
         pipe: &'t Pipe<'t>,
@@ -359,8 +362,8 @@ impl<'v, 't> Run<'v, 't, '_> {
         self.value(dot, &command[0], command.len() > 1 || last.is_some())
     }
 
-    /// An operand's value; `given` says whether arguments follow it, which
-    /// nothing but a function takes.
+    /// Returns an operand's value. `given` says whether arguments follow the
+    /// operand, which only a function accepts.
     fn value(
         &mut self,
         dot: &Item<'v>,
@@ -427,7 +430,7 @@ impl<'v, 't> Run<'v, 't, '_> {
         if count < least || count > most {
             return fail(format!("wrong number of args for {}", function.name()));
         }
-        // `and` and `or` stop at the value that settles them.
+        // `and` and `or` stop at the first value that determines the result.
         let stops = match function {
             Function::And => Some(false),
             Function::Or => Some(true),

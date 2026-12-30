@@ -1,4 +1,4 @@
-//! What each `format` asks of a text. An unknown one asks nothing.
+//! The check for each `format`. An unknown format accepts every text.
 
 use super::mail;
 use crate::builtins::gourl::Url;
@@ -59,7 +59,7 @@ fn hostname(text: &str) -> bool {
         })
 }
 
-/// Whether each `{` has a `}` after it.
+/// Returns whether each `{` has a `}` after it.
 fn braces_close(path: &[u8]) -> bool {
     let mut open = false;
     for byte in path {
@@ -72,7 +72,8 @@ fn braces_close(path: &[u8]) -> bool {
     !open
 }
 
-/// `/a/b`, where `~` is written `~0` and a `/` in a name `~1`.
+/// Returns whether the text is a JSON pointer such as `/a/b`. In a name, `~` is
+/// written `~0`, and `/` is written `~1`.
 fn pointer(text: &str) -> bool {
     (text.is_empty() || text.starts_with('/'))
         && text

@@ -1,6 +1,6 @@
-//! A copy of each bundle that was downloaded, in a folder of the settings. A server that
-//! starts while the service gives none can use it. The copy is what the service sent, so
-//! it's checked again as a download is.
+//! Saves a copy of each downloaded bundle in a folder named in the settings. A server that
+//! starts while the bundle service is unavailable can use the copies. A copy has the bytes that
+//! the service sent, and is checked like a download when it's read.
 
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -17,13 +17,14 @@ use crate::download::SHORTEST_WAIT;
 use crate::events::{Event, random, shown};
 use crate::server::Server;
 
-/// A bundle as the service sent it, and when it was written, in seconds since 1970.
+/// A saved bundle as the service sent it, and the time when it was written, in seconds since
+/// 1970.
 pub(crate) struct Copy {
     pub bytes: Vec<u8>,
     pub at: u64,
 }
 
-/// What is still to be written: of each bundle, the newest one alone.
+/// The bundles that are still to be written. Only the newest version of each is kept.
 #[derive(Default)]
 pub(crate) struct ToSave {
     bundles: Mutex<BTreeMap<String, Arc<Vec<u8>>>>,
@@ -41,8 +42,8 @@ impl ToSave {
     }
 }
 
-/// Writes the copies until the process ends. Neither a decision nor a download waits for it,
-/// and a disk that doesn't respond holds up this alone.
+/// Writes the copies until the process ends. Decisions and downloads don't wait for the writes,
+/// so a disk that doesn't respond delays only the copies.
 pub(crate) async fn watch(server: Arc<Server>) {
     let Some((folder, longest)) = (server.config.service.as_ref())
         .and_then(|service| Some((service.persist.clone()?, service.interval)))
@@ -81,7 +82,8 @@ pub(crate) async fn watch(server: Arc<Server>) {
                     }
                 }
                 None => {
-                    // Unless there's a newer one by now.
+                    // A newer version may have been added during the write. That version stays
+                    // in the list.
                     let mut bundles = server.downloads.to_save.bundles();
                     if bundles
                         .get(&name)
@@ -113,7 +115,8 @@ fn path(folder: &Path, name: &str) -> PathBuf {
     folder.join(format!("{name}.tar.gz"))
 }
 
-/// Writes a copy whole or not at all: under another name first.
+/// Writes a copy under a temporary name and then renames it, so that readers never find an
+/// incomplete file.
 fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     let path = path(folder, name);
     let of_path = |error: io::Error| format!("{path:?}: {error}");
@@ -124,7 +127,7 @@ fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
         .map_err(of_path)?;
     is_shared(folder)?;
     remove_unfinished(folder, name).map_err(of_path)?;
-    // The name is new, so another server with the same folder never writes the same file.
+    // The name is random, so two servers that share the folder never write to the same file.
     let number = random().ok_or("internal error")?;
     let new = folder.join(format!("{name}.tar.gz.{number:032x}.new"));
     let write = || {
@@ -142,7 +145,7 @@ fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
         return Err(of_path(error));
     }
     match File::open(folder).and_then(|folder| folder.sync_all()) {
-        // Some network file systems have no such call for a folder.
+        // Some network file systems don't support syncing a folder.
         Err(error)
             if !matches!(
                 error.kind(),
@@ -155,8 +158,8 @@ fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-/// Removes what a server left that ended while it wrote. If another one still writes it, that
-/// one can't rename it, and tries again.
+/// Removes temporary files left by a server that ended during a write. If another server is
+/// still writing the file, its rename fails and it tries again.
 fn remove_unfinished(folder: &Path, name: &str) -> io::Result<()> {
     let beginning = format!("{name}.tar.gz.");
     for entry in fs::read_dir(folder)? {
@@ -177,10 +180,11 @@ fn remove_unfinished(folder: &Path, name: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Whether the group of a folder can write to it. Whoever can write to a folder can rename the
-/// files in it, and so bring back an old copy that the server wrote. So one that anybody can
-/// write is refused, unless it's sticky: then each user can rename only their own files. The
-/// group can have the right to a volume whose files are the server's alone.
+/// Checks who can write to a folder, and returns whether its group can replace the files in it.
+/// Anyone who can write to a folder can rename its files, and so bring back an old copy that
+/// the server wrote. If the folder is sticky, users can rename only their own files. A folder
+/// that everyone can write to is therefore refused unless it's sticky. Group access is allowed,
+/// because a mounted volume may grant it although the files belong to the server alone.
 fn is_shared(folder: &Path) -> Result<bool, String> {
     let refused = |reason: &str| Err(format!("{folder:?}: {reason}"));
     let found = fs::metadata(folder).map_err(|error| format!("{folder:?}: {error}"))?;
@@ -194,17 +198,18 @@ fn is_shared(folder: &Path) -> Result<bool, String> {
     Ok(found.mode() & 0o020 != 0 && !is_sticky)
 }
 
-/// The user that the process runs as.
+/// Returns the user ID that the process uses for file access.
 fn own_user() -> Option<u32> {
-    // In a process with capabilities of its file, `/proc/self` belongs to root, so its user
-    // isn't asked for.
+    // The owner of `/proc/self` isn't used: if the program file has capabilities, that folder
+    // belongs to root.
     let status = fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
     line.split_ascii_whitespace().nth(3)?.parse().ok()
 }
 
-/// Reads a copy, or gives `None` if there is none. One that somebody else can have a hand in is
-/// refused, and so is one of more than `most` bytes.
+/// Reads a copy, or returns `None` if there is none. A copy that another user could have
+/// changed is refused, and so is one of more than `most` bytes. The owner of the copy is
+/// checked only if the process's own user ID can be read.
 pub(crate) fn read(folder: &Path, name: &str, most: usize) -> Result<Option<Copy>, String> {
     let path = path(folder, name);
     let of_path = |error: io::Error| format!("{path:?}: {error}");
@@ -214,7 +219,7 @@ pub(crate) fn read(folder: &Path, name: &str, most: usize) -> Result<Option<Copy
         named => named.map_err(of_path)?,
     };
     is_shared(folder)?;
-    // To open a pipe would wait for its writer.
+    // Opening a named pipe would block until something opens it for writing.
     if !named.is_file() {
         return refused("it isn't a regular file");
     }

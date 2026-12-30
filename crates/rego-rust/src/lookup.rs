@@ -1,26 +1,27 @@
-//! Finds the members of a value that pass an iteration's equalities, without
-//! going through all of them: `some b in data.bindings; b.user == input.user`.
+//! Finds the members of a value that meet an iteration's equality tests without reading
+//! all members. An example is `some b in data.bindings; b.user == input.user`.
 //!
-//! A lookup is a table over one array, object or set, kept in that value
-//! itself. So whatever replaces the value, a `with` or other data, has no table
-//! yet, and the old table goes when the old value does. A change of the value,
-//! or of anything below it, drops its tables (`value::change`).
+//! A lookup uses a hash table over one array, object, or set. The table is stored in that
+//! value itself. If a `with` or other data replaces the value, the new value has no table
+//! yet, and the old table is freed with the old value. A change to the value, or to
+//! anything in it, drops its tables (`value::change`).
 //!
-//! What it gives is a superset of the members that pass, in their order, and
-//! the iteration then does with each what it does in a plain loop. Nothing in
-//! a loop's answers, errors or steps can differ then, as long as no member
-//! that passes is left out: equal values must hash alike. They do, since
-//! `Value`'s hash goes by a number's value and not its text, and by the
-//! members of an array, an object or a set in their order.
+//! A lookup returns a superset of the members that pass the tests, in their order. The
+//! iteration then treats each of them as a plain loop would. The results and errors are
+//! therefore the same as in a loop, provided that no passing member is left out. The steps
+//! are the same too, with one exception that `lower/guards.rs` describes. To leave out no
+//! passing member, equal values must have equal hashes. They do: `Value`'s hash uses a
+//! number's value and not its text, and the members of an array, object, or set in their
+//! order.
 //!
-//! Hashing reads a value in full, and a loop only its first difference. So a
-//! table is made only of members of modest size, and asked only for a value
-//! small beside the list: else ten thousand uses of one long text would be
-//! read ten thousand times, at the cost of a few steps.
+//! Hashing reads a whole value, and a comparison in a loop only reads up to the first
+//! difference. A table is therefore made only if the members have a modest size, and used
+//! only if the wanted value is small compared to the list. Otherwise, one long text that
+//! occurs ten thousand times would be read ten thousand times for the cost of a few steps.
 //!
-//! A table costs about as much as a few loops. So a value gets one once loops
-//! have read `WORTH` times what it holds: the data of many decisions soon, an
-//! input only when the policy goes through it again and again.
+//! Making a table costs about as much as a few loops. A value gets a table once loops
+//! have read `WORTH` times its number of members. Data that many evaluations use reaches
+//! that soon, and an input only if the policy loops over it repeatedly.
 
 use crate::plan::Expr;
 use crate::stop::Stop;
@@ -29,78 +30,88 @@ use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Fewer members than this are gone through sooner than looked up.
+/// The minimum number of members for a lookup. A loop over fewer members is faster.
 pub const FEW: usize = 32;
-/// How often a value's members are read before a table is made of them.
+/// A table is made of a value's members once loops have read `WORTH` times as many members
+/// as the value has. Only loops that read at least [`FEW`] members count.
 const WORTH: u64 = 8;
-/// How many tables one value may have. The policy chooses what is looked up
-/// by, never the input, but many policies may share one value.
+/// The maximum number of tables for one value. The paths to look up by come from the
+/// policy and never from the input, but many policies can share one value.
 const MOST: usize = 8;
-/// How many bytes a member may have, on average, for a table.
+/// The maximum average size, in bytes, of what is hashed for each member of a table.
 const MODEST: usize = 128;
-/// No member.
+/// Marks the end of a chain in a [`Table`].
 const END: u32 = u32::MAX;
 
-/// The keys that lead from a member to what is compared.
+/// The keys that lead from a member to the value that is compared.
 pub type Path = Vec<Value>;
 
-/// What an iteration's members must equal to come through the steps behind it,
-/// as far as that is known before it starts.
+/// The equality tests that an iteration's members must pass, in the iteration itself or
+/// in the steps after it. It has only tests whose other side can be evaluated before the
+/// iteration, or, for `late`, at its first member.
 #[derive(Clone, Debug)]
 pub struct Find {
-    /// Which of the iteration's keys the members are of: its last one that is
-    /// not known.
+    /// The position in the iteration's path of the key whose members are looked up: the
+    /// last key that isn't known.
     pub level: usize,
-    /// What the member's own key must be.
+    /// The value that the member's own key must be equal to.
     pub key: Option<Expr>,
-    /// The paths in a member, the late one last, and what must be there. The
-    /// late one has its value further down.
+    /// The paths in a member to the compared values. If `late` is set, its path is the
+    /// last.
     pub paths: Vec<Path>,
+    /// What the value at each path must be equal to. The value for the path of `late` is
+    /// in `late`.
     pub values: Vec<Expr>,
     pub late: Option<Late>,
-    /// How many keys every path begins with that belong to the reference
-    /// itself: in the data given these find more (`Value::step`). 0 when none of
-    /// them is a key that does.
+    /// How many keys at the start of every path belong to the reference itself. In the
+    /// data given to the evaluation, such a key can match in more ways than in other
+    /// values (`Value::step`). 0 if that makes no difference for these keys.
     pub given: usize,
 }
 
-/// A comparison with a rule's value, which is evaluated when the first member
-/// comes to it.
+/// A comparison with the value of a rule. The rule is evaluated when the first member
+/// reaches the comparison.
 #[derive(Clone, Debug)]
 pub struct Late {
     pub value: Expr,
-    /// Whether it is on the left, and so evaluated before the member's side is
-    /// known to have a value.
+    /// Whether the rule is on the left side. It is then evaluated even if the member's
+    /// side turns out to be undefined.
     pub left: bool,
 }
 
-/// The tables of one value, one for each set of paths asked for.
+/// The tables of one value, as a linked list with one entry for each combination of paths
+/// and `given`.
 #[derive(Debug, Default)]
 pub struct Lookups(OnceLock<Box<Kept>>);
 
 #[derive(Debug)]
 struct Kept {
     paths: Vec<Path>,
-    /// How many keys of each path are steps in the data given.
+    /// How many keys at the start of each path are steps in the data given to the
+    /// evaluation. See [`Find::given`].
     given: usize,
-    /// How many members loops have read in vain for want of the table.
+    /// How many members loops have read that would have used a table with these paths.
+    /// This decides when the table is made.
     read: AtomicU64,
     table: OnceLock<Table>,
     next: Lookups,
 }
 
-/// Chains of members by the hash of what is compared, each in order.
+/// A hash table of members, keyed by the hash of the compared values. Members with the
+/// same bucket form a chain, in ascending order.
 #[derive(Debug)]
 pub struct Table {
-    /// Of its own for each table, so that nobody can choose members that all
-    /// share a chain.
+    /// Seeded randomly for each table, so that nobody can choose members that all have
+    /// the same chain.
     hasher: RandomState,
+    /// The first member of each bucket's chain, or `END`.
     first: Box<[u32]>,
+    /// For each member, the next member of its chain, or `END`.
     next: Box<[u32]>,
 }
 
-/// The value at a path below a member. The first `given` steps go through the
-/// data given (`Value::step`).
+/// Returns the value at a path in a member. The first `given` keys follow the rules for
+/// the data given to the evaluation (`Value::step`).
 pub fn at<'v>(value: &'v Value, path: &'v [Value], given: usize) -> Option<&'v Value> {
     path.iter().enumerate().try_fold(value, |value, (at, key)| {
         let data = at < given;
@@ -108,7 +119,7 @@ pub fn at<'v>(value: &'v Value, path: &'v [Value], given: usize) -> Option<&'v V
     })
 }
 
-/// The steps to count before the value is compared with the members of `list`.
+/// Returns the steps to count before the value is compared with the members of `list`.
 pub fn reading(wanted: &Value, list: &Value) -> u64 {
     if let Value(Repr::Set(_)) = list {
         return wanted.finding(list.count());
@@ -116,8 +127,8 @@ pub fn reading(wanted: &Value, list: &Value) -> u64 {
     wanted.reading().saturating_mul(list.count() as u64)
 }
 
-/// Whether `list` has the value among its members, as `x in list` asks, and
-/// the steps that the plain search counts for it (`builtins::collections`).
+/// Returns whether the value is a member of `list`, as in `x in list`, and the number of
+/// steps that the plain search counts for the test (`builtins::collections`).
 pub fn member(wanted: &Value, list: &Value, stop: &Stop) -> (bool, u64) {
     if let Value(Repr::Set(_)) = list {
         return (list.get(wanted).is_some(), 0);
@@ -144,7 +155,7 @@ fn among<'v>(
     member: impl Fn(usize) -> &'v Value,
     stop: &Stop,
 ) -> bool {
-    // The one path there is: to the member itself.
+    // The only path is the empty one, which leads to the member itself.
     const ITSELF: &[Path] = &[Path::new()];
     let lookups = list.lookups().filter(|_| fits(count));
     if let Some(table) = lookups.and_then(|l| l.find(ITSELF, 0))
@@ -166,7 +177,7 @@ fn among<'v>(
 }
 
 impl Lookups {
-    /// The table for these paths, if there is one.
+    /// Returns the table for these paths, if it exists.
     pub fn find(&self, paths: &[Path], given: usize) -> Option<&Table> {
         let mut kept = self.0.get();
         while let Some(one) = kept {
@@ -178,8 +189,8 @@ impl Lookups {
         None
     }
 
-    /// Notes that a loop read so many of the value's members, and makes the
-    /// table when that has been worth it.
+    /// Records that a loop read `read` of the value's `count` members, and makes the table
+    /// once loops have read enough members.
     pub fn note<'v>(
         &self,
         (paths, given): (&[Path], usize),
@@ -188,7 +199,7 @@ impl Lookups {
         member: impl Fn(usize) -> &'v Value,
         stop: &Stop,
     ) {
-        // Too little to be worth the counting.
+        // So few members aren't worth counting.
         if read < FEW {
             return;
         }
@@ -209,15 +220,17 @@ impl Lookups {
             }
             let worth = count as u64 * WORTH;
             let before = kept.read.fetch_add(read as u64, Ordering::Relaxed);
-            // One thread alone passes the mark. The others go on with their
-            // loops and never wait for it.
+            // Only one thread crosses the threshold and makes the table. The others
+            // continue with their loops and never wait.
             if before < worth && before + read as u64 >= worth {
-                // Nobody else sets it, nor tries again when there can be none.
+                // No other thread sets the table. If the members are too large for a
+                // table, `read` stays above the threshold, so nobody tries again.
                 match Table::new(paths, given, count, member, stop) {
                     Some(table) => {
                         let _ = kept.table.set(table);
                     }
-                    // Another evaluation makes it when it has read as much.
+                    // This evaluation has to stop. A later one makes the table after as
+                    // much reading.
                     None if stop.is_due() => kept.read.store(0, Ordering::Relaxed),
                     None => {}
                 }
@@ -226,7 +239,8 @@ impl Lookups {
         }
     }
 
-    /// What the tables hold beside the value itself, in bytes.
+    /// Counts the bytes in the `Kept` records and their bucket and link arrays.
+    /// Excludes the value itself and the heap allocations for the paths.
     #[cfg(any(test, feature = "unstable"))]
     pub fn bytes(&self) -> usize {
         self.0.get().map_or(0, |kept| {
@@ -239,7 +253,8 @@ impl Lookups {
 }
 
 impl Table {
-    /// `None` when the members are too large, or the evaluation has to stop.
+    /// Makes a table of the members. Returns `None` if the members are too large, or if
+    /// the evaluation has to stop.
     fn new<'v>(
         paths: &[Path],
         given: usize,
@@ -248,14 +263,14 @@ impl Table {
         stop: &Stop,
     ) -> Option<Table> {
         let hasher = RandomState::new();
-        // A value this long does not fit in memory; were there one, its table
-        // is empty and never asked, as `fits` says.
+        // A value with more than `u32::MAX` members would get an empty table, which is
+        // never used, because `fits` is false for such a value.
         let count = u32::try_from(count).unwrap_or(0);
         let mut left = MODEST * count as usize;
         let mut first = vec![END; (count as usize).next_power_of_two()].into_boxed_slice();
         let mut next = vec![END; count as usize].into_boxed_slice();
-        // From the last to the first, each put before its chain: so a chain
-        // has its members in order.
+        // Goes from the last member to the first and puts each at the start of its chain,
+        // so each chain is in ascending order.
         for place in (0..count).rev() {
             if place % (1 << 14) == 0 && stop.is_due() {
                 return None;
@@ -267,7 +282,8 @@ impl Table {
                 match at(member, path, given) {
                     Some(value) if small(value, &mut left) => value.hash(&mut state),
                     Some(_) => return None,
-                    // A member without the path passes no comparison there.
+                    // A member that doesn't have the path can't pass the comparison, so
+                    // the table leaves it out.
                     None => whole = false,
                 }
             }
@@ -284,7 +300,8 @@ impl Table {
         })
     }
 
-    /// The members that can have these values at the paths, in order.
+    /// Returns the positions of the members that can have these values at the paths, in
+    /// order. A returned member can have other values, because hashes can collide.
     pub fn members<'v>(&self, values: impl Iterator<Item = &'v Value>) -> Members<'_> {
         let mut state = self.hasher.build_hasher();
         values.for_each(|value| value.hash(&mut state));
@@ -295,15 +312,15 @@ impl Table {
     }
 }
 
-/// Whether what is looked for is small, by itself and beside a list of so many
-/// members. To compare it with a member then counts no step of its own.
+/// Returns whether the wanted values are small, both in absolute terms and compared to
+/// the number of members. Comparing such a value with a member doesn't count any steps.
 pub fn is_small<'v>(mut wanted: impl Iterator<Item = &'v Value>, count: usize) -> bool {
     let mut left = count.saturating_mul(4);
     wanted.all(|value| value.reading() == 0 && small(value, &mut left))
 }
 
-/// Takes about the bytes of a value from what is left, and stops when there is
-/// no more.
+/// Subtracts the approximate size of a value, in bytes, from `left`. Returns `false` if
+/// the value is larger than `left`.
 fn small(value: &Value, left: &mut usize) -> bool {
     let own = match value {
         Value(Repr::Null) | Value(Repr::Bool(_)) => 1,
@@ -327,7 +344,7 @@ fn chain_of(hash: u64, count: usize) -> usize {
     hash as usize & (count.next_power_of_two() - 1)
 }
 
-/// Whether a value with so many members may have a table.
+/// Returns whether a value with this many members can have a table.
 pub fn fits(count: usize) -> bool {
     count >= FEW && u32::try_from(count).is_ok_and(|count| count < END)
 }
@@ -342,7 +359,7 @@ impl Iterator for Members<'_> {
     #[inline]
     fn next(&mut self) -> Option<usize> {
         let at = self.at as usize;
-        // Past the end for `END`.
+        // `END` is past the end of `next`, so `get` returns `None`.
         self.at = *self.next.get(at)?;
         Some(at)
     }
@@ -378,7 +395,8 @@ mod tests {
 
     #[test]
     fn each_table_hashes_in_its_own_way() {
-        // Whoever knew the hash could choose members that share one chain.
+        // With a predictable hash, an attacker could choose members that all have the
+        // same chain.
         let list = numbers(100);
         let table = || {
             Table::new(
@@ -407,7 +425,7 @@ mod tests {
             )
             .is_none()
         );
-        // To read them all would take many times that.
+        // Reading all the texts would take many times longer.
         assert!(start.elapsed().as_secs() < 5);
         assert!(!is_small(std::iter::once(&long), 1000));
         assert!(is_small(

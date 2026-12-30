@@ -1,5 +1,5 @@
-//! Who is let in when many come at once: the threads for evaluations, and the queue
-//! before them.
+//! Limits how many requests are evaluated at the same time: the threads for evaluations,
+//! and the queue for them.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -11,17 +11,17 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use crate::events::Refusal;
 use crate::shares::{Share, Shares, Who};
 
-/// The threads of one listener, and the places before them.
+/// The threads of one listener, and the queue for them.
 pub(crate) struct Gate {
-    /// A place for each request that is evaluated or waits for a thread.
+    /// One permit for each request that is evaluated or waits for a thread.
     places: Arc<Semaphore>,
-    /// How many of these each client that is authenticated has.
+    /// The number of these places that each authenticated client has.
     shares: Arc<Shares>,
     threads: Arc<Threads>,
 }
 
-/// What a request holds while it's evaluated. It goes with the work, which goes on for a
-/// moment if the client hangs up.
+/// What a request holds while it is evaluated. This value moves along with the work,
+/// which continues for a moment after the client disconnects.
 pub(crate) struct Turn {
     _place: OwnedSemaphorePermit,
     _share: Option<Share>,
@@ -29,19 +29,21 @@ pub(crate) struct Turn {
 }
 
 impl Turn {
-    /// The long calls of the client. Some can go on without a thread of this server.
+    /// Returns the limit for the client's long calls. Such a call can continue after its
+    /// request has given back its thread.
     pub fn long_calls(&self) -> LongCalls {
         self.thread.long_calls.clone()
     }
 }
 
-/// How many long calls one client may have at once beside one for each thread, so that
-/// two that it has left behind take nothing from its evaluations. The engine has room for
-/// 16, or for 4 for each core, so with 4 threads it takes 3 clients to fill it.
+/// The number of long calls that one client may have in addition to one for each thread.
+/// With these, two abandoned calls don't use up the calls that the client's evaluations
+/// need. The engine has room for 16 calls, or for 4 for each core if that is more, so
+/// with 4 threads it takes at least 3 clients to fill it.
 const LONG_CALLS: usize = 2;
 
-/// The long calls of all clients together, those of every gate and every version of the
-/// policies among them.
+/// The long calls of all clients together, across all gates and all versions of the
+/// policies.
 #[derive(Clone)]
 pub(crate) struct AllCalls {
     calls: LongCalls,
@@ -49,17 +51,20 @@ pub(crate) struct AllCalls {
 }
 
 impl AllCalls {
-    /// While calls run that nobody waits for, all together may take so many bytes.
+    /// `bytes` is the maximum memory of all long calls together while abandoned ones are
+    /// running.
     pub fn new(bytes: u64) -> Self {
         AllCalls {
-            // The engine and each client have a limit on their number.
+            // The number of calls isn't limited here, because the engine and each client
+            // have their own limits.
             calls: LongCalls::new(usize::MAX).with_bytes(bytes),
             bytes,
         }
     }
 
-    /// Those of a client: at most so many, and half of the memory, so that others can go
-    /// on whatever one leaves behind.
+    /// Returns the limits for one client: at most `most` calls, and half of the memory
+    /// while one of its abandoned calls is running. So one client can't use up the memory
+    /// for abandoned calls.
     fn of_client(&self, most: usize) -> LongCalls {
         LongCalls::new(most)
             .with_bytes(self.bytes / 2)
@@ -77,7 +82,8 @@ impl Gate {
         }
     }
 
-    /// Waits for a thread, if the queue has a place. `in_queue` is called once it has.
+    /// Waits for a thread if the queue has a place. `in_queue` is called when the request
+    /// has a place.
     pub async fn enter<'w>(
         &self,
         who: &'w Who,
@@ -97,7 +103,7 @@ impl Gate {
             .map_err(|_| Refusal::QueueIsFull)?;
         in_queue();
         let thread = tokio::time::timeout(most, self.threads.next(who)).await;
-        // Only the time can end this.
+        // Only the time limit can end the wait without a thread.
         let Ok(Some(thread)) = thread else {
             return Err(Refusal::WaitedTooLong);
         };
@@ -109,37 +115,38 @@ impl Gate {
     }
 }
 
-/// The threads for evaluations. Clients that wait get them in turn, one each, and not in
-/// the order of their requests, or a client with many slow requests would keep all others
-/// waiting behind them.
+/// The threads for evaluations. Waiting clients get them in turn, one thread each, and
+/// not in the order of their requests. Otherwise, a client with many slow requests would
+/// make all others wait.
 struct Threads(Mutex<Turns>);
 
 struct Turns {
     threads: usize,
-    /// Nobody waits as long as there's one.
+    /// As long as a thread is free, no request waits.
     free: usize,
-    /// Counts the requests that came and the threads that were given to those who waited.
+    /// Counts the requests that arrived and the threads that were given back. The order
+    /// of the clients is based on this count.
     count: u64,
-    /// How many requests can wait at once, and more.
+    /// At least the number of requests that can wait at the same time.
     places: usize,
-    /// How many long calls a client may have at once.
+    /// The number of long calls that a client may have at the same time.
     most: usize,
     calls: AllCalls,
-    /// Clients with a thread, a request that waits, or a call that nobody waits for and
-    /// that still runs.
+    /// Clients that have a thread, a waiting request, or an abandoned call that is still
+    /// running.
     clients: HashMap<Who, OfClient>,
 }
 
 struct OfClient {
     threads: usize,
-    /// When it was given a thread, or when it began to wait if that was later, by
-    /// [`Turns::count`].
+    /// When the client last got a thread, or when it began to wait if that was later.
+    /// This is a value of [`Turns::count`].
     last: u64,
     waiting: VecDeque<oneshot::Sender<Thread>>,
     long_calls: LongCalls,
 }
 
-/// A thread that a client has, until this is dropped.
+/// A thread that a client has. It is given back when this value is dropped.
 struct Thread {
     threads: Arc<Threads>,
     who: Who,
@@ -182,13 +189,15 @@ impl Threads {
                 None
             } else {
                 own.drop_gone();
-                // Those that have gone from behind one that waits. No more than `places`
-                // wait, so this happens once in so many requests at most.
+                // Removes requests that no longer wait but are behind one that does. At
+                // most `places` requests wait, so this happens at most once in that many
+                // requests.
                 if own.waiting.len() >= 2 * places {
                     own.waiting.retain(|waits| !waits.is_closed());
                 }
-                // One that comes back starts behind all who wait, like a new one. Else a
-                // client could pass them again and again by ending a request before the next.
+                // A client that returns starts behind all waiting clients, as a new
+                // client does. Otherwise, a client could overtake the others again and
+                // again by finishing each request before it sends the next.
                 if own.waiting.is_empty() {
                     own.last = count;
                 }
@@ -212,7 +221,7 @@ impl Threads {
         }
     }
 
-    /// Takes a thread back, and gives it to the next one.
+    /// Takes a thread back, and gives it to the next waiting request.
     fn give_back(self: &Arc<Self>, who: &Who) {
         let next = {
             let mut turns = self.turns();
@@ -230,20 +239,23 @@ impl Threads {
             next
         };
         if let Some((who, long_calls, give)) = next {
-            // If the one who waited has just gone, dropping this gives it back again.
+            // If that request has just stopped waiting, the thread is dropped, which
+            // gives it back again.
             drop(give.send(self.of(&who, long_calls)));
         }
     }
 }
 
 impl Turns {
-    /// The request that waits longest, of the client that was given a thread, or began to
-    /// wait, before all others. So a client waits for one turn of each other one at most,
-    /// also while it has a slow request on another thread. It has one more after this.
+    /// Returns the next request to get a thread. It is the oldest request of the client
+    /// that has waited longest since it last got a thread or began to wait. So a client
+    /// waits for at most one turn of each other client, even while it has a slow request
+    /// on another thread. The thread is already counted for the client when this returns.
     ///
-    /// From three threads on, a client that has all but one comes after all others. Else
-    /// one with slow requests would hold every thread, and the others would wait for them.
-    /// With two threads this would keep a client with one slow request from its turns.
+    /// With three or more threads, a client that has all threads but one comes after all
+    /// others. Otherwise, a client with slow requests could hold every thread while the
+    /// others wait. With two threads, this rule would keep a client with one slow request
+    /// from getting its turns.
     fn take_next(&mut self) -> Option<(Who, LongCalls, oneshot::Sender<Thread>)> {
         self.clients.retain(|_, own| {
             own.drop_gone();
@@ -274,8 +286,8 @@ impl OfClient {
         }
     }
 
-    /// Drops the first requests that wait no longer, as their time is over or their client
-    /// has hung up.
+    /// Removes requests from the front of the queue that no longer wait because their
+    /// time is over or their client has disconnected.
     fn drop_gone(&mut self) {
         while self.waiting.front().is_some_and(oneshot::Sender::is_closed) {
             self.waiting.pop_front();
@@ -324,7 +336,7 @@ mod tests {
         ));
     }
 
-    /// Each has a turn, however many requests one has.
+    /// Each client gets a turn, however many requests another client has.
     #[tokio::test]
     async fn a_client_with_many_requests_waits_for_others() {
         let threads = Arc::new(Threads::new(2, 6, &AllCalls::new(1)));
@@ -332,7 +344,7 @@ mod tests {
         let long = Duration::from_secs(60);
         let first = threads.next(&many).await.unwrap();
         let second = threads.next(&many).await.unwrap();
-        // Polled in this order.
+        // The requests start to wait in this order.
         let mut waits: Vec<_> = [&many, &many, &many, &few]
             .map(|who| Box::pin(tokio::time::timeout(long, threads.next(who))))
             .into();
@@ -344,14 +356,14 @@ mod tests {
         drop(second);
         assert!(futures_now(&mut waits[1]).is_none());
         let few = futures_now(&mut waits[3]).unwrap();
-        // The next one has gone, and leaves its turn to the last.
+        // The next request has stopped waiting, so the last one gets its turn.
         drop(waits.remove(1));
         drop(few);
         let last = futures_now(&mut waits[1]).unwrap();
         assert_eq!(threads.turns().free, 0);
         drop((third, last));
         assert!(threads.turns().free == 2 && threads.turns().clients.is_empty());
-        // One that has gone after it got its turn gives it back.
+        // A request that stops waiting after it got a thread gives the thread back.
         let held = [
             threads.next(&many).await.unwrap(),
             threads.next(&many).await.unwrap(),
@@ -363,7 +375,7 @@ mod tests {
         assert!(threads.turns().free == 2 && threads.turns().clients.is_empty());
     }
 
-    /// The others end each request before they send the next.
+    /// The other clients finish each request before they send the next.
     #[tokio::test]
     async fn a_client_waits_for_one_turn_of_each_other() {
         let threads = Arc::new(Threads::new(1, 9, &AllCalls::new(1)));
@@ -380,7 +392,7 @@ mod tests {
             let next = turn % names.len();
             running = futures_now(&mut waits[next]);
             assert!(running.is_some(), "turn {turn} went to another client");
-            // The client before it is back by now.
+            // The previous client has sent its next request by now.
             let before = (turn + names.len() - 1) % names.len();
             if turn > 0 {
                 waits[before] = start(&names[before]);
@@ -389,7 +401,7 @@ mod tests {
         }
     }
 
-    /// A client that always has a slow request on a thread has its turns too.
+    /// A client that always has a slow request on one thread still gets its turns.
     #[tokio::test]
     async fn a_client_with_a_slow_request_has_its_turn() {
         let threads = Arc::new(Threads::new(2, 6, &AllCalls::new(1)));
@@ -416,7 +428,7 @@ mod tests {
         panic!("the others had more than a turn each");
     }
 
-    /// One client's slow requests hold all threads but one while others wait.
+    /// The slow requests of one client hold all threads but one while others wait.
     #[tokio::test]
     async fn a_thread_is_left_for_others() {
         let threads = Arc::new(Threads::new(4, 20, &AllCalls::new(1)));
@@ -439,7 +451,7 @@ mod tests {
             waits[turn % 2] = start(&others[turn % 2]);
             assert!(futures_now(&mut waits[turn % 2]).is_none());
         }
-        // It may have one more again once one of its own has ended.
+        // The client may get another thread after one of its own requests has ended.
         held.pop();
         assert!(futures_now(&mut more[0]).is_some());
     }
@@ -459,8 +471,9 @@ mod tests {
         assert!(threads.turns().clients[&who].waiting.len() <= 12);
     }
 
-    /// While a call runs that a client has left, its others have half of the memory. The
-    /// calls of all clients together have the whole.
+    /// While an abandoned call of a client is running, all calls of the client together,
+    /// including that one, can use half of the memory. The calls of all clients together
+    /// can use all of it.
     #[test]
     fn a_client_has_half_of_the_memory() {
         let policy = r#"package t
@@ -475,7 +488,7 @@ whole := count(yaml.unmarshal(concat("", [input.list, input.list, input.list])))
             if last >> 31 == 0 { '0' } else { '1' }
         };
         let bits: String = (0..1 << 20).map(|_| bit()).collect();
-        // It counts with 124 MB, and the search with some more than 5.
+        // The list counts as 124 MB, and the search as slightly more than 5 MB.
         let list = "- 1\n".repeat(255_000);
         let input = Value::object(vec![
             ("bits".into(), bits.into()),
@@ -496,7 +509,8 @@ whole := count(yaml.unmarshal(concat("", [input.list, input.list, input.list])))
         let (one, other) = (all.of_client(100), all.of_client(100));
         let long = Duration::from_secs(600);
         assert_eq!(ask("half", &one, long), None);
-        // The pattern is kept, and the second call is the search.
+        // The first call compiles the pattern, which the engine keeps. The second call is
+        // the search.
         for _ in 0..100 {
             if one.running() == 0 {
                 let ended = ask("search", &one, Duration::from_millis(500));

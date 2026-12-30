@@ -1,7 +1,7 @@
-//! The evaluator looks some loops up in a table. Here it answers made-up
-//! loops, again and again on the same data, and must end each time as its
-//! plain loop does: the same values as they are written, in the same order,
-//! the same error, after the same steps.
+//! The evaluator uses lookup tables for some loops. Here it evaluates made-up
+//! loops repeatedly on the same data. Each evaluation must end exactly as the
+//! plain loop does: with the same values, written the same way and in the same
+//! order, or with the same error, and after the same number of steps.
 
 use rego_rust::{Engine, Limits, Options, Value, json};
 use rego_rust_bench::calls::Draw;
@@ -14,7 +14,8 @@ fn plain(options: &Options) -> Options {
     options.clone().with_plain(true)
 }
 
-/// The fewest steps the plain loop does not end at.
+/// Returns the smallest step limit at which the evaluation doesn't end with
+/// `budget_exceeded`.
 fn steps(run: impl Fn(u64) -> String) -> u64 {
     let (mut low, mut high) = (0, 10_000_000);
     while low < high {
@@ -77,13 +78,15 @@ fn a_lookup_ends_as_the_plain_loop_does() {
         }
         tables += usize::from(data.lookup_bytes() > 0);
     }
-    // Were the rules refused, or without an answer, the test would say nothing.
+    // If most rules were refused or had no answer, the test would prove
+    // nothing.
     println!("{loaded} rules, {answered} with an answer, {failed} with an error");
     assert!(loaded > 2000 && answered > 1200 && failed > 50);
     assert_eq!(tables, usize::try_from(SEEDS).unwrap_or(0));
 }
 
-/// Many evaluations at once over one value that has no table yet.
+/// Many evaluations run at the same time on one value that has no lookup table
+/// yet.
 #[test]
 fn evaluations_at_once_share_a_table() {
     let mut draw = Draw::new(77);

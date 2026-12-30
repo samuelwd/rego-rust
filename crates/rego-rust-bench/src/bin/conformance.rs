@@ -1,16 +1,17 @@
-//! Runs OPA's cases on our engine and on regorus.
+//! Runs OPA's cases on our engine and optionally on regorus.
 //!
-//! `REGO_CASES` names the folder of cases (`v1/test/cases/testdata/v1` in
-//! OPA's repository at v1.22.2). Without it only our own cases run
-//! (`cases/ours`), and this says so.
+//! `REGO_CASES` names the folder of cases (`v1/test/cases/testdata/v1` in OPA's
+//! repository at v1.22.2). If it is unset, only our own cases (`cases/ours`)
+//! run, and the program says that it skipped OPA's.
 //!
-//! `docs/known-mismatches.txt` lists the cases our engine is known to miss. A
-//! mismatch not in it, a listed one that now passes or misses in another way,
-//! and a listed one that is no case any more all fail the run.
+//! `docs/known-mismatches.txt` lists the cases that our engine is known to
+//! fail, each with its verdict. The run fails if a mismatch is not in the list,
+//! if a listed case now passes or has another verdict, or if a listed case no
+//! longer exists. `--show` and `--list` don't check this.
 //!
-//! Options: `--regorus` compares regorus too; `--show <text>` prints what each
-//! engine made of the cases whose id or note holds the text; `--list` prints
-//! every mismatch in the list's form.
+//! Options: `--regorus` also compares regorus; `--show <text>` prints the
+//! answers of both engines to the cases whose id or note contains the text;
+//! `--list` prints every mismatch in the format of the list.
 
 use rego_rust_bench::cases::{self, Case, Want};
 use rego_rust_bench::engines::{self, Answer, Verdict, judge};
@@ -18,7 +19,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// How many cases OPA v1.22.2 has. Another number means other cases.
+/// The number of cases in OPA v1.22.2. A folder with another number holds other
+/// cases.
 const CASES: usize = 2400;
 
 type Tally = BTreeMap<Verdict, usize>;
@@ -95,7 +97,8 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Runs the cases that are ours and not OPA's (`cases/ours`), counted apart.
+/// Runs our own cases (`cases/ours`), which are counted apart from OPA's.
+/// Returns whether all of them passed.
 fn own_cases() -> bool {
     let cases = match cases::load(&cases::ours_dir()) {
         Ok(cases) => cases,
@@ -177,7 +180,7 @@ fn table<'c>(name: &str, results: impl Iterator<Item = (&'c Case, Verdict)>) {
     let names = kinds.map(|k| format!("{:>11}", k.name())).join(" ");
     println!("\n{name}\n{:34} {names}", "folder");
     for (folder, tally) in &folders {
-        // A folder all of whose cases pass says nothing more.
+        // A folder is listed only if at least one of its cases doesn't pass.
         if tally.len() > 1 || !tally.contains_key(&Verdict::Passed) {
             println!("{folder:34} {}", line(tally));
         }
@@ -189,7 +192,8 @@ fn known_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/known-mismatches.txt")
 }
 
-/// Compares the mismatches with the list, and counts the differences.
+/// Compares the mismatches with the list, and returns the number of
+/// differences.
 fn check(results: &[(&Case, Verdict, Answer)]) -> usize {
     let text = std::fs::read_to_string(known_path()).unwrap_or_default();
     let mut known: BTreeMap<&str, &str> = BTreeMap::new();

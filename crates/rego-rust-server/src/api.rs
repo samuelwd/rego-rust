@@ -1,5 +1,7 @@
-//! What requests of OPA's Data, Query, and Health APIs are answered with. All of
-//! it runs on a thread for evaluations, with the policies and data of one moment.
+//! Answers requests of OPA's Data, Query, Policy, and Health APIs, and passes AuthZEN
+//! requests on. All of this runs on a thread for evaluations. Each request uses the
+//! policies and data as they were at one moment. Only a change asks the policy for access
+//! again if they are different by then.
 
 use std::io::Write as _;
 use std::pin::Pin;
@@ -32,12 +34,12 @@ use crate::target::{Parameters, Route};
 use crate::world::{World, below, misreads, without_system};
 use crate::writes;
 
-/// A request, with everything that its answer depends on.
+/// A request, with everything that its answer depends on except the policies and data.
 pub(crate) struct Ask {
     pub peer: Arc<Peer>,
-    /// `None` if the settings ask for no authentication.
+    /// `None` if the client isn't authenticated.
     pub client: Option<Client>,
-    /// Counts the requests of this process.
+    /// The number of the request, counted within this process.
     pub number: u64,
     pub method: Method,
     pub headers: HeaderMap,
@@ -45,14 +47,14 @@ pub(crate) struct Ask {
     pub parameters: Parameters,
     pub body: Vec<u8>,
     pub start: Instant,
-    /// Ends the evaluations once the client has gone.
+    /// Cancels the evaluations when the client disconnects.
     pub cancel: Cancel,
-    /// Those of the client.
+    /// Limits the long calls of this client.
     pub long_calls: LongCalls,
 }
 
 impl Ask {
-    /// Who asks, for the audit log.
+    /// Returns who sent the request, for the audit log.
     pub fn caller(&self) -> Caller<'_> {
         Caller {
             peer: &self.peer,
@@ -62,16 +64,16 @@ impl Ask {
     }
 }
 
-/// What came of a request.
+/// The result of handling a request here.
 pub(crate) enum Done {
     Answer(Answer),
-    /// `system.authz` lets it in, and what it asks for needs no evaluation.
+    /// `system.authz` allows the request, and the answer needs no evaluation.
     Allowed,
 }
 
 const OF_BODY: &str = "body contains malformed input document";
 
-/// What is known of an evaluation, by OPA's names.
+/// Metrics of a request, under OPA's names.
 #[derive(Default)]
 pub(crate) struct Timers(pub Vec<(&'static str, u64)>);
 
@@ -91,18 +93,20 @@ pub(crate) struct Work {
     pub ask: Ask,
     pub options: Options,
     pub timers: Timers,
-    /// `None` without an audit log.
+    /// The decision's ID. `None` if there is no audit log, or if the answer isn't a
+    /// decision.
     pub id: Option<RecordId>,
-    /// Records of a batch that were left out, as others need the room.
+    /// The number of records of a batch that were left out because others need the room.
     pub omitted: u64,
-    /// The bytes of the inputs and results that its records have.
+    /// The bytes of the inputs and results in the request's records.
     pub copied: u64,
-    /// When the masks of all its records must be done. `None` before the first.
+    /// When the masking of all its records must be finished. `None` before the first
+    /// record.
     pub masks_end: Option<Instant>,
 }
 
-/// Answers a request for a route, or gives the answer to one that has none once the
-/// policy for access has seen it.
+/// Answers a request. If `route` is an error, the policy for access still checks the
+/// request before that answer is returned, and a refusal comes first.
 pub(crate) fn run(server: &Arc<Server>, mut ask: Ask, route: Result<Route, Answer>) -> Done {
     let config = &server.config;
     let limits = Limits::default()
@@ -115,14 +119,15 @@ pub(crate) fn run(server: &Arc<Server>, mut ask: Ask, route: Result<Route, Answe
         .with_long_calls(ask.long_calls.clone());
     let world = server.files.current.world();
     let refuse = |refused: Refused| Done::Answer(refused.answer());
-    // Without all policies and data, a rule can be undefined that would refuse.
+    // While policies or data are missing, a rule that would refuse a request can be
+    // undefined.
     let is_decision = ask.peer.side == Side::Main || config.is_authorized;
     if is_decision && !world.policies.are_complete {
         return refuse(Refused::incomplete());
     }
 
     let start = Instant::now();
-    // The policy for access sees it too, so it's read first.
+    // The document is read first because the policy for access sees it too.
     let document = match read(server, &mut ask, route.as_ref().ok()) {
         Ok(document) => document,
         Err(refused) => return refuse(refused),
@@ -142,7 +147,8 @@ pub(crate) fn run(server: &Arc<Server>, mut ask: Ask, route: Result<Route, Answe
             ask.peer.place.forget();
             return refuse(refused);
         }
-        // The policy may let anybody ask for the health.
+        // The policy may let anybody ask for the health, so such a request doesn't prove
+        // anything about the client.
         if !matches!(route, Ok(Route::Health | Route::HealthRule(_))) {
             ask.peer.place.recognize(ask.client.as_ref());
         }
@@ -197,7 +203,8 @@ pub(crate) fn run(server: &Arc<Server>, mut ask: Ask, route: Result<Route, Answe
     })
 }
 
-/// Reads the document of a `POST`. Other bodies come later or not at all.
+/// Reads the document of a `POST`. The bodies of other methods are read later or not at
+/// all.
 fn read(server: &Server, ask: &mut Ask, route: Option<&Route>) -> Result<Option<Value>, Refused> {
     let is_query = match route {
         Some(Route::Query) => true,
@@ -211,7 +218,8 @@ fn read(server: &Server, ask: &mut Ask, route: Option<&Route>) -> Result<Option<
     let config = &server.config;
     let Written { gzip, yaml } = Written::of(&ask.headers);
     let mut bytes = std::mem::take(&mut ask.body);
-    // It's gone when the document is read, long before the response is sent.
+    // The memory for the decompressed body. It is released at the end of this function,
+    // long before the response is sent.
     let mut _held = None;
     if gzip && !bytes.is_empty() {
         let payer = server.payer(&ask.peer, ask.client.as_ref());
@@ -244,7 +252,7 @@ fn read(server: &Server, ask: &mut Ask, route: Option<&Route>) -> Result<Option<
     Ok(value)
 }
 
-/// Compresses the body of an answer, if that's worth it and the client can read it.
+/// Compresses the body of an answer if it is long enough and the client accepts gzip.
 fn packed(server: &Server, answer: Answer, ask: &Ask) -> Answer {
     if !accepts_gzip(&ask.headers) {
         return answer;
@@ -269,7 +277,7 @@ fn packed(server: &Server, answer: Answer, ask: &Ask) -> Answer {
     Response::from_parts(parts, Full::new(body_of(packed, held)))
 }
 
-/// The bytes of a body that is there as a whole.
+/// Returns the bytes of a body that is completely in memory.
 pub(crate) fn whole(body: &Full<Bytes>) -> Bytes {
     let mut copy = body.clone();
     match Pin::new(&mut copy).poll_frame(&mut Context::from_waker(Waker::noop())) {
@@ -278,7 +286,7 @@ pub(crate) fn whole(body: &Full<Bytes>) -> Bytes {
     }
 }
 
-/// Whether a client names gzip among what it can read (RFC 9110, section 12.5.3).
+/// Returns whether the client accepts gzip by name (RFC 9110, section 12.5.3).
 fn accepts_gzip(headers: &HeaderMap) -> bool {
     let values = headers
         .get_all(ACCEPT_ENCODING)
@@ -301,17 +309,17 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
     })
 }
 
-/// Names a decision in the log to the client.
+/// The response header with the decision's ID in the log.
 pub(crate) const DECISION_ID: &str = "decision-id";
 
 impl Work {
-    /// Begins another decision for the same request.
+    /// Prepares for another decision of the same request.
     pub fn next_decision(&mut self) {
-        // How long reading took stays.
+        // Only the time for reading the request is kept.
         self.timers.0.truncate(1);
     }
 
-    /// The error of a request whose time is up, or whose client is gone.
+    /// Returns an error if the request's time is up or its client has disconnected.
     pub fn ended(&self) -> Option<Refused> {
         let options = &self.options;
         let is_late = options.deadline.is_some_and(|end| Instant::now() >= end);
@@ -319,15 +327,15 @@ impl Work {
         (is_late || is_gone).then(Refused::cancelled)
     }
 
-    /// The value at a path, and `None` if it's undefined.
+    /// Returns the value at a path, or `None` if it's undefined.
     pub fn value(
         &mut self,
         path: &[String],
         input: Option<&Value>,
     ) -> Result<Option<Value>, Refused> {
         let start = Instant::now();
-        // The type checker refuses some paths below rules. As in OPA, that isn't
-        // the client's fault.
+        // The type checker refuses some paths below rules. As in OPA, this is an internal
+        // error and not the client's fault.
         let (query, was_there) = self.world.policies.query(path).map_err(|error| {
             Refused::internal(format!(
                 "1 error occurred: {}: {}",
@@ -349,7 +357,8 @@ impl Work {
         Ok(value
             .filter(|_| !misreads(&self.world.data, path.iter()))
             .and_then(|value| below(value, path))
-            // What decides about access isn't part of the answer for everything, as in OPA.
+            // As in OPA, a request for all of `data` doesn't return `data.system`, which
+            // decides about access.
             .map(|value| {
                 if path.is_empty() {
                     without_system(&value)
@@ -359,13 +368,14 @@ impl Work {
             }))
     }
 
-    /// The text of a value, within the limit for responses.
+    /// Returns the JSON text of a value, or an error if it's over the limit for
+    /// responses.
     fn text(&self, value: &Value) -> Result<String, Refused> {
         let most = self.server.config.response_bytes as u64;
         json::to_json_within(value, most).map_err(|_| too_large(most))
     }
 
-    /// An answer with a JSON text, laid out as the client asks.
+    /// Returns an answer with a JSON text, formatted as the client asks.
     fn answer(&self, status: StatusCode, mut text: String) -> Result<Answer, Refused> {
         let most = self.server.config.response_bytes;
         if self.ask.parameters.is_on("pretty") {
@@ -395,12 +405,13 @@ impl Work {
         Ok(answer)
     }
 
-    /// `metrics`, as JSON.
+    /// Returns `metrics` as JSON.
     fn metrics(&mut self) -> String {
         self.timers.add("timer_server_handler_ns", self.ask.start);
         let mut metrics = self.timers.0.clone();
         metrics.sort_unstable();
-        // The last of two is of the later moment.
+        // If a metric was added twice, only the larger value is kept, which was measured
+        // later.
         metrics.reverse();
         metrics.dedup_by_key(|(name, _)| *name);
         metrics.reverse();
@@ -411,7 +422,8 @@ impl Work {
         format!("{{{}}}", members.join(","))
     }
 
-    /// `provenance`, as JSON: the version of this server, and the bundles.
+    /// Returns `provenance` as JSON: the version of this server, and the revisions of the
+    /// bundles.
     fn provenance(&self) -> String {
         let bundles = self.world.policies.bundles.iter().map(|bundle| {
             let revision = quoted(bundle.revision.as_deref().unwrap_or_default());
@@ -428,8 +440,8 @@ impl Work {
         }
     }
 
-    /// `GET` and `POST` of `/v1/data`. An undefined decision has no `result`, so
-    /// that it can be told from `false`.
+    /// `GET` and `POST` of `/v1/data`. If the decision is undefined, the answer has no
+    /// `result`, so clients can distinguish it from `false`.
     fn data(&mut self, path: &[String], document: Option<Value>) -> Result<Answer, Refused> {
         let most = self.options.limits.size;
         let mut warning = "";
@@ -462,7 +474,8 @@ impl Work {
         };
         self.options.strict = self.ask.parameters.is_on("strict-builtin-errors");
         let result = self.value(path, input.as_ref());
-        // The text first: a result that can't be sent is an error in the log too.
+        // The text is made before the decision is recorded, because a result over the
+        // size limit must be recorded as an error.
         let result = result.and_then(|value| {
             Ok((
                 value.as_ref().map(|value| self.text(value)).transpose()?,
@@ -505,8 +518,8 @@ impl Work {
         self.answer(StatusCode::OK, all)
     }
 
-    /// `POST` of `/v0/data` and `/`: the body is the input, and the answer is the
-    /// value alone.
+    /// `POST` of `/v0/data` and `/`. The body is the input, and the answer is only the
+    /// value.
     fn old_data(&mut self, path: &[String], document: Option<Value>) -> Result<Answer, Refused> {
         let input = document.unwrap_or_else(Value::null);
         let found = self
@@ -540,7 +553,7 @@ impl Work {
         self.answer(StatusCode::OK, text)
     }
 
-    /// `/v1/query`. A client can evaluate what it likes there, within the limits.
+    /// `/v1/query`. A client can evaluate any query here, within the limits.
     fn query(&mut self, document: Option<Value>) -> Result<Answer, Refused> {
         let (text, input) = match &document {
             None => {
@@ -612,8 +625,9 @@ impl Work {
         self.answer(StatusCode::OK, format!("{{{}}}", members.join(",")))
     }
 
-    /// Asks the policy for access again if there was a change since. Changes wait for each
-    /// other, and one of them can take the right for the next.
+    /// Asks the policy for access again if the policies or data have changed since the
+    /// first time. Changes run one after another, and an earlier one can remove the
+    /// permission for a later one.
     fn is_still_allowed(&self, now: &World) -> Result<(), Refused> {
         if !self.server.config.is_authorized || std::ptr::eq(now, &*self.world) {
             return Ok(());
@@ -635,7 +649,7 @@ impl Work {
         if !self.ask.parameters.is_on("metrics") || answer.status() != StatusCode::NO_CONTENT {
             return Ok(answer);
         }
-        // It's no decision, and has no ID.
+        // This answer isn't about a decision, so it has no decision ID.
         self.id = None;
         let metrics = self.metrics();
         self.answer(StatusCode::OK, format!("{{\"metrics\":{metrics}}}"))
@@ -643,7 +657,7 @@ impl Work {
 
     /// `GET` on `/v1/policies`.
     fn policies(&mut self, id: Option<&str>) -> Result<Answer, Refused> {
-        // It's no decision, and has no ID.
+        // This answer isn't about a decision, so it has no decision ID.
         self.id = None;
         let value = policies::read(&self.world.policies, id)?;
         let text = self.text(&value)?;
@@ -666,7 +680,7 @@ impl Work {
 
     /// `/health/<rule>`, which asks `data.system.health.<rule>`.
     fn health(&mut self, rule: &str) -> Result<Answer, Refused> {
-        // Nobody records health.
+        // Health checks aren't recorded, so the answer has no decision ID.
         self.id = None;
         let path = ["system", "health", rule].map(str::to_owned);
         let state = json::parse(r#"{"plugins_ready":true,"plugin_state":{}}"#).ok();

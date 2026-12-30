@@ -1,4 +1,4 @@
-//! Go's `big.Float`, as far as Rego's arithmetic shows it.
+//! An implementation of Go's `big.Float`, limited to what Rego's arithmetic needs.
 
 use super::{Digits, Number, PRECISION, pow10};
 use num_bigint::BigInt;
@@ -6,8 +6,8 @@ use num_integer::Integer;
 use num_traits::{One, Signed, Zero};
 use std::cmp::Ordering;
 
-/// A binary floating-point value, `mantissa * 2^exponent`: what Go's
-/// `big.Float` is, with its rounding (to nearest, ties to even).
+/// A binary floating-point value with magnitude `mantissa * 2^exponent` and sign given by
+/// `negative`. Like Go's `big.Float`, it rounds to the nearest value, with ties to even.
 #[derive(Clone, Debug)]
 pub struct Float {
     pub negative: bool,
@@ -25,7 +25,7 @@ impl Float {
             },
             Number(Digits::Big(b)) => {
                 let mut value = Float::from_decimal(&b.mantissa(), b.exponent(), PRECISION);
-                // Of `-0` too.
+                // The text also has the sign of `-0`, which the mantissa doesn't.
                 value.negative = b.text().starts_with('-');
                 value
             }
@@ -62,7 +62,7 @@ impl Float {
         Float::ratio(negative, &mantissa, &pow10(-exponent), 0, precision)
     }
 
-    /// `(top / bottom) * 2^exponent`, rounded.
+    /// Returns `(top / bottom) * 2^exponent`, rounded to `precision` bits.
     pub fn ratio(
         negative: bool,
         top: &BigInt,
@@ -70,7 +70,8 @@ impl Float {
         exponent: i64,
         precision: u64,
     ) -> Float {
-        // Enough bits for the quotient, and one sticky bit for what is left.
+        // The quotient gets more bits than `precision`, and one more bit that is set if
+        // there is a remainder, so that `round_to` rounds correctly.
         let want = precision + 2 + bottom.bits();
         let shift = want.saturating_sub(top.bits());
         let (quotient, rest) = (top << shift).div_rem(bottom);
@@ -162,8 +163,9 @@ impl Float {
         if self.negative { -whole } else { whole }
     }
 
-    /// The number OPA makes of a `big.Float`: whole values written in full,
-    /// others as Go's `%g` with the fewest digits that read back the same.
+    /// Converts the value to a number with the same text as in OPA. An integer is written
+    /// with all its digits. Any other value is written as with Go's `%g`, with the fewest
+    /// digits that identify the value.
     pub fn to_number(&self, precision: u64) -> Number {
         if self.mantissa.is_zero() {
             return if self.negative {
@@ -188,23 +190,25 @@ impl Float {
         if whole {
             return Number::whole(text);
         }
-        // `go_g` writes JSON.
+        // This can't fail, because the text from `go_g` is a valid JSON number.
         Number::any(&text).unwrap_or(Number(Digits::Int(0)))
     }
 
-    /// The shortest digits that identify the value among its neighbours at
-    /// this precision, and where the decimal point goes (Go's `roundShortest`).
+    /// Returns the shortest digits that distinguish the value from its neighbors at this
+    /// precision, and the position of the decimal point (Go's `roundShortest`).
     pub fn shortest(&self, precision: u64) -> (String, i64) {
-        // Neighbours are at half a unit of the last place: work in quarters.
+        // The interval that rounds to this value extends half a unit of the last place in
+        // both directions. Two more bits make its ends integers.
         let pad = precision.saturating_sub(self.mantissa.bits());
         let mantissa: BigInt = &self.mantissa << pad;
         let exponent = self.exponent - i64::try_from(pad).unwrap_or(0) - 2;
         let inclusive = mantissa.is_even();
         let value: BigInt = &mantissa << 2u8;
         let upper = &value + 2;
-        // Go takes the same room below a power of two, where there is half.
+        // As in Go, the interval has the same size below a power of two, although the next
+        // smaller value is only half as far away there.
         let lower = &value - 2;
-        // As one ratio: everything times `scale_top / scale_bottom`.
+        // `value`, `lower`, and `upper` have to be multiplied by `top_scale / bottom`.
         let (mut top_scale, mut bottom) = if exponent >= 0 {
             (
                 BigInt::one() << u64::try_from(exponent).unwrap_or(0),
@@ -216,7 +220,8 @@ impl Float {
                 BigInt::one() << u64::try_from(-exponent).unwrap_or(0),
             )
         };
-        // Find `point`: value = 0.d1d2d3... * 10^point.
+        // Estimates `point`, for which the value is 0.d1d2d3... * 10^point, and then
+        // corrects the estimate.
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let mut point =
             ((exponent as f64 + value.bits() as f64) * std::f64::consts::LOG10_2).ceil() as i64;
@@ -238,7 +243,8 @@ impl Float {
         let mut digits = BigInt::zero();
         let mut power = BigInt::one();
         loop {
-            // One more digit of the value, cut; then see which way may round.
+            // Adds one more digit of the value. The loop ends if the digits so far, rounded
+            // down or up, are in the interval.
             power *= 10;
             let (cut, rest) = (&value * &power).div_rem(&bottom);
             digits.clone_from(&cut);
@@ -266,7 +272,8 @@ impl Float {
             }
         }
         let written = digits.to_string();
-        // Rounding 0.99 up gives 1.00: one digit more, one place further.
+        // Rounding up can add a digit, as from 0.99 to 1.00. The decimal point then moves by
+        // one place.
         let places = power.to_string().len() - 1;
         point += i64::try_from(written.len()).unwrap_or(0) - i64::try_from(places).unwrap_or(0);
         let trimmed = written.trim_end_matches('0');
@@ -274,8 +281,9 @@ impl Float {
     }
 }
 
-/// Go's `%g` with the shortest digits: an exponent below -4 or from 21 is Go's
-/// rule for `float64`; for `big.Float` the upper bound is 6 digits.
+/// Formats the shortest digits as Go's `%g` does for a `big.Float`. The text uses an
+/// exponent below -4 or from 6 onward. Go's JSON encoding of a `float64` uses 21 as its
+/// upper threshold.
 fn go_g(digits: &str, point: i64) -> String {
     let exponent = point - 1;
     if !(-4..6).contains(&exponent) {

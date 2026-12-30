@@ -10,20 +10,22 @@ use std::time::Duration;
 /// The servers to ask, each as `host:port`.
 #[derive(Clone, Debug, Default)]
 pub struct Servers {
-    /// One for each folder. The cases of a folder without one are skipped.
+    /// The server for each folder. The cases of a folder without a server are
+    /// skipped.
     pub folders: BTreeMap<Folder, String>,
-    /// Where `PUT`, `PATCH` and `DELETE` go, when it isn't the server itself.
+    /// The servers for `PUT`, `PATCH`, and `DELETE`, if they aren't the ones in
+    /// `folders`.
     pub admin: BTreeMap<Folder, String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// Every case has to have OPA's answer, whatever its kind, and OPA's
-    /// wording. For OPA itself.
+    /// Every case needs OPA's answer with OPA's wording, whatever its kind.
+    /// This is for checking OPA itself.
     pub strict: bool,
     /// Shuffles the cases that don't depend on others.
     pub seed: Option<u64>,
-    /// Only the cases whose name, or whose area's name, contains this.
+    /// Runs only the cases whose name or area contains this text.
     pub only: Option<String>,
     /// How long to wait for one answer.
     pub patience: Duration,
@@ -42,15 +44,16 @@ impl Default for Options {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    /// OPA's answers.
+    /// Every answer equals OPA's.
     Same,
-    /// Other answers to the end, within what the case allows.
+    /// Some answers differ from OPA's, within the limits of the case.
     Allowed,
-    /// A refusal that the case allows.
+    /// The server refused the request, as the case allows.
     Refused,
-    /// Other answers: every difference, with the number of the step.
+    /// Other answers: every difference in the first step that has any, with the
+    /// number of the step.
     Differs(Vec<String>),
-    /// No server with the case's folder.
+    /// There is no server for the case's folder.
     Skipped,
 }
 
@@ -62,7 +65,7 @@ pub struct Judged<'a> {
 }
 
 impl Judged<'_> {
-    /// Whether the outcome counts against the server.
+    /// Returns whether the outcome counts as a failure of the server.
     #[must_use]
     pub fn fails(&self, strict: bool) -> bool {
         match self.outcome {
@@ -73,7 +76,8 @@ impl Judged<'_> {
     }
 }
 
-/// Runs the cases once, and returns the outcome of each in the order they ran.
+/// Runs the cases once, and returns the outcome of each in the order in which
+/// they ran.
 #[must_use]
 pub fn run<'a>(areas: &'a [Area], servers: &Servers, options: &Options) -> Vec<Judged<'a>> {
     let chosen = order(areas, options);
@@ -85,8 +89,8 @@ pub fn run<'a>(areas: &'a [Area], servers: &Servers, options: &Options) -> Vec<J
     chosen.into_iter().map(judge).collect()
 }
 
-/// The chosen cases: first those that don't depend on others, shuffled when
-/// there is a seed, then the others as they stand in the files.
+/// Returns the chosen cases. The cases that don't depend on others come first,
+/// shuffled if there is a seed. The others follow in the order of the files.
 #[must_use]
 pub fn order<'a>(areas: &'a [Area], options: &Options) -> Vec<(&'a Area, &'a Case)> {
     let all = areas
@@ -106,7 +110,7 @@ pub fn order<'a>(areas: &'a [Area], options: &Options) -> Vec<(&'a Area, &'a Cas
     free
 }
 
-/// A number under `end`, by SplitMix64.
+/// Returns a random number below `end`, generated with SplitMix64.
 fn below(state: &mut u64, end: usize) -> usize {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut mixed = *state;
@@ -130,13 +134,13 @@ fn judge(case: &Case, servers: &Servers, options: &Options) -> Outcome {
         if step.answers.is_empty() {
             found.push("no recorded answer".to_string());
         }
-        // One request that is sent many times has one recorded answer.
+        // A request that is sent many times has one recorded answer.
         let expected = step.answers.iter().cycle();
         for (expected, got) in expected.zip(&answers) {
             let mut one = differences(expected, got, options.strict);
             if !one.is_empty() && !options.strict {
-                // What comes after a refusal may differ because of it, and what
-                // came before may not.
+                // Answers after a refusal may differ because of it, so the case
+                // ends here. Answers before the refusal must not differ.
                 if found.is_empty() && case.allow == Some(Allow::Refusal) && refuses(got) {
                     return Outcome::Refused;
                 }
@@ -176,8 +180,8 @@ fn judge(case: &Case, servers: &Servers, options: &Options) -> Outcome {
     }
 }
 
-/// Whether an answer says clearly that the server doesn't do what was asked:
-/// a status from 400 to 499, or 501, with a code and a message.
+/// Returns whether an answer counts as a refusal of the request: a status from
+/// 400 to 499, or 501, with a code and a message.
 fn refuses(got: &Received) -> bool {
     let says = |json: &serde_json::Value, name| {
         json.get(name)
@@ -191,10 +195,11 @@ fn refuses(got: &Received) -> bool {
             .is_some_and(|json| says(&json, "code") && says(&json, "message"))
 }
 
-/// Records the answers of a server into a case.
+/// Records a server's answers in a case.
 ///
 /// # Errors
-/// When the server doesn't answer, or gives two answers to one request.
+/// If the server doesn't answer, or gives different answers to the same
+/// request.
 pub fn record(case: &mut Case, servers: &Servers, options: &Options) -> Result<(), String> {
     let mut client = Client::new(case, servers, options.patience).ok_or("no server for it")?;
     for place in 0..case.steps.len() {
@@ -227,7 +232,8 @@ pub fn record(case: &mut Case, servers: &Servers, options: &Options) -> Result<(
     Ok(())
 }
 
-/// The connections of one case: the requests to one address share one.
+/// The connections of one case. Requests to the same address share a
+/// connection, except those of `raw` and `at_once`.
 struct Client<'a> {
     host: &'a str,
     admin: &'a str,
@@ -249,8 +255,8 @@ impl<'a> Client<'a> {
         })
     }
 
-    /// Takes a step: the answers, and for `raw` whether the server then closed
-    /// the connection.
+    /// Sends a step's requests and returns the answers. For `raw`, the second
+    /// value says whether the server then closed the connection.
     fn take(&mut self, step: &Step) -> Result<Taken, String> {
         match (&step.request, &step.raw) {
             (Some(request), _) => match step.at_once {

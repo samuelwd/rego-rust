@@ -1,11 +1,13 @@
-//! Graphs as objects: each key a node, its value the nodes it leads to.
+//! Graphs as objects: each key is a node, and its value lists the nodes that it
+//! leads to.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/graph>
 
 use super::{Context, Failure, Out, list, object};
 use crate::value::Value;
 use std::collections::HashSet;
 
-/// The nodes that one leads to, if it is in the graph.
+/// Returns the nodes that `node` leads to, or `None` if `node` isn't in the
+/// graph.
 fn edges<'v>(
     context: &mut Context,
     graph: &'v Value,
@@ -35,8 +37,9 @@ pub fn reachable(context: &mut Context, args: &[Value]) -> Out {
     Ok(context.set(found.into_iter().cloned().collect())?)
 }
 
-/// Every path that goes on until it ends or meets itself, as OPA follows them:
-/// a start that leads to itself is on its path twice.
+/// Returns paths from start nodes present in the graph. A path ends at a
+/// node without edges or just before a missing or repeated node. As in OPA,
+/// a start node that leads directly to itself appears twice on that path.
 pub fn reachable_paths(context: &mut Context, args: &[Value]) -> Out {
     object(args, 0)?;
     let mut paths = Paths {
@@ -63,13 +66,13 @@ pub fn reachable_paths(context: &mut Context, args: &[Value]) -> Out {
 
 struct Paths<'v> {
     graph: &'v Value,
-    /// The nodes from the start to here.
+    /// The nodes from the start to the current node.
     path: Vec<&'v Value>,
     out: Vec<Value>,
 }
 
 impl<'v> Paths<'v> {
-    /// The path ends here.
+    /// Adds the current path to the results.
     fn end(&mut self, context: &mut Context) -> Result<(), Failure> {
         context.tick(self.path.len() as u64)?;
         context.grow(self.path.len() as u64 * 24)?;

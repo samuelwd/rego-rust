@@ -1,4 +1,5 @@
-//! What ends an evaluation from outside: a caller's word, or a time.
+//! Ends evaluations from outside, through cancellation or a deadline, and limits the long calls
+//! that can continue after an evaluation has ended.
 
 use crate::Options;
 use crate::error::{EvalCode, Fault, LoadCode, LoadError, Location};
@@ -65,8 +66,8 @@ impl Cancel {
 /// find a place among those of the [`Engine`](crate::Engine).
 ///
 /// Clones share one count. Set a clone in the [`Options`](crate::Options) of every
-/// evaluation for the same caller, also with different engines. It counts requests,
-/// lookups, and [calls that can't be
+/// evaluation for the same caller, also with different engines. It counts HTTP
+/// requests run on separate threads, name lookups, and [calls that can't be
 /// interrupted](https://github.com/samuelwd/rego-rust/blob/main/docs/reference.md#cancellation)
 /// until they end, abandoned ones included. One more ends the evaluation with
 /// [`EvalCode::Busy`](crate::EvalCode::Busy). An evaluation runs
@@ -147,7 +148,7 @@ impl LongCalls {
         self.places.taken.lock().map_or(0, |taken| taken.running)
     }
 
-    /// Takes a place for a call of so many bytes here and in all totals.
+    /// Reserves a place for a call that needs `bytes` of memory, here and in every `total`.
     fn place(&self, bytes: u64, places: &mut Vec<Place>) -> Result<(), Fault> {
         let taken = self.places.free(self.most, bytes, self.bytes);
         places.push(taken.map_err(|full| match full {
@@ -164,7 +165,7 @@ pub(crate) fn busy(message: String) -> Fault {
     Fault::new(EvalCode::Busy, message)
 }
 
-/// What may stop an evaluation, and how much it may leave behind.
+/// What can stop an evaluation, and the limits on the long calls that it can leave running.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Stop {
     pub cancel: Option<Cancel>,
@@ -181,8 +182,9 @@ impl Stop {
         }
     }
 
-    /// The places of a call of so many bytes among the caller's own, if those have a
-    /// limit. The error has [`EvalCode::Busy`].
+    /// Reserves the places for a call that needs `bytes` of memory in the caller's own limits
+    /// ([`LongCalls`]), if there are any. If a limit is reached, the error has
+    /// [`EvalCode::Busy`].
     pub fn own_places(&self, bytes: u64) -> Result<Vec<Place>, Fault> {
         let mut places = Vec::new();
         if let Some(calls) = &self.calls {
@@ -195,13 +197,13 @@ impl Stop {
         self.cancel.is_some() || self.deadline.is_some()
     }
 
-    /// Whether another thread may stop the evaluation.
+    /// Returns whether another thread can cancel the evaluation.
     #[cfg(feature = "network")]
     pub fn has_cancel(&self) -> bool {
         self.cancel.is_some()
     }
 
-    /// Whether the evaluation has to end now.
+    /// Returns whether the evaluation is cancelled or past its deadline.
     pub fn is_due(&self) -> bool {
         self.cancel.as_ref().is_some_and(Cancel::is_cancelled)
             || self.deadline.is_some_and(|end| Instant::now() >= end)
@@ -219,14 +221,15 @@ impl Stop {
         Fault::new(EvalCode::Cancelled, "the evaluation was cancelled")
     }
 
-    /// So much time, or what is left of it before the deadline.
+    /// Returns `time`, or the time left before the deadline if that is shorter.
     pub fn within(&self, time: Duration) -> Duration {
         let left = |end: Instant| end.saturating_duration_since(Instant::now());
         self.deadline.map_or(time, |end| time.min(left(end)))
     }
 
-    /// Waits so long for something, in short turns when another thread can say
-    /// to stop. `turn` waits for no longer than it is told, and gives what came.
+    /// Waits for a result for up to `time`, or until the evaluation has to stop. `turn` waits for
+    /// up to the duration that it gets, and returns the result if there is one. If another
+    /// thread can cancel the evaluation, `turn` is called repeatedly with short durations.
     pub fn wait<T>(
         &self,
         time: Duration,
@@ -251,7 +254,8 @@ impl Stop {
     }
 }
 
-/// Looks at a stop while a query is prepared, once for so many terms or tokens.
+/// Checks whether to stop while a policy or query is prepared. To keep the checks cheap, only one
+/// in 1,000 calls looks at the [`Stop`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Watch {
     stop: Stop,
@@ -267,7 +271,7 @@ impl Watch {
         }
     }
 
-    /// Whether to end now. Once it is, it stays so.
+    /// Returns whether the work has to end. After the first `true`, this always returns `true`.
     #[inline]
     pub fn is_due(&self) -> bool {
         const TURN: u32 = 1000;
@@ -286,7 +290,8 @@ impl Watch {
         Ok(())
     }
 
-    /// The same at once, between two passes over everything.
+    /// Checks the [`Stop`] on every call, unlike [`Watch::check`]. For use between two passes over
+    /// the whole policy or query.
     pub fn check_now(&self) -> Result<(), LoadError> {
         if self.due.get() || self.stop.is_due() {
             return Err(Watch::error());
@@ -301,8 +306,8 @@ impl Watch {
     }
 }
 
-/// How much of an engine's work goes on that nothing interrupts: look-ups of names,
-/// requests or long calls. An evaluation that ends meanwhile leaves it behind.
+/// Counts the running work of one kind that can't be interrupted: name lookups, requests, or long
+/// calls. If an evaluation ends before such work does, the work continues and still counts.
 #[derive(Debug, Default)]
 pub(crate) struct Places {
     taken: Mutex<Taken>,
@@ -312,24 +317,24 @@ pub(crate) struct Places {
 #[derive(Debug, Default)]
 struct Taken {
     running: usize,
-    /// How many of them nobody waits for.
+    /// How many of the running ones are abandoned, so that no evaluation waits for them.
     abandoned: usize,
-    /// About what all of them may take.
+    /// An estimate of the memory in bytes that all running ones can use.
     bytes: u64,
 }
 
-/// Why there is no place.
+/// The limit because of which there is no place.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Full {
     Places,
     Bytes,
 }
 
-/// One such work's place, given back when it is dropped.
+/// The place of one piece of work in [`Places`]. Dropping it frees the place.
 pub(crate) struct Place {
     places: Arc<Places>,
     bytes: u64,
-    /// Changed under the lock of the places alone.
+    /// Only changed while `places` is locked.
     state: Arc<State>,
 }
 
@@ -339,7 +344,7 @@ struct State {
     is_abandoned: AtomicBool,
 }
 
-/// Tells a place that nobody waits for its work any more.
+/// Marks the work in a place as abandoned when no evaluation waits for it anymore.
 pub(crate) struct Waiting(Arc<Places>, Arc<State>);
 
 impl Place {
@@ -361,7 +366,8 @@ impl Waiting {
 }
 
 impl Places {
-    /// Waits until fewer than `most` are taken, for so long at most, and takes one.
+    /// Waits for up to `time` until fewer than `most` places are taken, and takes one. Returns
+    /// `None` if there is no free place in time, or if the evaluation has to stop.
     #[cfg(feature = "network")]
     pub fn place(self: &Arc<Self>, most: usize, stop: &Stop, time: Duration) -> Option<Place> {
         stop.wait(time, |time| {
@@ -386,11 +392,12 @@ impl Places {
         }
     }
 
-    /// A place for work that is not to wait for others: an error at once when `most`
-    /// are taken, or when it would hold more than `most_bytes` together with them.
+    /// Takes a place without waiting. Fails if `most` places are taken, or if all work together
+    /// would use more than `most_bytes`.
     ///
-    /// The bytes count only while there is abandoned work. Without it, there is no more
-    /// work than evaluations, and an evaluation within its own limits always goes on.
+    /// The limit on bytes applies only while there is abandoned work. Otherwise, each
+    /// evaluation has at most one piece of work, and an evaluation within its own limits is
+    /// never refused because of the memory of others.
     pub fn free(self: &Arc<Self>, most: usize, bytes: u64, most_bytes: u64) -> Result<Place, Full> {
         let mut taken = self.taken.lock().map_err(|_| Full::Places)?;
         if taken.running >= most {
@@ -402,12 +409,13 @@ impl Places {
         Ok(self.take(&mut taken, bytes))
     }
 
-    /// Runs what nothing interrupts on a thread of its own, which is left behind
-    /// when the evaluation is stopped meanwhile. The thread has a place until it
-    /// ends, so that no more than `most` go on, whether somebody waits for them or
-    /// not. While all are taken this is an error at once: who waited would do so
-    /// for as long as the calls of others take. `bytes` is about what it may take in
-    /// memory, with the copies of its arguments that `run` owns.
+    /// Runs a call that can't be interrupted on a separate thread. If the evaluation is stopped
+    /// before the call ends, the call is abandoned and the thread continues.
+    ///
+    /// The call keeps its place until `run` returns or panics, so at most `most` calls run at a
+    /// time, including abandoned ones. If all places are taken, this fails at once, because
+    /// waiting could take as long as the calls of others. `bytes` is an estimate of the memory
+    /// that the call can use, including the copies of its arguments that `run` owns.
     pub fn apart<T: Send + 'static>(
         self: &Arc<Self>,
         most: usize,
@@ -424,7 +432,8 @@ impl Places {
         let thread = thread::Builder::new().name("rego call".into());
         let spawned = thread.spawn(move || {
             let made = catch_unwind(AssertUnwindSafe(run));
-            // Before the evaluation goes on, which may need a place again.
+            // The places are freed before the result is sent, because the evaluation then
+            // continues and can need a place again.
             drop(places);
             let _ = sender.send(made);
         });
@@ -473,7 +482,7 @@ mod tests {
     fn what_runs_apart_gives_its_value_or_is_left_behind() {
         let places = Arc::new(Places::default());
         let long = Duration::from_secs(600);
-        // One place is enough for one call after the other.
+        // One place is enough for calls that run one after another.
         for turn in 0..100 {
             let made = places.apart(1, 0, &stopping(long), move || turn);
             assert_eq!(made.expect("a value"), turn);
@@ -483,15 +492,15 @@ mod tests {
         let wait = move || receiver.recv().is_err();
         let ended = places.apart(1, 0, &stopping(short), wait);
         assert_eq!(ended.unwrap_err().code, EvalCode::Cancelled);
-        // Its place is taken, and another does not wait for it.
+        // The abandoned call still has the only place. The next call fails without waiting.
         let begun = Instant::now();
         let ended = places.apart(1, 0, &stopping(long), || 7);
         assert_eq!(ended.unwrap_err().code, EvalCode::Busy);
         assert!(begun.elapsed() < Duration::from_secs(60));
-        // Whoever is to stop is told that.
+        // If the evaluation has to stop, the error is `Cancelled` and not `Busy`.
         let ended = places.apart(1, 0, &stopping(Duration::ZERO), || 7);
         assert_eq!(ended.unwrap_err().code, EvalCode::Cancelled);
-        // Until it has ended.
+        // Ends the abandoned call, which frees its place.
         drop(sender);
         while places.taken.lock().expect("no panic").running > 0 {
             thread::sleep(Duration::from_millis(1));
@@ -501,8 +510,8 @@ mod tests {
         assert_eq!(places.taken.lock().expect("no panic").running, 0);
     }
 
-    /// Many that begin at the same time are no more than the places, and so are
-    /// those left behind when all are stopped.
+    /// If many calls start at the same time, only as many run as there are places. The same is
+    /// true of the abandoned calls after all evaluations are stopped.
     #[test]
     fn no_more_go_on_than_there_are_places() {
         const MOST: usize = 4;
@@ -537,7 +546,7 @@ mod tests {
         drop(held);
     }
 
-    /// What a caller has left behind counts for it alone.
+    /// The abandoned calls of one caller don't count toward the limit of another caller.
     #[test]
     fn a_caller_leaves_places_to_others() {
         let places = Arc::new(Places::default());
@@ -561,7 +570,8 @@ mod tests {
         assert_eq!(places.taken.lock().expect("no panic").running, 2);
         let made = places.apart(4, 0, &of(&other, long), || 7);
         assert_eq!(made.expect("a value"), 7);
-        // Another engine counts the caller's too, and no place is kept by an error.
+        // Another engine uses the same count for the caller. After an error, the caller has no
+        // place taken.
         let full = Arc::new(Places::default());
         assert!(full.apart(0, 0, &of(&other, long), || 7).is_err());
         assert_eq!(other.running(), 0);
@@ -572,9 +582,8 @@ mod tests {
         assert!(places.apart(4, 0, &of(&one, long), || 7).is_ok());
     }
 
-    /// The memory has a limit for one caller and for all while abandoned calls run, and
-    /// none before: evaluations that go on are as many as somebody lets in.
-    /// An evaluation can be stopped just as its call ends.
+    /// An evaluation can be stopped at the moment when its call ends. The call then doesn't count
+    /// as abandoned.
     #[test]
     fn a_call_that_has_ended_is_not_abandoned() {
         let places = Arc::new(Places::default());
@@ -587,6 +596,8 @@ mod tests {
         assert_eq!(places.taken.lock().expect("no panic").abandoned, 0);
     }
 
+    /// While abandoned calls are running, the limits on memory apply, for one caller and for all
+    /// together. Otherwise, they don't apply.
     #[test]
     fn abandoned_calls_have_a_limit_on_memory() {
         let places = Arc::new(Places::default());
@@ -611,7 +622,7 @@ mod tests {
             assert_eq!(ended.unwrap_err().code, EvalCode::Cancelled);
             sender
         };
-        // Those that go on are never refused, however much they may take.
+        // Without abandoned calls, no call is refused, however much memory it can use.
         let (sender, receiver) = mpsc::channel::<()>();
         thread::scope(|scope| {
             let stop = Stop {
@@ -632,13 +643,13 @@ mod tests {
         let held = abandon(&one, 40);
         assert_eq!(call(&one, 10), Ok(()));
         assert_eq!(call(&one, 11), Err(EvalCode::Busy));
-        // The others have what is left.
+        // Other callers can use the rest of the total.
         assert_eq!(call(&two, 60), Ok(()));
         assert_eq!(call(&two, 61), Err(EvalCode::Busy));
         let also = abandon(&two, 40);
         assert_eq!(call(&three, 20), Ok(()));
         assert_eq!(call(&three, 21), Err(EvalCode::Busy));
-        // Another engine counts the same callers.
+        // The total counts the abandoned calls of both callers.
         assert_eq!(total.running(), 2);
         drop((held, also));
         while total.running() > 0 {
@@ -649,7 +660,7 @@ mod tests {
         assert_eq!((taken.bytes, taken.abandoned), (0, 0));
     }
 
-    /// The limit that an engine sets itself, whatever the processors are.
+    /// An engine has its own limit on long calls, which depends on the number of processors.
     #[test]
     fn an_engine_has_no_place_for_ever_more() {
         use crate::builtins::Context;

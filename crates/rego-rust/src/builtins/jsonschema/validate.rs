@@ -1,7 +1,7 @@
-//! A value held against a schema, as gojsonschema's `validation.go` does it:
-//! the same errors in the same order, and the same choice of whose errors to
-//! give when none of several schemas fits. Where Go walks a map in no order,
-//! this goes by the keys' order.
+//! Validates a value against a schema as gojsonschema's `validation.go` does:
+//! with the same errors in the same order, and the same choice of errors to
+//! report if none of several schemas matches. Where Go iterates over a map in
+//! random order, this module follows the order of the keys.
 
 use super::compile::{Dependency, More, Part, Schema};
 use super::decimal::{self, Decimal};
@@ -15,26 +15,27 @@ use crate::value::{Repr, Value};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-/// How deep the checks may nest: a reference may lead back to itself.
+/// How deep validation may nest. A reference can lead back to its own schema.
 const MAX_DEPTH: usize = 5000;
 
 type Entries = [(Value, Value)];
 
-/// One error, in OPA's words.
+/// One error, with OPA's message.
 pub struct Problem {
     pub kind: &'static str,
     pub field: String,
     pub what: String,
 }
 
-/// Where in the value a check is.
+/// The position in the document that is being validated.
 struct Place<'p> {
     name: &'p str,
     above: Option<&'p Place<'p>>,
 }
 
 impl Place<'_> {
-    /// The names down to here, without the root's when it is not alone.
+    /// Returns the path to this position, joined with dots. The root's name is
+    /// included only if the position is the root.
     fn field(&self) -> String {
         let mut names = Vec::new();
         let mut place = Some(self);
@@ -50,7 +51,8 @@ impl Place<'_> {
     }
 }
 
-/// What a check found. The score is how much fitted.
+/// The result of a validation. A higher score means that more of the schema
+/// matched.
 #[derive(Default)]
 struct Found {
     problems: Vec<Problem>,
@@ -93,7 +95,8 @@ pub fn problems(
     Ok(found?.problems)
 }
 
-/// Keeps the better of the failed tries, the first of equals.
+/// Keeps the failed attempt with the highest score, and the first of those with
+/// equal scores.
 fn keep(best: &mut Option<Found>, found: Found) {
     if best.as_ref().is_none_or(|b| found.score > b.score) {
         *best = Some(found);
@@ -121,7 +124,7 @@ impl Checker<'_, '_> {
         let (field, what) = (place.field(), what.into());
         let size = (field.len() + what.len()) as u64;
         self.context.tick(2 + size / 16)?;
-        // It becomes an object that has the text twice.
+        // The problem becomes an object that contains the text twice.
         self.context.grow(320 + 2 * size)?;
         found.problems.push(Problem { kind, field, what });
         found.score -= 2;
@@ -310,13 +313,14 @@ impl Checker<'_, '_> {
         Ok(())
     }
 
-    /// The value's text for comparing, counted.
+    /// Returns the value's text for comparisons, and counts the steps for
+    /// writing it.
     fn canonical(&mut self, value: &Value) -> Result<String, Failure> {
         let mut out = self.context.buffer();
         self.context
             .tick(1 + value.reading().min(out.left() / 256 + 1))?;
         canonical(value, &mut out).map_err(|error| match error {
-            // A number past a `float64`.
+            // The number is outside the range of a `float64`.
             Failure::Failed(why) => Fault::new(EvalCode::Size, why).into(),
             error => error,
         })?;
@@ -354,7 +358,7 @@ impl Checker<'_, '_> {
         Ok(())
     }
 
-    /// Checks one item by its place in the array.
+    /// Validates the item at an index of the array.
     fn item(
         &mut self,
         schema: usize,

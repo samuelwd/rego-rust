@@ -1,5 +1,5 @@
-//! Calls with the answers OPA 1.22.2 gave, one to a line in `recorded/`. A
-//! line with no `answer` has none in OPA either.
+//! Compares calls with the results of OPA 1.22.2 in `recorded/`, one call per
+//! line. A line without an `answer` has no result in OPA either.
 
 use super::{empty, is_missing};
 use rego_rust::{Engine, Options, Value, json};
@@ -9,25 +9,26 @@ use std::fmt::Write as _;
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
     all(feature = "fips", feature = "json-schema")
 ))]
-/// What a call and an answer look like as text: through JSON, where a set is an
-/// array, and with each number as it is written.
+/// Returns a value as JSON text, after a round trip through JSON. A set becomes
+/// an array, and each number keeps its text.
 fn as_json(value: &Value) -> String {
     json::to_json(&json::parse(&json::to_json(value)).expect("it is JSON"))
 }
 
-/// Numbers, texts and values at each limit of this engine and just past it, in
-/// every function that can meet one. OPA has an answer to each. Where this
-/// engine has none, the evaluation ends and says which limit it was: with no
-/// value, or `false`, a policy that forbids something would allow it. `ENDED`
-/// holds how many end, so that an error does not take the place of an answer.
+/// Tests numbers, strings, and other values at each limit of this engine and
+/// just beyond it, in every function that can reach the limit. OPA has a result
+/// for each. If this engine has none, the evaluation must end with an error
+/// that names the limit. If the call were undefined or `false` instead, a
+/// policy that denies something could allow it. `ENDED` has the number of these
+/// errors, so that an error can't silently replace a result.
 #[cfg(any(
     all(feature = "crypto", feature = "graphql", feature = "json-schema"),
     all(feature = "fips", feature = "json-schema")
 ))]
 #[test]
 fn a_limit_is_an_answer_or_an_error_and_never_silence() {
-    /// Those that end in every build, those with a key that FIPS mode refuses, and
-    /// those of functions that the FIPS build lacks.
+    /// The number of calls that end in every build, that use a key that FIPS
+    /// mode refuses, and that need a function that the FIPS build doesn't have.
     const ENDED: [usize; 3] = if cfg!(feature = "fips") {
         [299, 87, 0]
     } else {
@@ -66,10 +67,11 @@ fn a_limit_is_an_answer_or_an_error_and_never_silence() {
     assert_eq!(ended, ENDED, "calls that end the evaluation");
 }
 
-/// Runs every call of a recording and compares the answers.
+/// Runs the calls of a recording and compares the answers. Leaves out functions
+/// that this build doesn't have, and MACs that FIPS mode refuses.
 #[track_caller]
 fn same_as_opa(recording: &str) {
-    // MACs with a key of one byte, which FIPS mode refuses.
+    // FIPS mode refuses these MACs, because their key has only one byte.
     let is_short = |line: &str| {
         let keys = [r#"\"k\")"#, r#"decode(\"fe\"))"#];
         cfg!(feature = "fips")
@@ -97,10 +99,11 @@ fn same_as_opa(recording: &str) {
     let ours = &results[0]["x"];
     let mut wrong = Vec::new();
     for (at, call) in calls.iter().enumerate() {
-        // Through JSON, where a set is an array.
+        // The comparison uses JSON, where a set is an array.
         let ours = ours.get_str(&format!("c{at}")).map(json::to_json);
         let ours = ours.map(|text| json::parse(&text).expect("it is JSON"));
-        // Two numbers can be equal and written in two ways.
+        // Two equal numbers can have different texts, so the texts are
+        // compared.
         let text = |answer: Option<&Value>| answer.map(json::to_json);
         if text(ours.as_ref()) != text(call.get_str("answer")) {
             wrong.push(format!("{call}\n  ours {ours:?}"));
@@ -136,13 +139,15 @@ fn json_is_read_and_written_as_go_does() {
     same_as_opa(include_str!("recorded/json.jsonl"));
 }
 
-/// Networks, with IPv4 written as IPv6, which decide who is let in.
+/// Tests network functions, including IPv4 addresses that are written as IPv6.
+/// Such checks often decide who gets access.
 #[test]
 fn networks_are_read_as_go_reads_them() {
     same_as_opa(include_str!("recorded/net.jsonl"));
 }
 
-/// A host that Go refuses is never given to a policy, nor one it reads lost.
+/// A policy must not get a host that Go refuses, and must get every host that
+/// Go accepts.
 #[test]
 fn addresses_are_read_as_go_reads_them() {
     same_as_opa(include_str!("recorded/uri.jsonl"));
@@ -194,7 +199,8 @@ fn modules_are_written_as_opa_writes_them() {
     same_as_opa(include_str!("recorded/module.jsonl"));
 }
 
-/// The answer to `data.calls` of `recorded/metadata.rego`.
+/// `recorded/metadata.json` is OPA's result for `data.calls` of
+/// `recorded/metadata.rego`.
 #[test]
 fn annotations_are_read_as_opa_reads_them() {
     let policy = include_str!("recorded/metadata.rego");
@@ -227,7 +233,7 @@ fn a_block_with_a_fault_in_it_is_refused() {
     assert!(Engine::load(&[("a.rego", sound)]).is_ok());
 }
 
-/// Each answer as Rego writes it, where the bytes show.
+/// Each expected result is written in Rego, which shows the bytes.
 #[test]
 fn strings_that_are_not_utf_8_are_read_as_opa_reads_them() {
     same_as_opa(include_str!("recorded/raw.jsonl"));

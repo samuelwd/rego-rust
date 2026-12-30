@@ -1,10 +1,11 @@
 #!/bin/sh
-# Compares our engine with OPA 1.22.2 on made-up policies: which load, which
-# rules have a value, and which.
+# Compares our engine with OPA 1.22.2 on made-up policies: which policies load,
+# which rules have a value, and the values.
 #
 #   sh crates/rego-rust-bench/policies.sh [seed] [policies of each kind] [all]
 #
-# OPA is the program OPA names, or the one `differential.sh` left in `.local`.
+# OPA is the program OPA names, or the one that `differential.sh` left in
+# `.local`.
 set -eu
 cd "$(dirname "$0")/../.."
 PATH="$HOME/.cargo/bin:$PATH"
@@ -17,7 +18,8 @@ dir="$PWD/.local/policies/$seed"
 mkdir -p "$dir"
 "${CARGO_TARGET_DIR:-target}/release/policies" write "$dir" "$count" "$seed"
 export OPA GOMEMLIMIT=700MiB
-# Every question in one evaluation, and each apart where one ends with an error.
+# Asks for all rules in one evaluation. If that ends with an evaluation error,
+# asks for each rule in an evaluation of its own.
 find "$dir/cases" -mindepth 1 -maxdepth 1 | xargs -P 4 -n 20 sh -c '
   ask() {
     timeout 20 "$OPA" eval --disable-indexing --format json -i "$case/input.json" \

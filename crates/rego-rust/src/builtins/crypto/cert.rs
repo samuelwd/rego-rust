@@ -1,6 +1,6 @@
-//! Certificates and requests for them, as Go 1.27's `crypto/x509` reads them.
-//! After `parser.go` and `x509.go`: what Go refuses is refused, and what it
-//! passes over is passed over.
+//! Reads certificates and certificate requests like Go 1.27's `crypto/x509`.
+//! Follows `parser.go` and `x509.go`: this module refuses what Go refuses, and
+//! ignores what Go ignores.
 
 use super::der::{self, context as tagged};
 use super::der::{
@@ -14,13 +14,14 @@ use crate::value::{Repr, Value};
 use num_bigint::{BigInt, Sign};
 use std::collections::HashSet;
 
-/// How many extensions or attributes are read from one certificate.
+/// The maximum number of extensions in a list, and of attributes in a
+/// certificate request.
 const MANY: usize = 1000;
 
 pub struct Attribute {
     pub oid: Oid,
     pub value: Value,
-    /// Whether the value was text, and not a time, say.
+    /// Whether the value is text, as opposed to a time, for example.
     pub text: bool,
 }
 
@@ -38,7 +39,7 @@ pub struct Cert<'a> {
     pub raw_subject: &'a [u8],
     pub raw_key: &'a [u8],
     pub signature: Vec<u8>,
-    /// Go's number for the algorithm, 0 for one it does not know.
+    /// Go's number for the algorithm, or 0 if Go doesn't support it.
     pub algorithm: i64,
     pub key_algorithm: i64,
     pub public_key: Option<Public>,
@@ -52,7 +53,7 @@ pub struct Cert<'a> {
     pub extensions: Extensions<'a>,
 }
 
-/// Go's `ParseCertificates`: one after another.
+/// Go's `ParseCertificates`: reads consecutive certificates.
 pub fn parse_all<'a>(context: &mut Context, mut bytes: &'a [u8]) -> Result<Vec<Cert<'a>>, Failure> {
     let mut out = Vec::new();
     while !bytes.is_empty() {
@@ -63,7 +64,7 @@ pub fn parse_all<'a>(context: &mut Context, mut bytes: &'a [u8]) -> Result<Vec<C
     Ok(out)
 }
 
-/// Go's `ParseCertificate`: one, and nothing after it.
+/// Go's `ParseCertificate`: reads a single certificate, with nothing after it.
 pub fn parse<'a>(context: &mut Context, bytes: &'a [u8]) -> Result<Cert<'a>, Failure> {
     let cert = one(context, bytes)?;
     if cert.raw.len() != bytes.len() {
@@ -167,7 +168,8 @@ fn extension_list<'a>(mut from: Der<'a>) -> Result<Vec<Extension<'a>>, Failure> 
     Ok(out)
 }
 
-/// A key and Go's number for its kind. Go knows no X25519 key here.
+/// Returns Go's number for the kind of key, and the key. For X25519, Go has no
+/// number and returns no key here.
 fn public_key<'a>(
     context: &mut Context,
     mut from: Der<'a>,
@@ -182,7 +184,7 @@ fn public_key<'a>(
     Ok((kind, keys::public(context, &algorithm, bits)?))
 }
 
-/// A name's attributes in order, with no regard to how they are grouped.
+/// Returns the attributes of a name in order, without their grouping into sets.
 fn name(raw: &[u8]) -> Result<Vec<Attribute>, Failure> {
     const WHAT: &str = "name";
     let mut out = Vec::new();
@@ -199,7 +201,8 @@ fn name(raw: &[u8]) -> Result<Vec<Attribute>, Failure> {
     Ok(out)
 }
 
-/// The text in one of the kinds of string Go reads. `None` is another kind.
+/// Returns the text of a string type that Go supports, or `Some(None)` if the
+/// text is invalid. Returns `None` for any other type.
 fn string(tag: u8, body: &[u8]) -> Option<Option<String>> {
     let kept = |valid: fn(u8) -> bool| {
         let sound = body.iter().all(|b| valid(*b));
@@ -227,7 +230,7 @@ fn string(tag: u8, body: &[u8]) -> Option<Option<String>> {
     }
 }
 
-/// An attribute's value as Go's JSON has it, and whether it was text.
+/// Returns the value of an attribute as in Go's JSON, and whether it was text.
 fn any(from: &mut Der<'_>) -> Result<(Value, bool), Failure> {
     const WHAT: &str = "name's value";
     let mut again = *from;
@@ -277,7 +280,8 @@ pub fn numbers(oid: &[u32]) -> Value {
     Value::array(oid.iter().map(|n| Value::int(i64::from(*n))).collect())
 }
 
-/// Go's numbers for the signature algorithms.
+/// The last byte of the OID of a hash, the length of the salt, and Go's number
+/// for the PSS algorithm with both.
 const PSS: [(u32, i64, i64); 3] = [(1, 32, 13), (2, 48, 14), (3, 64, 15)];
 
 fn signature_algorithm(algorithm: &Algorithm<'_>) -> i64 {
@@ -305,9 +309,10 @@ fn signature_algorithm(algorithm: &Algorithm<'_>) -> i64 {
     }
 }
 
-/// PSS names its hashes and its salt. Go takes one hash for both, and a salt
-/// of its length. It passes over what follows them, but not over an element
-/// with nothing in it that ends the list.
+/// Returns Go's number for a PSS algorithm. Its parameters name the hashes and
+/// the length of the salt. Go requires the same hash for both uses, and a salt
+/// of the hash's length. Go ignores elements after the parameters, but refuses
+/// an empty element at the end of the list.
 fn pss(parameters: &[u8]) -> Option<i64> {
     let mut all = Der(parameters).read(SEQUENCE, "").ok()?;
     let mut part = |n: u8, tag: u8| all.wrapped(inside(n), tag, "").ok();
@@ -337,8 +342,8 @@ fn pss(parameters: &[u8]) -> Option<i64> {
     Some(*number)
 }
 
-/// Whether `parent`'s key made the certificate's signature. Go takes no MD5
-/// or SHA-1 here, and no DSA.
+/// Returns whether the key of `parent` made the certificate's signature. As in
+/// Go, signatures with MD5, SHA-1, or DSA are never valid here.
 pub fn signed_by(
     context: &mut Context,
     cert: &Cert<'_>,
@@ -371,7 +376,7 @@ pub fn signed_by(
     sign::verify_ml_dsa(context, level, key, cert.tbs, &cert.signature)
 }
 
-/// A request for a certificate.
+/// A certificate request.
 pub struct Request<'a> {
     pub raw: &'a [u8],
     pub tbs: &'a [u8],
@@ -384,7 +389,7 @@ pub struct Request<'a> {
     pub public_key: Option<Public>,
     pub version: i64,
     pub subject: Vec<Attribute>,
-    /// The attributes that Go can read, as its JSON has them.
+    /// The attributes that Go can read, as in Go's JSON.
     pub attributes: Vec<Value>,
     pub list: Vec<Extension<'a>>,
     pub names: Names,
@@ -436,7 +441,7 @@ pub fn request<'a>(context: &mut Context, bytes: &'a [u8]) -> Result<Request<'a>
         if let Some(value) = pairs(values) {
             attributes.push(record([("Type", numbers(&oid)), ("Value", value)]));
         }
-        // 1.2.840.113549.1.9.14 asks for extensions.
+        // 1.2.840.113549.1.9.14 is the attribute with the requested extensions.
         if oid != [1, 2, 840, 113_549, 1, 9, 14] || values.is_empty() || !elements(values) {
             continue;
         }
@@ -481,8 +486,8 @@ fn elements(mut from: Der<'_>) -> bool {
     true
 }
 
-/// An attribute's values, where each is a list of names and values. Go passes
-/// over an attribute of any other shape, a password among them.
+/// Returns the values of an attribute if each is a list of names and values. Go
+/// ignores attributes of any other form, such as a password.
 fn pairs(mut sets: Der<'_>) -> Option<Value> {
     let mut out = Vec::new();
     while !sets.is_empty() {
@@ -491,7 +496,8 @@ fn pairs(mut sets: Der<'_>) -> Option<Value> {
         while !set.is_empty() {
             let mut pair = set.read(SEQUENCE, "").ok()?;
             let oid = pair.oid("").ok()?;
-            // Here Go leaves out a value of a kind it does not know.
+            // As in Go's JSON, a value of an unsupported type is `null`. Its
+            // `Type` is still included.
             let known = matches!(pair.0.first()?, 1..=6 | 12 | 18..=20 | 22..=24 | 30);
             let value = if known {
                 any(&mut pair).ok()?.0

@@ -1,34 +1,35 @@
-//! An index of a group's rules: which of them can hold, found without trying
-//! each one. It answers one question, "may this rule hold?", and a rule it
-//! names is still evaluated in full.
+//! An index of a group's rules. For an input, the index finds rules that might hold
+//! without evaluating each rule. The evaluator still checks each candidate it tries.
 //!
-//! OPA does the same (`v1/ast/index.go` at v1.22.2).
+//! OPA has such an index too (`v1/ast/index.go` at v1.22.2).
 //! <https://www.openpolicyagent.org/docs/policy-performance#use-indexed-statements>
 //!
-//! A rule is passed over only when evaluating it would certainly give nothing
-//! and nobody could tell that it was not evaluated:
+//! The index skips a rule only if the rule is certainly undefined for the input, and if
+//! skipping it doesn't change the result of the evaluation:
 //!
-//! - **No value.** What decides is something the body needs, and which fails:
-//!   see `conditions.rs`. Where that is not certain, the rule is always tried.
-//! - **Errors.** Nothing that comes before it in the body can end the
-//!   evaluation: see `noise.rs`. In strict mode a text function given something
-//!   else than a text is such an error, so the rule is tried then.
-//! - **Order.** The rules left are tried in the order written, as in OPA
-//!   (`gather`): which of two conflicts is met first, where the search ends when
-//!   every rule has one value, and whether a set keeps `1` or `1.0` hang on it.
-//! - **`else`.** A rule is passed over only when its body and each `else` fail,
-//!   and never because its body alone does.
-//! - **Conflicts.** A rule without a value conflicts with none.
-//! - **`with`.** The input is read as the evaluation sees it. While a function
-//!   is replaced there is no index at all: a condition may be that function.
-//! - **`print`.** With a host that takes the messages, no condition behind a call of
-//!   `print` is one to pass a rule over by: see `noise.rs`. One before the call is:
-//!   the message isn't written when it fails. `trace` writes nothing here.
+//! - **No value.** The index skips a rule because a condition that its body needs is
+//!   false: see `conditions.rs`. A rule without such a condition is always tried.
+//! - **Errors.** Nothing that comes before the condition in the body can end the
+//!   evaluation: see `noise.rs`. In strict mode, a string function whose argument isn't
+//!   a string is such an error, so the rule is then tried.
+//! - **Order.** The remaining rules are tried in the order in which they are written, as
+//!   in OPA (`gather`). The order decides which of two conflicts is found first, where
+//!   the search ends if every rule has the same value, and whether a set keeps `1` or
+//!   `1.0`.
+//! - **`else`.** A rule is skipped only if its body and every `else` fail, never because
+//!   its body alone fails.
+//! - **Conflicts.** A rule without a value can't conflict with another rule.
+//! - **`with`.** The index reads the input as changed by `with`. While a function is
+//!   replaced, the index isn't used, because a condition may call that function.
+//! - **`print`.** If the host receives the messages of `print`, a condition after a call
+//!   of `print` can't be used to skip a rule: see `noise.rs`. A condition before the
+//!   call can, because the message isn't written if the condition fails. `trace` writes
+//!   nothing in this engine.
 //!
-//! The limits count the work done, as before: a rule passed over takes no
-//! steps, and a lookup takes one, and more for a long list or text. So an
-//! evaluation may end well where it would have run out of steps or depth
-//! without the index.
+//! The limits count the work that is done. A skipped rule takes no steps. Each table
+//! lookup costs one step, plus one per member visited by `each` and additional steps
+//! for long string searches. An evaluation can therefore succeed that would exceed
+//! the step or depth limit without the index.
 
 mod build;
 mod conditions;
@@ -47,16 +48,17 @@ use std::collections::HashMap;
 use std::fmt;
 use texts::{Affixes, Inner};
 
-/// Rules of a group by their place in it, in order.
+/// The positions of rules in their group, in ascending order.
 type Rules = Vec<u32>;
 
-/// Where in the input, or in a function's arguments, a rule looks.
+/// A place in the input, or in a function's arguments, whose value a rule tests.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub root: Origin,
     /// Constant keys below the root.
     pub path: Vec<Value>,
-    /// Every member of the value there, each followed down these keys.
+    /// If set, the place is every member of the value at `path`, and in each member the
+    /// value at these constant keys.
     pub each: Option<Vec<Value>>,
 }
 
@@ -66,7 +68,7 @@ pub enum Origin {
     Arg(usize),
 }
 
-/// What the value at a place may be for a rule to hold.
+/// A test that the value at a place must pass for a rule to hold.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Want {
     Equal(Value),
@@ -78,14 +80,15 @@ pub enum Want {
 #[derive(Debug)]
 pub struct Index {
     tables: Vec<Table>,
-    /// Rules to try whatever the input is.
+    /// The rules to try for every input.
     always: Rules,
-    /// The same in strict mode, with those of the tables whose condition stands
-    /// behind something that can fail then: passing one over would hide the error.
+    /// The rules to try for every input in strict mode, if they differ from `always`.
+    /// They include the rules of the tables in which something before the condition can
+    /// fail with an error in strict mode. Skipping such a rule would hide the error.
     always_strict: Option<Rules>,
 }
 
-/// The rules that need something of the value at one place.
+/// The rules that have a condition on the value at one place.
 #[derive(Debug)]
 struct Table {
     place: Place,
@@ -93,25 +96,29 @@ struct Table {
     starts: Affixes,
     ends: Affixes,
     holds: Option<Inner>,
-    /// Whether some of the rules give the value to a text function.
+    /// Whether some of the rules pass the value to a string function.
     text: bool,
-    /// Every rule of this table, for when looking further would cost more.
+    /// Every rule of this table. They are all tried if a more exact lookup would cost
+    /// more.
     all: Rules,
 }
 
-/// Rules by the constant they compare the value with. A container is found by
-/// its type alone: to hash one takes as long as it is large.
+/// Rules by the constant that they compare the value with. Arrays, objects, and sets
+/// are distinguished only by their type, because hashing one takes time in proportion
+/// to its size.
 #[derive(Debug, Default)]
 struct Equal {
     texts: HashMap<Box<str>, Rules>,
-    /// The longest of those texts: a longer one is none of them.
+    /// The length of the longest key of `texts`, in bytes. A longer string isn't looked
+    /// up.
     longest: usize,
     numbers: HashMap<Number, Rules>,
     null: Rules,
     no: Rules,
     yes: Rules,
-    /// Those that compare with a string that is not UTF-8. No policy can write
-    /// one, so there are none: were there any, they would all be tried.
+    /// Rules that compare with a string that isn't UTF-8. No policy can contain such a
+    /// constant, so this list is empty. If it had rules, they would all be tried for
+    /// every such string.
     raw: Rules,
     arrays: Rules,
     objects: Rules,
@@ -119,7 +126,7 @@ struct Equal {
 }
 
 impl Equal {
-    /// The list of the rules that compare with this value.
+    /// Returns the list of the rules that compare with this value, to add a rule to it.
     fn entry(&mut self, value: &Value) -> &mut Rules {
         match value {
             Value(Repr::Null) => &mut self.null,
@@ -156,18 +163,19 @@ impl Equal {
     }
 }
 
-/// The rules found so far. Most lookups find one list, which needs no copy.
+/// The rules that a lookup has found so far. Most lookups find only one list, which
+/// `first` borrows. `more` is used from the second list on, and then has all of them.
 struct Hits<'i> {
     first: &'i [u32],
     more: Vec<u32>,
-    /// How many may be found before it is as well to try them all.
+    /// How many more rules can be added before the lookup ends with [`Stop::Full`].
     room: usize,
 }
 
-/// Why a table's lookup ends early.
+/// The reason why a table's lookup ends early.
 enum Stop {
-    /// So many were found, some of them again and again, or so much is left to
-    /// look at, that it is as well to try every rule of the table.
+    /// Every rule of the table has to be tried: the lookup found too many rules
+    /// (counting repeated ones), would take too long, or can't tell which rules hold.
     Full,
     Error(Fault),
 }
@@ -197,7 +205,7 @@ impl<'i> Hits<'i> {
 }
 
 impl Place {
-    /// What is there, before its members are gone through.
+    /// Returns the value at `path`, without following `each`.
     fn value<'v>(&self, input: Option<&'v Value>, args: &'v [Value]) -> Option<&'v Value> {
         let start = match self.root {
             Origin::Input => input,
@@ -212,7 +220,8 @@ fn follow<'v>(value: &'v Value, path: &[Value]) -> Option<&'v Value> {
 }
 
 impl Table {
-    /// Finds the rules one value allows.
+    /// Adds candidate rules for this value. Arrays, objects, and sets are matched
+    /// by type alone.
     fn one<'i>(
         &'i self,
         value: &Value,
@@ -225,8 +234,8 @@ impl Table {
             return Ok(());
         }
         let Some(text) = value.as_str() else {
-            // A text function fails on what is no string, which strict mode
-            // tells of. A string that is not UTF-8 may hold any of the texts.
+            // A string function fails if its argument isn't a string, which is an error
+            // in strict mode. A string that isn't UTF-8 may contain any of the texts.
             let any = strict || value.holds_raw();
             return if any { Err(Stop::Full) } else { Ok(()) };
         };
@@ -246,7 +255,8 @@ impl Table {
         Ok(())
     }
 
-    /// Finds the rules the value at the place allows.
+    /// Adds candidate rules for the value at the place. If the place has `each`, does so
+    /// for the value below each member.
     fn find<'i>(
         &'i self,
         value: &Value,
@@ -270,7 +280,7 @@ impl Table {
 }
 
 impl Index {
-    /// The rules to try for this input or these arguments.
+    /// Returns the rules to try for this input or these arguments.
     pub fn tried<'i>(
         &'i self,
         input: Option<&Value>,
@@ -281,7 +291,7 @@ impl Index {
         let mut found: Cow<'i, [u32]> = Cow::Borrowed(&[]);
         for table in &self.tables {
             context.tick(1)?;
-            // Undefined: each of these rules needs a value here.
+            // The place is undefined, and each rule of this table needs a value there.
             let Some(value) = table.place.value(input, args) else {
                 continue;
             };
@@ -303,7 +313,7 @@ impl Index {
             if found.is_empty() {
                 found = here;
             } else if !here.is_empty() {
-                // A rule is in one table only.
+                // No duplicates are possible, because a rule is in only one table.
                 found.to_mut().extend_from_slice(&here);
                 found.to_mut().sort_unstable();
             }
@@ -321,7 +331,7 @@ impl Index {
     }
 }
 
-/// The rules to try, in the order they are written.
+/// Iterates over the rules to try, in the order in which they are written.
 pub struct Tried<'i> {
     all: std::ops::Range<usize>,
     found: Cow<'i, [u32]>,
@@ -351,7 +361,7 @@ impl Iterator for Tried<'_> {
                 found
             }
             (found, Some((first, rest))) => {
-                // In strict mode a rule can be in both, and is tried once.
+                // In strict mode, a rule can be in both lists. It is returned once.
                 if found == Some(first) {
                     self.at += 1;
                 }

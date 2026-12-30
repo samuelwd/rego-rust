@@ -1,4 +1,5 @@
-//! A response as the value OPA makes of it, and how long it may be kept.
+//! Converts a response into OPA's response object, and decides how long it may
+//! be cached.
 
 use super::request::{Keep, Request};
 use super::{Made, Unsent};
@@ -9,9 +10,11 @@ use std::collections::BTreeMap;
 
 pub struct Response {
     pub code: u16,
-    /// The code with its usual words. The words the server sent are lost.
+    /// The status code with its standard reason phrase. The phrase that the
+    /// server sent isn't available.
     pub status: String,
-    /// By name in small letters, each with its values in their order.
+    /// The values of each header in their original order, by the header's name
+    /// in lowercase.
     pub headers: BTreeMap<String, Vec<String>>,
     pub body: Vec<u8>,
 }
@@ -22,8 +25,10 @@ impl Response {
         values.and_then(|v| v.first()).map_or("", |v| &**v)
     }
 
-    /// The response as a value. Its body is read as `json.unmarshal` and
-    /// `yaml.unmarshal` read a text, with their limits.
+    /// Returns the response as an object. For JSON, only the first value of the
+    /// body is read. For YAML, the body is first tried as JSON. If the body is
+    /// invalid or has another type, the field `body` is `null`. The limits of
+    /// the evaluation apply.
     pub fn value(&self, context: &mut Context, request: &Request) -> Result<Made<Value>, Failure> {
         let Ok(raw) = std::str::from_utf8(&self.body) else {
             return Ok(Err(Unsent::limit(
@@ -34,7 +39,7 @@ impl Response {
         let kind = self.header("content-type");
         let is_yaml = ["application/yaml", "application/x-yaml"];
         let body = if request.as_json || is_json(kind) {
-            // As OPA does, what follows the first value is not read.
+            // As in OPA, anything after the first JSON value is ignored.
             jsons::body(context, raw)
         } else if request.as_yaml || is_yaml.iter().any(|name| kind.contains(name)) {
             jsons::yaml_body(context, raw)
@@ -58,14 +63,15 @@ impl Response {
         ])))
     }
 
-    /// Whether the code is one of those OPA keeps.
+    /// Returns whether OPA caches responses with this status code.
     /// <https://www.rfc-editor.org/rfc/rfc7231#section-6.1>
     pub fn may_be_kept(&self) -> bool {
         const KEPT: [u16; 11] = [200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501];
         KEPT.contains(&self.code)
     }
 
-    /// The time until which an engine may give this response again.
+    /// Returns the time until which the response may be reused, or `None` if it
+    /// must not be cached.
     pub fn expiry(&self, keep: Keep, now: i64) -> Option<i64> {
         const SECOND: i64 = 1_000_000_000;
         if let Keep::Seconds(seconds) = keep {
@@ -92,7 +98,7 @@ impl Response {
     }
 }
 
-/// `application/json` and `application/…+json`.
+/// Returns whether the type is `application/json` or `application/…+json`.
 fn is_json(kind: &str) -> bool {
     let kind = kind.split(';').next().unwrap_or("").trim();
     let kind = kind.to_ascii_lowercase();

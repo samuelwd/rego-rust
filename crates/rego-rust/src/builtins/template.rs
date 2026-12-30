@@ -1,11 +1,12 @@
-//! `strings.render_template`: Go's `text/template` over the values Rego has.
+//! `strings.render_template`: Go's `text/template` for Rego's values.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/strings>
 //! <https://pkg.go.dev/text/template>
 //!
-//! The whole template language is here but what Rego's values cannot reach:
-//! methods, functions as values and channels. A number that comes from the
-//! policy is a text to a template, as in OPA: `{{if .n}}` holds for 0, and
-//! `eq .n 2` fails. A complex number ends the evaluation with an error.
+//! This is the whole template language, except for what Rego's values can't use:
+//! methods, functions as values, and channels. As in OPA, a number from the policy
+//! is a text in a template: `{{if .n}}` is true for 0, and `eq .n 2` fails. A
+//! complex number, or a slice that splits a UTF-8 character, ends the evaluation
+//! with an error.
 
 mod exec;
 mod functions;
@@ -16,7 +17,8 @@ use super::{Context, Failure, Out, failed, object, text};
 use crate::value::{Repr, Value, quote_go};
 use exec::Item;
 
-/// The name OPA gives the template, which a `define` may take over.
+/// The name that OPA gives the template. A `define` can replace the template
+/// with this name.
 const MAIN: &str = "template";
 
 pub fn render(context: &mut Context, args: &[Value]) -> Out {
@@ -32,14 +34,15 @@ pub fn render(context: &mut Context, args: &[Value]) -> Out {
         return Ok(out.into());
     }
     let shown = out.replace("<no value>", "<undefined>");
-    // The value is one more copy.
+    // Freed first, because the value is another copy of the text.
     drop(out);
     Ok(shown.into())
 }
 
-/// Whether the value's own text is JSON too, which is how OPA hands it over:
-/// a set is not, nor a key that is no string, nor a text with a character
-/// JSON escapes otherwise.
+/// Returns whether the value's text in Rego's notation is also JSON, because
+/// OPA passes the variables to the template in that form. The text isn't JSON
+/// for a set, for an object with a key that isn't a string, or for a string
+/// with a character that JSON escapes differently.
 fn readable(context: &mut Context, value: &Value) -> Result<bool, Failure> {
     context.tick(1)?;
     if let Some(text) = value.as_str() {

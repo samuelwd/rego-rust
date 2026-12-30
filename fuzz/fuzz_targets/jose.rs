@@ -1,7 +1,8 @@
 #![no_main]
-//! Tokens and keys. A zero byte parts three texts: a header, a payload, a key.
-//! They are read as they stand, and also signed with a made-up secret, so that
-//! a mutation gets past the signature.
+//! Tests tokens and keys. Zero bytes separate three texts: a header, a payload,
+//! and a key. They are parsed unchanged. The header and the payload are also
+//! signed, with a made-up secret and with the key, so that a mutated token can
+//! still have a valid signature.
 #[path = "common.rs"]
 mod common;
 use libfuzzer_sys::fuzz_target;

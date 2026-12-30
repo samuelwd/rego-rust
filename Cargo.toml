@@ -2,17 +2,16 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# With checks of their own.
+# These two crates are workspaces of their own, with their own checks.
 exclude = ["vendor/audit-log", "vendor/authzen-rust"]
 
-# Less debug information in dev builds: line tables only for the
-# workspace's crates (backtraces keep file and line), none for
-# dependencies.
+# Dev builds carry less debug information: line tables only for the workspace's
+# crates (backtraces keep file and line), and none for dependencies.
 [profile.dev]
 debug = "line-tables-only"
 
-# Dependencies optimised in debug builds, the workspace's crates left
-# unoptimised: tests spend most of their time in the dependencies.
+# Dependencies are optimized in debug builds, because tests spend most of their
+# time in them. The workspace's own crates stay unoptimized.
 [profile.dev.package."*"]
 debug = false
 opt-level = 2
@@ -21,9 +20,10 @@ opt-level = 2
 edition = "2024"
 rust-version = "1.100"
 
-# The dependencies of the server. Each one's reason is in docs/dependencies.md.
+# The server's dependencies. docs/dependencies.md gives the reason for each of
+# them.
 [workspace.dependencies]
-audit-log = { path = "vendor/audit-log", version = "0.2.0", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"] }
+audit-log = { path = "vendor/audit-log", version = "0.2.1", features = ["cef", "decision", "ecs", "elasticsearch", "leef", "ocsf", "otlp", "splunk", "syslog-tls"] }
 authzen-rust = { path = "vendor/authzen-rust/crates/authzen-rust", version = "0.2.0", features = ["server"] }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23.1"
@@ -52,7 +52,8 @@ unused_must_use = "deny"
 dbg_macro = "deny"
 todo = "deny"
 
-# For the speed comparison: what a service that cares for speed would build.
+# For the speed comparison: the settings that a service built for speed would
+# use.
 [profile.speed]
 inherits = "release"
 lto = "fat"

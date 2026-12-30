@@ -39,9 +39,9 @@
 //! built-in function or language feature that isn't supported. The message names
 //! it.
 //!
-//! Policies and queries are type checked, as with `opa check`. An expression that
-//! can never succeed, such as `count(1)`, returns [`LoadCode::Type`]. `input`
-//! and `data` can have any type, so a misspelled key of `input` isn't an error.
+//! Policies and queries are type checked, as with `opa check`. An incompatible
+//! argument type, as in `count(1)`, causes [`LoadCode::Type`]. `input` and `data`
+//! can have any type, so a misspelled key of `input` isn't an error.
 //! For the policies that only one of the two rejects, see
 //! [Differences from OPA](https://github.com/samuelwd/rego-rust/blob/main/docs/differences.md).
 //!
@@ -54,7 +54,7 @@
 
 #![warn(missing_docs)]
 
-// The FIPS build may contain no other cryptography, used or not.
+// The FIPS build can't contain other cryptography, even if nothing uses it.
 #[cfg(all(feature = "fips", any(feature = "crypto", feature = "digests")))]
 compile_error!(
     "the feature `fips` takes the place of `crypto` and `digests`, which bring other \
@@ -121,10 +121,11 @@ use std::time::Instant;
 ///
 /// # Errors
 ///
-/// Returns [`LoadCode::Parse`] if the module doesn't start with a valid package, or
-/// has a part that isn't Rego, such as an unterminated string. [`Engine::load`]
-/// rejects such a module too, but can also reject a module that this function
-/// accepts.
+/// Returns [`LoadCode::Parse`] if the package declaration is invalid or the lexer
+/// encounters an invalid token, such as an unterminated string. The lexer can also
+/// return [`LoadCode::TooLarge`] for a number beyond the engine's limits. Only the
+/// package declaration is parsed, so [`Engine::load`] can reject a module that
+/// this function accepts.
 ///
 /// # Examples
 ///
@@ -239,8 +240,9 @@ pub struct Options {
     /// It counts only calls that can be abandoned, so it has no effect without
     /// `cancel` or `deadline`, except on lookups.
     pub long_calls: Option<LongCalls>,
-    /// Disables lookups in loops, so that tests can compare the results. The
-    /// results, errors, and steps are the same.
+    /// Disables optimized loop and membership lookups for comparison tests.
+    /// A plain loop can count more steps when it compares long values before
+    /// an equality test, which can change whether the step budget is exceeded.
     #[cfg(feature = "unstable")]
     pub plain: bool,
     /// Disables the [`EvalCode::DataConflict`] check, for OPA's compliance
@@ -357,7 +359,8 @@ pub struct Query {
     query: program::Query,
 }
 
-// Neither says what is in the policy, which may hold data of its own.
+// The `Debug` output of `Engine` and `Query` omits their content, because a policy can
+// contain confidential data.
 impl fmt::Debug for Engine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Engine").finish_non_exhaustive()
@@ -391,7 +394,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Returns the same errors as [`Engine::load`].
+    /// Returns the same errors as [`Engine::load`], and [`LoadCode::Function`] if
+    /// a custom function is refused.
     ///
     /// # Examples
     ///
@@ -430,7 +434,7 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Returns the same errors as [`Engine::load`].
+    /// Returns the same errors as [`Engine::load_with_host`].
     #[cfg(feature = "unstable")]
     pub fn load_unindexed_with_host(
         modules: &[(&str, &str)],
@@ -456,9 +460,8 @@ impl Engine {
         self.query_with(text, &Options::default())
     }
 
-    /// Does the same as [`Engine::query`], and ends when
-    /// [`Options::cancel`] or [`Options::deadline`] says so. It ignores the other
-    /// options.
+    /// Does the same as [`Engine::query`], but returns early if [`Options::cancel`] or
+    /// [`Options::deadline`] ends it. The other options have no effect.
     ///
     /// Use it for a query that a client sends. Preparing a long one can take
     /// seconds.
@@ -560,10 +563,12 @@ impl Engine {
     /// - [`Options::cancel`] or [`Options::deadline`] ended the evaluation
     ///   ([`EvalCode::Cancelled`])
     /// - Another `Engine` prepared the query ([`EvalCode::WrongEngine`])
-    /// - A built-in function fails in strict mode ([`EvalCode::Type`] or
-    ///   [`EvalCode::Builtin`])
-    /// - A built-in function doesn't support the value that it's called with
-    ///   ([`EvalCode::Internal`])
+    /// - A built-in or custom function reports a type or call error in strict
+    ///   mode ([`EvalCode::Type`] or [`EvalCode::Builtin`])
+    /// - A custom function returns [`FunctionError::halt`] in either mode
+    ///   ([`EvalCode::Builtin`])
+    /// - A function receives an unsupported value, or a custom function returns
+    ///   a value of the wrong type ([`EvalCode::Internal`])
     pub fn eval(
         &self,
         query: &Query,

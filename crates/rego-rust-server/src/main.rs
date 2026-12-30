@@ -1,6 +1,6 @@
-//! An HTTP server for decisions of Rego policies, on the paths of
-//! [OPA's REST API](https://www.openpolicyagent.org/docs/rest-api).
-//! `docs/server.md` has the settings and the paths.
+//! An HTTP server that evaluates Rego policies, with the paths of [OPA's REST
+//! API](https://www.openpolicyagent.org/docs/rest-api). `docs/server.md` describes the settings
+//! and the paths.
 
 mod answer;
 mod api;
@@ -70,7 +70,7 @@ use crate::load::{Files, Part};
 use crate::server::{Server, Side};
 use crate::socket::{Address, UnixSocket};
 
-/// Open connections to the admin listener, at most, and to the one for monitoring.
+/// The largest number of open connections to the admin listener, and to the metrics listener.
 const OTHER_CONNECTIONS: usize = 32;
 
 fn main() -> ExitCode {
@@ -102,11 +102,12 @@ fn main() -> ExitCode {
     }
 }
 
-/// Files that the process needs beside the connections for decisions: those of the other
-/// listeners, of `http.send`, and those that a reload reads.
+/// The number of open files that the process needs besides the connections for decisions: for
+/// the other listeners, `http.send`, and the files that a reload reads.
 const OTHER_FILES: usize = 150;
 
-/// How many files the process may have open, if the system says so.
+/// Returns the number of files that the process may have open, or `None` if the system doesn't
+/// provide the limit.
 fn open_files() -> Option<usize> {
     let limits = std::fs::read_to_string("/proc/self/limits").ok()?;
     let line = limits
@@ -115,8 +116,9 @@ fn open_files() -> Option<usize> {
     line.split_whitespace().next()?.parse().ok()
 }
 
-/// With fewer files than connections, no old connection would make room for a new one, and
-/// a reload couldn't open its files.
+/// Checks that the process may have enough open files. If the limit on files is reached before
+/// the limit on connections, old connections don't make room for new ones, and a reload can't
+/// open its files.
 fn check_open_files(config: &Config, most: Option<usize>) -> Result<(), String> {
     let needed = config.connections + OTHER_FILES;
     match most {
@@ -134,23 +136,27 @@ fn run(config: Config) -> Result<(), Ended> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        // One for each evaluation, one for the admin listener, one to load each part, one to
-        // look for changes, one each for downloads, the status, and names of hosts, and two for
-        // copies of bundles, which a disk that doesn't respond can hold for good.
+        // One thread for each evaluation, one for the admin listener, one to load each part,
+        // one to look for changed files, one each for downloads, the status, and host name
+        // lookups, and two for saved copies of bundles, which a disk that doesn't respond can
+        // block forever.
         .max_blocking_threads(config.threads + 7 + Part::ALL.len())
-        // Each keeps memory of its own. They only pass on what others work out.
+        // Each worker thread uses memory of its own. The worker threads handle only the network
+        // and timers, because evaluations run on the blocking threads.
         .worker_threads(config.threads.min(cores))
         .build()
         .map_err(|error| format!("the threads can't be started: {error}"))?;
     let result = runtime.block_on(serve(config));
-    // A decision that still runs is of a client that is gone.
+    // The connection of an evaluation that still runs has ended, so nobody waits for the
+    // result.
     runtime.shutdown_background();
     result
 }
 
 async fn serve(config: Config) -> Result<(), Ended> {
     let on = |kind| signal(kind).map_err(|error| format!("a signal can't be handled: {error}"));
-    // Before the load, or a SIGHUP during it would end the process.
+    // The handlers are set up before the load, because a SIGHUP during the load would otherwise
+    // end the process.
     let (hangup, terminate, interrupt) = (
         on(SignalKind::hangup())?,
         on(SignalKind::terminate())?,
@@ -163,7 +169,7 @@ async fn serve(config: Config) -> Result<(), Ended> {
     }
     let end = config.shutdown_timeout;
     let (config, seen, files) = tokio::task::spawn_blocking(move || {
-        // Before the load, so a change during it is one.
+        // Recorded before the load, so that a change during the load is detected afterward.
         let seen = Seen::now(&config);
         let files = Files::load(&config);
         (config, seen, files)
@@ -182,7 +188,8 @@ async fn serve(config: Config) -> Result<(), Ended> {
     };
     let server = Arc::new(Server::new(config, events, files));
     let result = run_until_told(&server, seen, hangup, terminate, interrupt).await;
-    // After the last request, so nothing is recorded after it.
+    // The audit log is closed after the requests have ended, so that it includes their records.
+    // The records of requests that still run after the shutdown timeout can be missing.
     let closed = tokio::task::spawn_blocking(move || {
         if let Some(audit) = &server.events.audit {
             audit.close(end);
@@ -192,7 +199,8 @@ async fn serve(config: Config) -> Result<(), Ended> {
     Ok(result?)
 }
 
-/// Looks at the destinations of the audit log from time to time, and logs what has changed.
+/// Checks the destinations of the audit log at regular intervals, and logs changes in their
+/// state.
 async fn watch_audit(server: Arc<Server>) {
     let Some(audit) = &server.events.audit else {
         return;
@@ -204,7 +212,7 @@ async fn watch_audit(server: Arc<Server>) {
     }
 }
 
-/// Answers requests until a signal ends that.
+/// Starts the listeners and answers requests until a signal stops the server.
 async fn run_until_told(
     server: &Arc<Server>,
     seen: Seen,
@@ -236,7 +244,8 @@ async fn run_until_told(
         stopped,
     )
     .await?;
-    // It says that the server is stopping until the process ends.
+    // The other listeners stay open during the shutdown, so that they can report that the
+    // server is stopping.
     let (stop_others, others_stopped) = watch::channel(false);
     let mut others = Vec::new();
     for (side, address) in [
@@ -244,7 +253,8 @@ async fn run_until_told(
         (Side::Metrics, &config.metrics),
     ] {
         if let Some(address) = address {
-            // No limit for an address: a new one always takes the place of the oldest.
+            // These listeners have no limit for each address. When all places are taken, a new
+            // connection displaces an unrecognized one, or is refused if all are recognized.
             let connections = Connections::new(OTHER_CONNECTIONS, None, config.part());
             others.push(start(server, side, address, connections, others_stopped.clone()).await?);
         }
@@ -260,14 +270,16 @@ async fn run_until_told(
     loop {
         tokio::select! {
             _ = hangup.recv() => {
-                // The load writes its own line, and this one goes on to the next signal.
+                // The reload runs in its own task and logs its own result, so this loop can
+                // wait for the next signal.
                 tokio::spawn(Arc::clone(server).reload());
             }
             _ = terminate.recv() => break,
             _ = interrupt.recv() => break,
         }
     }
-    // From here on it isn't ready. Whoever sends requests gets time to notice.
+    // From here on, the health check reports that the server isn't ready. The delay gives
+    // clients and load balancers time to notice.
     server.is_stopping.store(true, Relaxed);
     server.events.report(&Event::Stops);
     tokio::select! {
@@ -276,7 +288,7 @@ async fn run_until_told(
         _ = interrupt.recv() => {}
     }
     let _ = stop.send(true);
-    // No connection comes after this.
+    // After the listener has ended, no new connection is accepted.
     let _ = decisions.await;
     if timeout(config.shutdown_timeout, connections.end())
         .await
@@ -293,7 +305,7 @@ async fn run_until_told(
     Ok(())
 }
 
-/// Listens on an address, and says where.
+/// Starts listening on an address, and logs the address.
 async fn start(
     server: &Arc<Server>,
     side: Side,
@@ -316,7 +328,7 @@ async fn start(
     Ok(match address {
         Address::Tcp(wanted) => {
             let listener = socket::listen(*wanted).map_err(cannot)?;
-            // With the port that it got, if it asked for any.
+            // Port 0 asks for any free port, so the address is read back from the listener.
             says(format!(
                 "{scheme}://{}",
                 listener.local_addr().map_err(cannot)?
@@ -332,7 +344,7 @@ async fn start(
         Address::Unix(file) => {
             let mode = match side {
                 Side::Main => server.config.socket_mode,
-                // The one for monitoring is never such a file.
+                // The metrics listener can't be a Unix socket.
                 Side::Admin | Side::Metrics => server.config.admin_socket_mode,
             };
             let listener = UnixSocket::bind(file, mode).map_err(cannot)?;
@@ -348,7 +360,7 @@ async fn start(
     })
 }
 
-/// Says what the settings leave open.
+/// Logs a warning for each risk that the settings leave open.
 fn warn_of_exposure(config: &Config) {
     let address = &config.listen;
     if !address.is_local() && !config::asks_who(config) {
@@ -374,7 +386,8 @@ fn warn_of_exposure(config: &Config) {
     }
 }
 
-/// Asks a server with the same settings for its health, for a container.
+/// Asks the server that runs with the same settings for its health, such as for the health
+/// check of a container.
 fn check_health(config: &Config, health: Health) -> Result<(), String> {
     let address = match config.metrics.as_ref().or(config.admin.as_ref()) {
         Some(address) => address,
@@ -386,8 +399,8 @@ fn check_health(config: &Config, health: Health) -> Result<(), String> {
     let answer = ask_for_health(address).map_err(|error| format!("{address}: {error}"))?;
     let status = answer.strip_prefix("HTTP/1.1 ");
     match (status.and_then(|rest| rest.split(' ').next()), health) {
-        // Whatever the status is: a bundle service or a receiver of the audit log that is down
-        // is no reason for a restart.
+        // A server that answers is live, whatever the status. A bundle service or audit log
+        // receiver that is down is no reason to restart the server.
         (Some(_), Health::Live) | (Some("200"), Health::Ready) => Ok(()),
         (Some(status), Health::Ready) => Err(format!("{address} isn't ready: status {status}")),
         (None, _) => Err(format!("{address} gives no answer")),

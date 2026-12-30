@@ -1,8 +1,8 @@
-//! Checks the types of a body's statements, as `CheckBody` in `v1/ast/check.go`
-//! does, and finds those of its variables on the way.
+//! Checks the types of a body's statements, like `CheckBody` in `v1/ast/check.go`, and infers the
+//! types of its variables.
 //!
-//! Each statement is checked as OPA does it: first the comprehensions in it,
-//! then its references, and then the call or the equation it is.
+//! Each statement is checked in the same order as in OPA: first its comprehensions, then its
+//! references, and then the statement itself if it is a call or an equation.
 
 use super::form::{Compr, Given, Head, Is, Kept, Kind, Name, Stmt, Target, Term, Withs};
 use super::rules::Policy;
@@ -23,24 +23,26 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, LoadError>;
 
-/// What is known of a variable.
+/// What is known about the type of a variable.
 #[derive(Clone, Debug)]
 pub enum Slot {
     Unset,
-    /// It was given a type that isn't known, which OPA tells from none.
+    /// The variable was assigned an unknown type. OPA distinguishes this from a variable to
+    /// which no type was assigned.
     Given,
     Is(Type),
 }
 
-/// The documents as a statement has them: those that its `with`s replace, the
-/// last first, before the rules'.
+/// The types of `input` and `data` for a statement. Each layer has the types that a `with`
+/// changes. Later layers take precedence over earlier ones, and all layers over the types of the
+/// rules.
 #[derive(Clone, Default)]
 pub struct Env {
     id: u32,
     layers: Vec<Rc<Tree>>,
 }
 
-/// A term, or a value within a constant one.
+/// A term, or a value nested in a constant term.
 #[derive(Clone, Copy)]
 enum Part<'t> {
     Term(&'t Term),
@@ -53,7 +55,7 @@ pub struct Checker<'a> {
     tree: &'a Tree,
     names: &'a [crate::ast::Name],
     slots: Vec<Slot>,
-    /// What the variables had, to take it back.
+    /// The previous types of changed variables, so that the changes can be undone.
     trail: Vec<(Var, Slot)>,
     envs: u32,
 }
@@ -118,9 +120,10 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    /// Checks every comprehension in a statement, and those in it once more as
-    /// if they stood here: without the types that the ones around give their
-    /// variables. OPA does it so (`checkClosures`).
+    /// Checks every comprehension in a statement. As in OPA (`checkClosures`), the checker
+    /// revisits nested comprehensions outside their enclosing comprehension, without the
+    /// types that the enclosing comprehension gives its variables. `gives` can reuse a cached
+    /// result when the environment and outer variable types match.
     fn bodies(&mut self, env: &Env, stmt: &Stmt) -> Result<()> {
         let all = |s: &mut Self, body: &[Stmt]| -> Result<()> {
             body.iter().try_for_each(|stmt| s.bodies(env, stmt))
@@ -177,7 +180,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The types of what a comprehension gives.
+    /// Checks a comprehension, and returns the types of its head's terms: one type, or those of
+    /// the key and the value of an object comprehension.
     fn gives(&mut self, env: &Env, compr: &Compr, at: &Location) -> Result<Vec<Known>> {
         self.meter.work(1 + compr.outer.len() as u64);
         for kept in compr.kept.borrow().iter() {
@@ -214,7 +218,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The type of a term, as far as it is known (`GetByValue`).
+    /// Returns the type of a term, or `None` if it is unknown (`GetByValue`).
     pub fn kind(&mut self, env: &Env, term: &Term) -> Known {
         if !self.meter.work(1) {
             return None;
@@ -249,9 +253,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The type of an object as it is written. OPA knows the entries with
-    /// constant keys, and takes the last of the others for all of them. Which
-    /// that is depends on the names it gives variables, so here it is any.
+    /// Returns the type of an object term. Entries with constant keys have their own types. For
+    /// all other entries together, OPA uses the type of the last one. Which entry is the last
+    /// depends on the variable names that OPA generates, so this function uses the union of
+    /// their types instead.
     fn object(&mut self, env: &Env, entries: &[(Term, Term)]) -> Type {
         let mut fixed = Vec::with_capacity(entries.len());
         let mut rest: Option<(Known, Known)> = None;
@@ -273,7 +278,7 @@ impl<'a> Checker<'a> {
         Type::object(self.meter, fixed, rest)
     }
 
-    /// The trees to look in, in turn.
+    /// Returns the trees of types in the order in which they are searched.
     fn trees<'e>(&self, env: &'e Env) -> impl Iterator<Item = &'e Tree> + use<'e, 'a>
     where
         'a: 'e,
@@ -282,7 +287,7 @@ impl<'a> Checker<'a> {
         layers.chain([self.tree])
     }
 
-    /// The type of what a reference finds (`GetByRef`).
+    /// Returns the type of a reference's value (`GetByRef`).
     fn found(&self, env: &Env, head: Head, path: &[Term]) -> Known {
         if let Head::Var(var) = head {
             return match &self.slots[var as usize] {
@@ -328,13 +333,13 @@ impl<'a> Checker<'a> {
         Some(Type::Any)
     }
 
-    /// The type of what a path finds in a value (`selectRef`).
+    /// Returns the type of the value at a path in a value of type `one` (`selectRef`).
     fn along(&self, mut one: Known, path: &[Term]) -> Known {
         for key in path {
             let of = one?;
             one = match scalar(key) {
                 Some(key) => select(self.meter, &of, key),
-                // There is nothing to go through, whatever it would be.
+                // The value is always empty, so there is nothing to iterate over.
                 None if of.is_empty() => return Some(Type::Any),
                 None => values(self.meter, &of),
             };
@@ -342,7 +347,7 @@ impl<'a> Checker<'a> {
         one
     }
 
-    /// The type of a function.
+    /// Returns the type of a function.
     fn function(&self, env: &Env, name: Name) -> Known {
         match name {
             Name::Template => declared::builtin("internal.template_string").cloned(),
@@ -366,7 +371,8 @@ impl<'a> Checker<'a> {
         found.find_map(|found| found).unwrap_or(Some(Type::Any))
     }
 
-    /// The documents with what a statement's `with`s put in them (`withEnv`).
+    /// Returns the types of `input` and `data` with the changes from a statement's `with`s
+    /// (`withEnv`).
     fn env(&mut self, env: &Env, with: &Withs) -> Env {
         self.meter.make(env.layers.len(), 0);
         let mut layers = env.layers.clone();
@@ -380,7 +386,8 @@ impl<'a> Checker<'a> {
                 Target::Function(_) => continue,
             };
             let before = self.document(env, head, path);
-            // A function's type stays, to see whether what replaces it fits.
+            // The type of a function isn't changed, because it is needed to check whether the
+            // replacement fits.
             let function = matches!(before, Some(Type::Function(_)));
             if head == Head::Data {
                 layers.extend(self.policy.readers(path, function));
@@ -426,7 +433,7 @@ impl<'a> Checker<'a> {
         made
     }
 
-    /// Refuses a function in the place of one with other arguments.
+    /// Refuses a `with` that replaces a function by one whose arguments don't match.
     fn replaced(&self, env: &Env, stmt: &Stmt) -> Result<()> {
         for (target, given) in stmt.withs().iter().flat_map(|list| list.iter()) {
             if let (Target::Function(target), Given::Function(given)) = (target, given) {
@@ -461,8 +468,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks the references in a statement, but not in its comprehensions,
-    /// and finds the types of what they go through.
+    /// Checks the references in a statement, except for those in comprehensions, and infers the
+    /// types of the variables in their keys.
     fn references(&mut self, env: &Env, stmt: &Stmt) -> Result<()> {
         if !self.meter.work(1) {
             return Ok(());
@@ -480,7 +487,7 @@ impl<'a> Checker<'a> {
             Is::Not(body, _) => {
                 stack::with_room(|| body.iter().try_for_each(|stmt| self.references(env, stmt)))
             }
-            // Of these alone, OPA looks at the `with`s too.
+            // As in OPA, the `with`s are checked here only for `every`, `and`, and `or`.
             Is::Every { domain, body, .. } => {
                 self.references_of(env, domain, at)?;
                 stack::with_room(|| body.iter().try_for_each(|stmt| self.references(env, stmt)))?;
@@ -545,7 +552,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks one reference (`checkApply` and `checkRef`).
+    /// Checks a single reference (`checkApply` and `checkRef`).
     fn reference(&mut self, env: &Env, head: Head, path: &[Term], at: &Location) -> Result<()> {
         let refuse = |s: &Self, upto: usize, why: String| {
             let name = s.path(head, &path[..upto]);
@@ -616,13 +623,14 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        // There is no rule: it is data, which may be anything.
+        // No tree supplied a definite type for this path. A variable key can still select a
+        // rule, so check the path starting with `Any`.
         self.steps(env, Some(Type::Any), path)
             .or_else(|(nth, why)| refuse(self, nth, why))
     }
 
-    /// The first key of a reference to a variable that was given no type: it
-    /// has to be a string.
+    /// Checks that the first key of a reference can be a string. This is required if the
+    /// reference starts with a variable that was assigned an unknown type ([`Slot::Given`]).
     fn text_key(&mut self, env: &Env, key: &Term) -> std::result::Result<(), String> {
         let has = match key {
             Term::Var(var) => match self.var(*var) {
@@ -640,8 +648,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Goes on from a type key by key (`checkRefLeaf`). An error comes with how
-    /// many of them it takes to see it.
+    /// Checks the keys of a path one by one, starting at a value of type `one` (`checkRefLeaf`).
+    /// An error includes the number of keys up to the place of the error.
     fn steps(
         &mut self,
         env: &Env,
@@ -654,7 +662,8 @@ impl<'a> Checker<'a> {
                 return Ok(());
             }
             if let Some(of) = one.as_ref().filter(|one| one.is_empty()) {
-                // There is nothing to go through, which is no error.
+                // Iteration over an empty value is allowed. A scalar constant key always fails,
+                // and a variable with an incompatible key type can still fail.
                 if scalar(key).is_some() {
                     return fail("it's always empty".into());
                 }
@@ -705,7 +714,7 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    /// A reference as it is written, for an error.
+    /// Returns the text of a reference, for an error message.
     fn path(&self, head: Head, path: &[Term]) -> String {
         let name = |var: &Var| self.names.get(*var as usize).map_or("_", |name| name);
         let mut out = match &head {
@@ -748,7 +757,7 @@ impl<'a> Checker<'a> {
         };
         let function: Arc<Function> = match self.function(env, name) {
             Some(Type::Function(function)) => function,
-            // Its rules have an error, or read what a `with` replaces.
+            // The function's rules have an error, or read something that a `with` replaces.
             Some(Type::Any) => return Ok(()),
             _ => return fail(self, "undefined function".into()),
         };
@@ -791,7 +800,7 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    /// `x in xs` and `k, x in xs` (`checkExprMember`).
+    /// Checks `x in xs` and `k, x in xs` (`checkExprMember`).
     fn member(&mut self, env: &Env, args: &[Term], arity: usize, at: &Location) -> Result<()> {
         let Some(all) = args.get(arity - 1).and_then(|all| self.kind(env, all)) else {
             return Ok(());
@@ -826,8 +835,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether two terms may be equal (`unify2`). Each gives the other's
-    /// variables their types.
+    /// Returns whether two terms can be equal (`unify2`). Infers the types of the variables in
+    /// each term from the other term.
     fn unify_two(&mut self, env: &Env, a: Part, left: &Known, b: Part, right: &Known) -> bool {
         if !self.meter.work(1) {
             return true;
@@ -869,8 +878,8 @@ impl<'a> Checker<'a> {
         false
     }
 
-    /// A pattern that holds what isn't known, and a variable that isn't: all of
-    /// it may be anything.
+    /// Unifies a pattern that has unknown types with a variable of unknown type. All variables in
+    /// the pattern get the type `Any`.
     fn unify_free(&mut self, env: &Env, pattern: Part, var: Part) -> bool {
         if !self.unify_one(env, pattern, Some(&Type::Any), false) {
             return false;
@@ -916,8 +925,9 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Whether a term may be of a type (`unify1`). Its variables get theirs
-    /// from it. With `either` they may be of this type or of what they had.
+    /// Returns whether a term can have a type (`unify1`). Infers the types of the term's
+    /// variables. If `either` is true, a variable that already has a type gets the union of that
+    /// type and the new one.
     fn unify_one(&mut self, env: &Env, part: Part, wants: Option<&Type>, either: bool) -> bool {
         if !self.meter.work(1) {
             return true;
@@ -1041,7 +1051,7 @@ impl<'t> Part<'t> {
         }
     }
 
-    /// Whether it is an array or an object.
+    /// Returns whether the part is an array or an object.
     fn is_pattern(self) -> bool {
         matches!(
             self,
@@ -1053,7 +1063,7 @@ impl<'t> Part<'t> {
         )
     }
 
-    /// The value, if it is one.
+    /// Returns the value of a constant part.
     fn value(self) -> Option<&'t Value> {
         match self {
             Part::Value(value) | Part::Term(Term::Const(value)) => Some(value),
@@ -1088,11 +1098,12 @@ impl<'t> Part<'t> {
         Some(listed(meter, pairs))
     }
 
-    /// By what it is the same key as another, if it can be.
+    /// Returns the form in which this part is compared with other keys, or `None` if it isn't a
+    /// variable or a constant.
     fn name(self, meter: &Meter) -> Option<Key> {
         match self {
             Part::Value(value) => {
-                // It is looked for by its hash.
+                // The caller calculates the hash of the key, which reads the whole value.
                 meter.read(value);
                 Some(Key::Value(value.clone()))
             }
@@ -1106,20 +1117,20 @@ impl<'t> Part<'t> {
     }
 }
 
-/// The parts of a term, which are few steps to list, and none for what is small.
+/// Collects the parts of a term in a list. This counts one step for every eight parts.
 pub fn listed<T>(meter: &Meter, parts: impl ExactSizeIterator<Item = T>) -> Vec<T> {
     meter.work(parts.len() as u64 / 8);
     parts.collect()
 }
 
-/// A key of an object as it is written.
+/// A key of an object term, for a comparison with other keys.
 #[derive(PartialEq, Eq, Hash)]
 enum Key {
     Var(Var),
     Value(Value),
 }
 
-/// The key that a term is, if that is a scalar.
+/// Returns the value of a term that is a scalar constant.
 fn scalar(term: &Term) -> Option<&Value> {
     match term {
         Term::Const(value) if super::form::is_scalar(value) => Some(value),
@@ -1127,7 +1138,7 @@ fn scalar(term: &Term) -> Option<&Value> {
     }
 }
 
-/// The value of a term without variables.
+/// Returns the value of a term that has only constants, or `None` for any other term.
 pub fn constant(meter: &Meter, term: &Term) -> Option<Value> {
     let one = |term: &Term| constant(meter, term);
     let all = |items: &[Term]| items.iter().map(one).collect::<Option<Vec<Value>>>();
@@ -1143,7 +1154,8 @@ pub fn constant(meter: &Meter, term: &Term) -> Option<Value> {
         }
         Term::Var(_) | Term::Ref(_) | Term::Compr(_) => return None,
     };
-    // To put its members in order is to compare them.
+    // Sets and objects are sorted, which compares their members. The steps for that are
+    // counted as for a copy.
     meter.copy(&made);
     Some(made)
 }
@@ -1158,7 +1170,7 @@ fn other_key(has: Option<&Type>, wants: Option<&Type>) -> String {
 }
 
 fn no_key(of: &Type) -> String {
-    /// How many keys an error names.
+    /// The maximum number of keys in an error message.
     const NAMED: usize = 10;
     if let Type::Object(object) = of
         && !object.fixed.is_empty()

@@ -1,7 +1,8 @@
-//! A number as the digits it is written with. Seven bytes, `1e30000`, may
-//! stand for 100,000 bits, and whoever sends an input chooses how many such
-//! numbers there are. So reading, comparing and hashing a number go by its
-//! text and cost its length; only arithmetic makes the value.
+//! A number, stored as the text with which it was written.
+//!
+//! Seven bytes, `1e30000`, can stand for a value of 100,000 bits, and an input can contain
+//! any number of these. Parsing, comparing, and hashing therefore use only the text, and
+//! take time in proportion to its length. Only arithmetic calculates the value.
 
 use super::{MAX_BINARY_EXPONENT, NoNumber, pow10};
 use num_bigint::BigInt;
@@ -9,29 +10,30 @@ use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
-/// A number's text, and where in it the digits are. Its value is
-/// `0.d1d2d3... * 10^point`. Neither the first digit nor the last is a zero,
-/// so equal values have equal digits and points; zero has no digits.
+/// The text of a number, and the position of its significant digits. The value of the
+/// number is `0.d1d2d3... * 10^point`. The first and the last digit are never zero, so
+/// equal values have the same digits and the same `point`. Zero has no digits.
 #[derive(Debug)]
 pub struct Decimal {
     text: Box<str>,
-    /// The digits before the decimal point, and those after it.
+    /// The positions in `text` of the significant digits before the decimal point and after
+    /// it.
     digits: [Range<usize>; 2],
     point: i64,
 }
 
-/// An exponent past this is not held at all. No text is so long
-/// that its digits bring the number back into OPA's range, and with this no
-/// sum of a power and a length can overflow.
+/// The largest absolute exponent accepted in the text of a nonzero [`Decimal`]. No text
+/// is long enough for its digits to bring a number with a larger exponent back into OPA's
+/// range. The limit also prevents overflow when adding an exponent and a length.
 const MAX_EXPONENT: u64 = 1 << 48;
 
-/// A length as a power of ten.
+/// Converts a number of digits to a power of ten.
 fn power(length: usize) -> i64 {
     i64::try_from(length).unwrap_or(i64::MAX)
 }
 
 impl Decimal {
-    /// Reads a number in JSON's grammar.
+    /// Parses a number in the syntax of JSON.
     pub fn parse(text: &str) -> Result<Decimal, NoNumber> {
         let start = usize::from(text.starts_with('-'));
         let end = text.find(['e', 'E']).unwrap_or(text.len());
@@ -41,7 +43,7 @@ impl Decimal {
         };
         let number = &text[start..end];
         let (whole, fraction) = match number.find('.') {
-            // Digits have to follow a point.
+            // A decimal point must be followed by digits.
             Some(at) if at + 1 == number.len() => return Err(NoNumber::Syntax),
             Some(at) => (start..start + at, start + at + 1..end),
             None => (start..end, end..end),
@@ -55,13 +57,13 @@ impl Decimal {
         {
             return Err(NoNumber::Syntax);
         }
-        // Go refuses an exponent past 64 bits, also that of a zero.
+        // Go refuses an exponent that doesn't fit in 64 bits, even if the number is zero.
         let exponent = exponent.map_or(Ok(0), |e| e.parse().map_err(|_| NoNumber::Range))?;
         Decimal::new(text.into(), whole, fraction, exponent)
     }
 
-    /// The number of these digits before the decimal point and after it, times
-    /// ten to the exponent.
+    /// Creates a number from the positions of its digits before the decimal point (`whole`)
+    /// and after it (`fraction`), and its exponent.
     fn new(
         text: Box<str>,
         whole: Range<usize>,
@@ -71,7 +73,7 @@ impl Decimal {
         let bytes = text.as_bytes();
         let is_zero = |at: &Range<usize>| bytes[at.clone()].iter().all(|b| *b == b'0');
         if is_zero(&whole) && is_zero(&fraction) {
-            // Whatever its exponent.
+            // The number is zero, whatever its exponent is.
             return Ok(Decimal {
                 text,
                 digits: [0..0, 0..0],
@@ -79,8 +81,8 @@ impl Decimal {
             });
         }
         if exponent.unsigned_abs() > MAX_EXPONENT {
-            // Which of the two decides whether the call fails or the
-            // evaluation ends.
+            // The difference matters: with `Range`, only the call fails, and with `Unknown`,
+            // the evaluation ends.
             return Err(match i64::MAX - (1 << 32) {
                 last if (0..last).contains(&exponent) => NoNumber::Range,
                 _ => NoNumber::Unknown,
@@ -111,8 +113,7 @@ impl Decimal {
         })
     }
 
-    /// The whole number that these digits write: one or more, the first of
-    /// them no zero.
+    /// Creates a nonzero integer from its text. The first digit must be nonzero.
     pub fn whole(text: String) -> Decimal {
         let start = usize::from(text.starts_with('-'));
         let kept = text.trim_end_matches('0').len();
@@ -131,7 +132,7 @@ impl Decimal {
         }
     }
 
-    /// The number that `-` before this one's text makes.
+    /// Returns the number whose text is a `-` followed by this number's text.
     pub fn negated(&self) -> Decimal {
         Decimal {
             text: format!("-{}", self.text).into(),
@@ -144,18 +145,18 @@ impl Decimal {
         &self.text
     }
 
-    /// The digits, in up to two pieces.
+    /// Returns the significant digits, in two pieces that can be empty.
     fn pieces(&self) -> [&[u8]; 2] {
         let text = self.text.as_bytes();
         self.digits.each_ref().map(|piece| &text[piece.clone()])
     }
 
-    /// How many digits there are.
+    /// Returns the number of significant digits.
     pub fn count(&self) -> usize {
         self.digits[0].len() + self.digits[1].len()
     }
 
-    /// The power of ten that goes with the digits read as a whole number.
+    /// Returns the exponent `e` for which the number is `mantissa * 10^e`.
     pub fn exponent(&self) -> i64 {
         self.point - power(self.count())
     }
@@ -168,25 +169,26 @@ impl Decimal {
         !self.is_zero() && self.text.starts_with('-')
     }
 
-    /// How many digits stand before the decimal point.
+    /// Returns the number of digits before the decimal point if the number is written
+    /// without an exponent, or 0 if its absolute value is less than one.
     pub fn places(&self) -> usize {
         usize::try_from(self.point).unwrap_or(0)
     }
 
-    /// The digits as a whole number, with the sign.
+    /// Returns all significant digits as an integer, with the sign.
     pub fn mantissa(&self) -> BigInt {
         self.first(self.count())
     }
 
-    /// The first digits as a whole number, with the sign.
+    /// Returns the first `count` significant digits as an integer, with the sign.
     fn first(&self, count: usize) -> BigInt {
         let digits = self.pieces().concat();
         let value = BigInt::parse_bytes(&digits[..count], 10).unwrap_or_default();
         if self.is_negative() { -value } else { value }
     }
 
-    /// The number cut towards zero, for one of up to 19 places. A larger one
-    /// is past 64 bits, and so is the answer.
+    /// Returns the integer part, rounded toward zero, if the integer part has at most
+    /// 19 digits. Otherwise, returns a value outside the range of `i64` with the right sign.
     fn trunc_small(&self) -> i128 {
         let digits = self.pieces().into_iter().flatten().map(|d| d - b'0');
         let size = match self.places() {
@@ -202,7 +204,7 @@ impl Decimal {
         is_whole.then(|| i64::try_from(self.trunc_small()).ok())?
     }
 
-    /// The order of this number and a small whole one.
+    /// Compares this number with an `i64`.
     pub fn compare_small(&self, small: i64) -> Ordering {
         let whole = self.trunc_small().cmp(&small.into());
         whole.then(match (self.exponent() < 0, self.is_negative()) {
@@ -212,7 +214,7 @@ impl Decimal {
         })
     }
 
-    /// The number cut towards zero.
+    /// Returns the integer part of the number, rounded toward zero.
     pub fn trunc(&self) -> BigInt {
         match self.exponent() {
             0.. => self.mantissa() * pow10(self.exponent()),
@@ -220,10 +222,11 @@ impl Decimal {
         }
     }
 
-    /// Holds the number to OPA's range, told from the logarithm. One within a
-    /// billionth of a binary place of the range's end is outside.
+    /// Returns the number if it is in OPA's range, and otherwise the reason. The check uses
+    /// the number's binary logarithm. A number whose logarithm is within a billionth of the
+    /// end of the range counts as outside.
     pub fn in_range(self) -> Result<Decimal, NoNumber> {
-        // OPA may take one so small as a zero.
+        // OPA may read a number that is this close to zero as zero.
         const FAR: u64 = 600_000_000;
         match self.point.unsigned_abs() {
             _ if self.is_near() => Ok(self),
@@ -236,14 +239,14 @@ impl Decimal {
         #[allow(clippy::cast_precision_loss)]
         const TOP: f64 = MAX_BINARY_EXPONENT as f64;
         const CLOSE: f64 = 1e-9;
-        // 10^30000 has fewer than 100,000 binary places.
+        // Fast path: 10^30000 has fewer than 100,000 bits.
         self.point.unsigned_abs() < 30_000
             || self.is_zero()
             || (-TOP - 1.0 + CLOSE..TOP - CLOSE).contains(&self.binary_logarithm())
     }
 
-    /// The binary logarithm of the number without its sign, which is no zero.
-    /// It is off by less than a ten-billionth within OPA's range.
+    /// Returns the binary logarithm of the number's absolute value. The number must not be
+    /// zero. In OPA's range, the error is less than a ten-billionth.
     #[allow(clippy::cast_precision_loss)]
     fn binary_logarithm(&self) -> f64 {
         const KEPT: usize = 18;
@@ -253,15 +256,16 @@ impl Decimal {
         (first as f64).log2() + rest as f64 * std::f64::consts::LOG2_10
     }
 
-    /// The order of two numbers without their signs.
+    /// Compares the absolute values of two numbers.
     fn compare(&self, other: &Decimal) -> Ordering {
         let points = self.point.cmp(&other.point);
         points.then_with(|| compare(self.pieces(), other.pieces()))
     }
 }
 
-/// The order of two rows of digits, each in two pieces, read as fractions. The
-/// last digit is no zero, so of two rows that begin alike the longer is more.
+/// Compares two sequences of digits, each in two pieces, as the fractions `0.d1d2d3...`.
+/// The last digit of a sequence is never zero, so if one sequence is the start of the
+/// other, the longer one is larger.
 fn compare<'t>(mut a: [&'t [u8]; 2], mut b: [&'t [u8]; 2]) -> Ordering {
     loop {
         for row in [&mut a, &mut b] {
@@ -281,7 +285,8 @@ fn compare<'t>(mut a: [&'t [u8]; 2], mut b: [&'t [u8]; 2]) -> Ordering {
     }
 }
 
-/// The digits of an exponent, with a minus sign.
+/// Returns the digits of an exponent, with a minus sign if there is one and without a plus
+/// sign. Returns `None` if the text isn't a valid exponent.
 fn parse_exponent(text: &str) -> Option<&str> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let is_whole = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());

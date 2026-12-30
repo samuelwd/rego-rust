@@ -1,4 +1,4 @@
-//! `system.authz`, which says who may ask for what.
+//! Authorization of requests by the policy `system.authz`.
 
 use std::fs::write;
 
@@ -27,7 +27,8 @@ fn start(authz: &str, more: &[&str]) -> Server {
     )
 }
 
-/// Every way to have no answer keeps everybody out, from every path.
+/// If the policy fails, has no valid answer, or denies access, the main and admin listeners
+/// refuse every request, whatever its path.
 #[test]
 fn a_policy_that_fails_lets_nobody_in() {
     for (authz, status) in [
@@ -140,7 +141,7 @@ fn a_token_is_passed_or_its_name() {
     let token = "Bearer secret-0123456789abcdef0123456789abcdef";
     assert_eq!(ask(&server, &[("Authorization", token)]), 200);
     assert_eq!(ask(&server, &[("Authorization", "Bearer other")]), 401);
-    // Without a token there's no identity, and so no answer.
+    // Without a token, `input.identity` is undefined, and so is the decision.
     assert_eq!(ask(&server, &[]), 500);
     assert_eq!(
         ask(
@@ -149,7 +150,7 @@ fn a_token_is_passed_or_its_name() {
         ),
         500
     );
-    // The file of tokens has names, which the policy sees in place of the tokens.
+    // With a token file, the policy sees the name of the token, not the token itself.
     let file = folder().join("tokens");
     write(
         &file,
@@ -174,7 +175,7 @@ fn a_token_is_passed_or_its_name() {
     assert_eq!(ask(&server, &[]), 401);
 }
 
-/// A stranger doesn't get to know where the policy is, or what it says.
+/// An error in the policy is logged, but a client doesn't learn its location or details.
 #[test]
 fn an_error_of_the_policy_is_told_to_the_log() {
     let server = start("allow := 1 if input.path\nallow := 2 if input.path", &[]);
@@ -193,7 +194,7 @@ fn an_error_of_the_policy_is_told_to_the_log() {
     server.wait_for_log("authz.rego:3:1");
 }
 
-/// A change waits for others, and one of these can take the right for it.
+/// A change waits for other changes, and one of those can revoke the permission for it.
 #[test]
 fn a_change_needs_the_right_when_it_is_made() {
     let authz = "default allow := false
@@ -205,7 +206,7 @@ allow if {
   print(\"begins\")
   every i in numbers.range(1, 1000) { every j in numbers.range(1, ROUNDS) { i + j > 0 } }
 }";
-    // Again with a longer evaluation where the first change was made before the second.
+    // Tries again with a longer evaluation if the slow change was made before the other one.
     let is_refused = |rounds: &str| {
         let authz = authz.replace("ROUNDS", rounds);
         let server = start(
@@ -223,7 +224,7 @@ allow if {
     assert!(["1000", "8000", "64000"].into_iter().any(is_refused));
 }
 
-/// A token of the header isn't in the log, though the policy has it.
+/// The audit log doesn't contain bearer tokens, although the policy can see them.
 #[test]
 fn the_log_has_no_token() {
     let server = start(
@@ -244,7 +245,7 @@ fn the_log_has_no_token() {
     );
 }
 
-/// What a client may do can change between two requests of a connection.
+/// The policy can change between two requests on one connection.
 #[test]
 fn each_request_is_asked_about() {
     let policies = folder();
@@ -269,8 +270,8 @@ fn each_request_is_asked_about() {
     assert_eq!(exchange(&mut stream, &ask).expect("an answer").status, 401);
 }
 
-/// A name with characters that mean something in a URL is one name for the policy and for the
-/// answer, on each API.
+/// For each API, the policy sees a name with URL-encoded characters exactly as the server
+/// uses it.
 #[test]
 fn the_policy_sees_the_names_that_are_answered() {
     let authz = "default allow := false
@@ -319,7 +320,7 @@ allow := {\"allowed\": false, \"reason\": json.marshal(input.path)} if input.hea
                 format!("[\"{version}\",\"data\",\"odd\",{quoted}]")
             );
         }
-        // An ID has slashes, and the policy has the names between them.
+        // The slashes in a policy ID separate names in the path that the policy sees.
         let path = format!("/v1/policies/{written}");
         assert_eq!(
             server.change("PUT", &path, "package other\n").status,
@@ -335,7 +336,7 @@ allow := {\"allowed\": false, \"reason\": json.marshal(input.path)} if input.hea
         );
         assert_eq!(server.change("DELETE", &path, "").status, 200, "{path}");
     }
-    // What isn't a route is nothing, however much it looks like one.
+    // A path that only resembles a route isn't matched to it.
     for end in [
         "%3Fx", "%23x", "%3F", "%23", "%2F", "%252F", "%00", "/", "//",
     ] {
@@ -369,14 +370,14 @@ allow := {\"allowed\": false, \"reason\": json.marshal(input.path)} if input.hea
             answer.body
         );
     }
-    // The same path, written in another way.
+    // The same path, with one letter percent-encoded.
     let same = "/access/v1/%65valuation";
     let answer = server.send("POST", same, &[JSON], ASKED.as_bytes());
     assert_eq!(answer.status, 200, "{}", answer.body);
     assert_eq!(shown("POST", same), "[\"access\",\"v1\",\"evaluation\"]");
 }
 
-/// The policy for access says who may ask AuthZEN, however the path is written.
+/// The policy controls access to the AuthZEN routes, however the path is written.
 #[test]
 fn no_spelling_of_a_path_gets_past_the_policy() {
     let authz = "default allow := true

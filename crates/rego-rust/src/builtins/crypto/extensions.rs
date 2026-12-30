@@ -1,4 +1,4 @@
-//! What a certificate's extensions say, as Go's `parser.go` reads them.
+//! Reads the extensions of a certificate like Go's `parser.go`.
 
 use super::cert::Extension;
 use super::der::context as tagged;
@@ -8,7 +8,7 @@ use crate::builtins::gourl::Url;
 use std::collections::HashSet;
 use std::net::IpAddr;
 
-/// The names a certificate is for.
+/// The subject alternative names of a certificate.
 #[derive(Default)]
 pub struct Names {
     pub dns: Vec<String>,
@@ -17,14 +17,15 @@ pub struct Names {
     pub uris: Vec<Url>,
 }
 
-/// An address and its mask, as they were written.
+/// An address and its mask, as written in the certificate.
 #[derive(Clone)]
 pub struct Range {
     pub address: IpAddr,
     pub mask: Vec<u8>,
 }
 
-/// The names that a certificate's children may have, or may not.
+/// Names for a constraint on the certificates below an authority, which are either
+/// permitted or excluded.
 #[derive(Default)]
 pub struct Subtrees {
     pub dns: Vec<String>,
@@ -35,14 +36,17 @@ pub struct Subtrees {
 
 #[derive(Default)]
 pub struct Extensions<'a> {
-    /// Critical ones that this reader does not know: they fail every check.
+    /// Critical extensions that aren't supported, or not completely. A certificate
+    /// with one is never valid in a chain.
     pub unhandled: Vec<Oid>,
     pub key_usage: i64,
-    /// Whether it may sign certificates, and how many may come between.
+    /// Whether the certificate is an authority, and the maximum number of
+    /// intermediate certificates below it, or -1 without a limit.
     pub basic: Option<(bool, i64)>,
     pub names: Names,
     pub has_names: bool,
-    /// What is permitted, what is excluded, and whether that is critical.
+    /// The permitted names, the excluded names, and whether the extension is
+    /// critical.
     pub constraints: Option<(Subtrees, Subtrees, bool)>,
     pub crls: Vec<String>,
     pub authority_key: Option<&'a [u8]>,
@@ -50,17 +54,19 @@ pub struct Extensions<'a> {
     pub require_explicit_policy: Option<i64>,
     pub inhibit_policy_mapping: Option<i64>,
     pub inhibit_any_policy: Option<i64>,
-    /// Go's numbers for the uses it knows, and the names of the others.
+    /// Go's numbers for the uses that Go supports. `other_uses` has the
+    /// identifiers of all others.
     pub uses: Vec<i64>,
     pub other_uses: Vec<Oid>,
-    /// Each policy's identifier, in DER.
+    /// The identifier of each policy, in DER.
     pub policies: Option<Vec<&'a [u8]>>,
     pub mappings: Vec<(&'a [u8], &'a [u8])>,
     pub ocsp: Vec<String>,
     pub issuers: Vec<String>,
 }
 
-/// Go's JSON of bytes that may not be text.
+/// Converts bytes to text like Go's JSON, which replaces each invalid byte with
+/// U+FFFD.
 pub fn lossy(mut bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len());
     loop {
@@ -97,7 +103,7 @@ pub fn read<'a>(list: &[Extension<'a>]) -> Result<Extensions<'a>, Failure> {
     Ok(out)
 }
 
-/// An extension of X.509's own. The answer is whether it was understood.
+/// Reads an extension that X.509 itself defines. Returns whether it was handled.
 fn standard<'a>(
     out: &mut Extensions<'a>,
     extension: &Extension<'a>,
@@ -184,7 +190,7 @@ fn standard<'a>(
     Ok(true)
 }
 
-/// Go's number for a use of a key.
+/// Returns Go's number for a use of a key.
 fn usage(oid: &[u32]) -> Option<i64> {
     Some(match oid {
         [2, 5, 29, 37, 0] => 0,
@@ -204,7 +210,7 @@ fn ascii(body: &[u8], what: &str) -> Result<String, Failure> {
     }
 }
 
-/// An address of 4 or 16 bytes, but not one of 16 that stands for one of 4.
+/// Reads an IP address of 4 or 16 bytes. An IPv4-mapped IPv6 address is refused.
 fn address(body: &[u8]) -> Result<IpAddr, Failure> {
     if let Ok(four) = <[u8; 4]>::try_from(body) {
         return Ok(IpAddr::from(four));
@@ -238,7 +244,9 @@ pub fn names(value: &[u8]) -> Result<Names, Failure> {
     Ok(out)
 }
 
-/// Go's `domainNameValid`: no label empty, and only what can be seen.
+/// Go's `domainNameValid`: labels can't be empty, and can contain only visible
+/// ASCII characters. An empty name is valid, and a constraint can start with a
+/// dot.
 pub fn domain(name: &[u8], constraint: bool) -> bool {
     if name.is_empty() {
         return true;
@@ -251,7 +259,7 @@ pub fn domain(name: &[u8], constraint: bool) -> bool {
         .all(|label| !label.is_empty() && label.iter().all(u8::is_ascii_graphic))
 }
 
-/// Go's `isValidIPMask`: ones, and then zeros.
+/// Go's `isValidIPMask`: all one bits must come before all zero bits.
 fn mask(bytes: &[u8]) -> bool {
     let ones: u32 = bytes.iter().map(|b| b.leading_ones()).sum();
     let all: u32 = bytes.iter().map(|b| b.count_ones()).sum();
@@ -372,7 +380,8 @@ fn policies<'a>(mut value: Der<'a>) -> Result<Vec<&'a [u8]>, Failure> {
     let mut inner = value.read(SEQUENCE, WHAT)?;
     while !inner.is_empty() {
         let oid = inner.read(SEQUENCE, WHAT)?.element(OID, WHAT)?.body;
-        // Its numbers may be of any size here, but are written as short as can be.
+        // The numbers of the identifier can have any size here, but must have the
+        // shortest form.
         let sound = oid.last().is_some_and(|b| b & 0x80 == 0)
             && oid
                 .split_inclusive(|b| b & 0x80 == 0)
@@ -385,15 +394,16 @@ fn policies<'a>(mut value: Der<'a>) -> Result<Vec<&'a [u8]>, Failure> {
     Ok(out)
 }
 
-/// What `dotted` costs. To write a number in tens takes time by the square of
-/// its length, and one of three quarters of a mebibyte takes most of a second.
+/// Returns the steps for `dotted`. The time to convert a number to decimal grows
+/// with the square of its length, and a number of three quarters of a mebibyte
+/// takes most of a second.
 pub fn dotted_cost(oid: &[u8]) -> u64 {
     let parts = oid.split_inclusive(|b| b & 0x80 == 0);
     let squares = parts.map(|part| (part.len() as u64 / 64).pow(2));
     1 + oid.len() as u64 / 16 + squares.sum::<u64>() / 16
 }
 
-/// An identifier with dots, its numbers of any size.
+/// Returns an identifier in dotted form. Its numbers can have any size.
 pub fn dotted(oid: &[u8]) -> String {
     use num_bigint::BigUint;
     let mut out = String::new();
@@ -413,12 +423,14 @@ pub fn dotted(oid: &[u8]) -> String {
     out
 }
 
-/// A policy's numbers, where each fits 31 bits.
+/// Returns the numbers of a policy identifier, or `None` if the identifier is
+/// invalid or an encoded number has more than 31 bits. The first encoded number
+/// stands for the first two numbers.
 pub fn short(oid: &[u8]) -> Option<Oid> {
     der::oid(oid)
 }
 
-/// Go's `parseRFC2821Mailbox`: an address's two parts.
+/// Go's `parseRFC2821Mailbox`: splits an email address into its two parts.
 pub fn mailbox(text: &str) -> Option<(Vec<u8>, &str)> {
     let bytes = text.as_bytes();
     let mut local = Vec::with_capacity(bytes.len());
@@ -454,7 +466,8 @@ pub fn mailbox(text: &str) -> Option<(Vec<u8>, &str)> {
             }
             at += 1;
         }
-        // No dot may come first or last, or after another.
+        // The local part can't start or end with a dot, or contain two dots in a
+        // row.
         if local.split(|b| *b == b'.').any(<[u8]>::is_empty) {
             return None;
         }

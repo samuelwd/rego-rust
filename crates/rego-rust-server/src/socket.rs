@@ -1,4 +1,4 @@
-//! The addresses that the server listens on: TCP, or a Unix socket.
+//! The addresses that the server listens on: TCP addresses and Unix sockets.
 
 use std::fmt;
 use std::fs::{DirBuilder, Permissions};
@@ -43,7 +43,7 @@ impl fmt::Display for Address {
 }
 
 impl Address {
-    /// Whether no other machine can reach it.
+    /// Returns whether only this machine can reach the address.
     pub fn is_local(&self) -> bool {
         match self {
             Address::Tcp(address) => address.ip().is_loopback(),
@@ -52,30 +52,32 @@ impl Address {
     }
 }
 
-/// What gives connections.
+/// A listener that accepts connections.
 pub(crate) trait Accept: Send + Sync + 'static {
     type Stream: AsyncRead + AsyncWrite + Send + Unpin + 'static;
 
-    /// The next connection, and the address of the client if it has one.
+    /// Waits for the next connection. Returns the connection and the address of the
+    /// client, if it has one.
     fn accept(&self)
     -> impl Future<Output = io::Result<(Self::Stream, Option<SocketAddr>)>> + Send;
 }
 
-/// What the system may keep of what is sent and what has come on a connection. It takes
-/// twice that. Without it, that's up to 10 MB for each, for as long as a client that
-/// doesn't read holds the connection, and neither `buffer-bytes` nor `body-timeout`
-/// is about it.
+/// The size of the kernel's send buffer and receive buffer for each connection. The
+/// kernel reserves twice this value. Without a limit, they take up to 10 MB for each
+/// connection, for as long as a client that doesn't read keeps it open. Neither
+/// `buffer-bytes` nor `body-timeout` limits these buffers.
 const SOCKET_BYTES: u32 = 128 << 10;
 
-/// Listens on an address.
+/// Listens on a TCP address.
 pub(crate) fn listen(address: SocketAddr) -> io::Result<TcpListener> {
     let socket = match address {
         SocketAddr::V4(_) => TcpSocket::new_v4()?,
         SocketAddr::V6(_) => TcpSocket::new_v6()?,
     };
-    // Or a restart would wait for the connections of the last process.
+    // Without this option, a restart would fail while connections of the previous
+    // process are still closing.
     socket.set_reuseaddr(true)?;
-    // Connections take it from the listener.
+    // Accepted connections inherit the buffer sizes from the listener.
     socket.set_send_buffer_size(SOCKET_BYTES)?;
     socket.set_recv_buffer_size(SOCKET_BYTES)?;
     socket.bind(address)?;
@@ -87,7 +89,8 @@ impl Accept for TcpListener {
 
     async fn accept(&self) -> io::Result<(TcpStream, Option<SocketAddr>)> {
         let (stream, address) = TcpListener::accept(self).await?;
-        // A response is written as a whole, so there's nothing to wait for.
+        // A response is written as a whole, so delaying small writes to combine them
+        // has no benefit.
         let _ = stream.set_nodelay(true);
         Ok((stream, Some(address)))
     }
@@ -101,25 +104,27 @@ impl Accept for UnixSocket {
     }
 }
 
-/// A Unix socket, whose file is removed with it.
+/// A Unix socket. Its file is removed when this value is dropped.
 pub(crate) struct UnixSocket {
     listener: UnixListener,
     path: PathBuf,
-    /// The device and number of the file.
+    /// The device and inode number of the file.
     file: (u64, u64),
 }
 
 impl UnixSocket {
-    /// Listens on a path. Nobody can connect before the file has its mode: it's
-    /// made in a folder that is closed to others, and moved from there.
+    /// Listens on a path. The socket is created in a folder that other users can't
+    /// open, gets its mode there, and is then moved to `path`. Nobody can therefore
+    /// connect before the mode is set.
     pub fn bind(path: &Path, mode: u32) -> io::Result<Self> {
         if let Ok(found) = std::fs::symlink_metadata(path) {
-            // Of a server that didn't end well, or of one that runs.
+            // The socket was left by a server that didn't shut down properly, or
+            // belongs to a server that is running.
             if !found.file_type().is_socket() {
                 return Err(io::Error::other("there's a file that isn't a socket"));
             }
             match std::os::unix::net::UnixStream::connect(path) {
-                // Nobody listens.
+                // No server is listening on the socket.
                 Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {}
                 Ok(_) => return Err(io::ErrorKind::AddrInUse.into()),
                 Err(error) => {
@@ -130,8 +135,9 @@ impl UnixSocket {
             }
         }
         path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        // By chance, as in a container each server has the same process ID. Short,
-        // as the path of a socket can have only about 100 bytes.
+        // The name is random, because servers in separate containers can have the same
+        // process ID. It's short, because the path of a socket can have only about 100
+        // bytes.
         let id = random().ok_or_else(|| io::Error::other("there are no random numbers"))?;
         let closed = path.with_file_name(format!(".{}", &format!("{id:032x}")[..8]));
         DirBuilder::new().mode(0o700).create(&closed)?;
@@ -156,7 +162,7 @@ impl UnixSocket {
 
 impl Drop for UnixSocket {
     fn drop(&mut self) {
-        // Another server may have its own there by now.
+        // Another server may have created its own socket at this path by now.
         let is_ours = std::fs::symlink_metadata(&self.path)
             .is_ok_and(|now| (now.dev(), now.ino()) == self.file);
         if is_ours {

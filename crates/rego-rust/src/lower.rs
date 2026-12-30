@@ -1,9 +1,10 @@
-//! Puts each body's statements in an order in which every variable has a value
-//! before it is read, and turns them into steps.
+//! Lowers rules to steps. This orders the statements of each body so that every variable
+//! has a value before it is read.
 //!
-//! The order is OPA's: again and again the statements in the order written,
-//! each taken as soon as what it reads is known. A variable no order gives a
-//! value is unsafe, and the policy is refused.
+//! The order is the same as in OPA. The statements are tried repeatedly in the order in
+//! which they are written, and each is taken as soon as all variables that it reads have
+//! a value. A variable that gets no value in any order is unsafe, and the policy is
+//! refused.
 //! <https://www.openpolicyagent.org/docs/faq#safety>
 
 mod early;
@@ -26,10 +27,12 @@ use early::Turn;
 use expand::Piece;
 use std::collections::BTreeSet;
 
-/// Why something could not be lowered now.
+/// The reason why something can't be lowered.
 pub enum Fail {
-    /// A variable has no value yet: another statement may give it one.
+    /// The variable with this name has no value yet. Another statement may give it one,
+    /// so the caller can try again later.
     Unsafe(String),
+    /// A final error.
     Hard(LoadError),
 }
 
@@ -41,47 +44,52 @@ impl From<LoadError> for Fail {
     }
 }
 
-/// How often statements and terms may be tried in a program of so many bytes, so
-/// that a policy written backwards is refused rather than ordered for minutes.
-/// Tried once, a byte takes less than one.
+/// Returns how many times statements and terms can be tried in a program of
+/// this many bytes. A policy with its statements in reverse order is refused
+/// instead of being ordered for minutes. If every statement and term is tried
+/// once, that's less than one try for each byte.
 pub fn most_tries(bytes: usize) -> usize {
     5_000_000 + 2 * bytes
 }
 
-/// What a call, a `with` or a reference into `data` counts for: it takes about
-/// the time and the memory of so many statements.
+/// The number of tries that a call, a `with`, or a reference into `data` counts
+/// for. Each takes about the time and memory of this many statements.
 const READ: usize = 4;
 
 pub struct Lower<'a> {
     nodes: &'a [Node],
-    /// How many arguments each function takes.
+    /// The number of parameters of each function.
     arities: &'a [usize],
     names: Vec<Name>,
     bound: Vec<bool>,
-    /// The variables in the order they got a value, to take that back.
+    /// The variables that have a value, in the order in which they got it, so that this
+    /// can be undone.
     trail: Vec<Var>,
-    /// Which of them hold a value in between, that no name stands for.
+    /// Which variables hold an intermediate value, and aren't variables of the policy.
     between: Vec<bool>,
-    /// Inside a `not`, where nothing may get a value.
+    /// Whether the current term is inside a `not`, where no variable can get a value.
     negated: bool,
-    /// How much of `trail` is from around the body that is being lowered.
+    /// How many entries of `trail` belong to the bodies around the current one.
     around: usize,
-    /// While what a `not` negates is taken out of it.
+    /// Whether calls and references are being moved from a negated expression to steps
+    /// before its `not`.
     lifting: bool,
-    /// While a statement is lowered with what is `hidden`.
+    /// Whether the current statement can read the variables in `hidden`.
     loose: bool,
-    /// Which variables have a value that only the head may use (`early.rs`).
+    /// Variables with values hidden from ordinary statement ordering. The head
+    /// and statements lowered with `loose` can read them (`early.rs`).
     hidden: Vec<bool>,
-    /// Those, in the order they got it.
+    /// The hidden variables, in the order in which they were hidden.
     hiding: Vec<Var>,
     location: Location,
     tries: &'a mut usize,
-    /// The places in `data` this rule reads; `None` is a key not known.
+    /// The paths in `data` that the rule reads. `None` stands for a key that isn't a
+    /// constant.
     pub reads: Vec<Vec<Option<Value>>>,
-    /// The functions it calls.
+    /// The policy's functions that the rule calls.
     pub calls: Vec<FuncId>,
-    /// Whether it calls something that may give another value the next time, or
-    /// puts such a function in another's place.
+    /// Whether the rule calls a function that can return different values for the same
+    /// arguments, or replaces a function with such a function.
     pub varies: bool,
     pub watch: Watch,
 }
@@ -116,7 +124,8 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The names of its first variables, which are the ones it was made with.
+    /// Returns the names of the first `count` variables, which are those that were passed
+    /// to [`Lower::new`].
     pub fn names(mut self, count: usize) -> Vec<Name> {
         self.names.truncate(count);
         self.names
@@ -130,14 +139,16 @@ impl<'a> Lower<'a> {
         Err(Fail::Hard(LoadError::new(code, &self.location, message)))
     }
 
-    /// A new variable for a value in between, which has it from the start.
+    /// Returns a new variable for an intermediate value. The variable already counts as
+    /// having a value.
     fn fresh(&mut self) -> Var {
         let var = self.between();
         self.bound[var as usize] = true;
         var
     }
 
-    /// The same, which a statement has yet to give its value.
+    /// Returns a new variable for an intermediate value that a statement still has to
+    /// give.
     fn between(&mut self) -> Var {
         let var = Var::try_from(self.bound.len()).unwrap_or(Var::MAX);
         self.bound.push(false);
@@ -174,7 +185,8 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// Counts work that may be done again for each body around this one.
+    /// Counts tries toward the limit. The same work can be repeated for each
+    /// surrounding body.
     fn spend(&mut self, work: usize) -> Res<()> {
         match self.tries.checked_sub(work) {
             Some(left) => *self.tries = left,
@@ -185,7 +197,8 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// Runs `lower`, and takes back what it did when it fails.
+    /// Runs `lower`. On failure, undoes bindings recorded in `trail`, removes
+    /// appended steps, and restores `negated`. Work still counts toward the limit.
     fn attempt<T>(
         &mut self,
         out: &mut Vec<Step>,
@@ -207,7 +220,8 @@ impl<'a> Lower<'a> {
     fn stmts(&mut self, stmts: Vec<ir::Stmt>, out: &mut Vec<Step>) -> Result<(), LoadError> {
         let mut left = self.expand(stmts);
         self.watch.check()?;
-        // The statement the last step is of, when that is a `with`.
+        // If the last step is a `with` of an expanded statement, the number of that
+        // statement.
         let mut last = None;
         while !left.is_empty() {
             let before = left.len();
@@ -224,8 +238,9 @@ impl<'a> Lower<'a> {
                         let with = matches!(out.last(), Some(Step::With(..)));
                         last = (with && piece.exact).then_some(piece.of);
                     }
-                    // The statements above it have to give it all it reads, as in
-                    // OPA (`rewritePrintCalls` in `v1/ast/compile.go`).
+                    // The statements before a `print` must give a value to every variable
+                    // that it reads, as in OPA (`rewritePrintCalls` in
+                    // `v1/ast/compile.go`).
                     Err(Fail::Unsafe(name)) if matches!(piece.stmt.kind, Kind::Print(_)) => {
                         return Err(undeclared(&name, &piece.stmt.location));
                     }
@@ -251,8 +266,9 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    /// Takes one of the statements that wait for each other or for nothing, if OPA
-    /// takes it (`early.rs`).
+    /// Lowers one of the statements that are left when each of them has a
+    /// variable without a value, if OPA accepts one (`early.rs`). Returns
+    /// whether it did.
     fn one_early(&mut self, left: &mut Vec<Piece>, out: &mut Vec<Step>) -> Res<bool> {
         for turn in [Turn::Equation, Turn::Holds, Turn::Test] {
             for at in 0..left.len() {
@@ -300,9 +316,9 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The variables that comprehensions in a statement read from around them
-    /// and that have no value yet. A side of an equation may not start with
-    /// such a one.
+    /// Adds to `early` the outer variables that comprehensions in the statement read and
+    /// that have no value yet. Fails if a reference in the statement starts with a
+    /// variable that has no value yet.
     fn read_within(&self, kind: &Kind, early: &mut Vec<Var>) -> Res<()> {
         match kind {
             Kind::Unify(a, b) | Kind::Assign(a, b) => {
@@ -317,22 +333,24 @@ impl<'a> Lower<'a> {
                 self.reads_early(domain, early)?;
                 self.keys_alone(domain)
             }
-            // These give nothing a value.
+            // These statements don't give a value to any variable.
             Kind::NotExpr(_) | Kind::NotBody(_) | Kind::And(..) | Kind::Or(..) | Kind::Print(_) => {
                 Ok(())
             }
         }
     }
 
-    /// Refuses `input.g[x] == [x | true]`, whether `x` has a value or not. OPA
-    /// takes the keys of a statement for what it gives, and when those are just
-    /// what its comprehensions read, it waits for another without end. What has
-    /// a value from around the body is no part of that.
+    /// Refuses a statement such as `input.g[x] == [x | true]`, whether `x` has a value or
+    /// not. OPA assumes that a statement gives a value to the variables in its keys. If
+    /// these are exactly the variables that the statement's comprehensions read, OPA
+    /// always waits for another statement. Variables that have a value from an enclosing
+    /// body don't count.
     fn keys_alone(&self, term: &Term) -> Res<()> {
         let around = &self.trail[..self.around.min(self.trail.len())];
         let (mut read, mut keys) = (BTreeSet::new(), BTreeSet::new());
         within(term, false, &mut read, &mut keys);
-        // So it does with an argument for the answer: `f([x | true], x)`.
+        // The same applies to an extra argument that takes the result of a call, as in
+        // `f([x | true], x)`.
         if let Term::Call(callee, args, _) = term {
             let answers = args.iter().skip(self.arity(*callee));
             answers.for_each(|answer| exact::given_by(answer, &mut keys));
@@ -370,9 +388,14 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// Refuses `[x, y] = [1, [z | z := x]]`. As in OPA (`reorderBodyForSafety`
-    /// in `v1/ast/compile.go`), a statement gives its own comprehensions
-    /// nothing, and one that gives nothing else a value waits for another.
+    /// Refuses a statement such as `[x, y] = [1, [z | z := x]]`, in which a comprehension
+    /// reads a variable that the statement itself gives a value. In OPA
+    /// (`reorderBodyForSafety` in `v1/ast/compile.go`), a statement can't give values to
+    /// its own comprehensions. The error is final if the statement also gives a value to
+    /// another variable. Otherwise, the statement waits for another one.
+    ///
+    /// `early` has the variables that the comprehensions read, and `mark` is the length
+    /// of `trail` before the statement.
     fn not_by_itself(&self, early: &[Var], mark: usize) -> Res<()> {
         let Some(var) = early.first() else {
             return Ok(());
@@ -407,7 +430,8 @@ impl<'a> Lower<'a> {
                         "with keyword cannot partially replace virtual document(s)",
                     );
                 }
-                // What it replaces counts as read: a rule may not replace itself.
+                // The replaced path counts as read, so a rule that replaces itself is
+                // refused as recursive.
                 self.reads.push(path.iter().cloned().map(Some).collect());
                 Change::Data(path.clone(), value(self, out)?)
             }
@@ -419,7 +443,8 @@ impl<'a> Lower<'a> {
                         format!("replacing {} using `with` is not supported", builtin.name);
                     return self.hard(LoadCode::Unsupported, message);
                 }
-                // What it replaces counts as called, as with a document.
+                // The replaced function counts as called, like a replaced path in `data`
+                // counts as read.
                 if let Callee::Func(id) = callee {
                     self.calls.push(*id);
                 }
@@ -446,9 +471,10 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// Whether a term names a rule or a package, and nothing within a rule's
-    /// value. In a function's place, OPA keeps such a reference as it is
-    /// (`validateWithFunctionValue` in `v1/ast/compile.go`).
+    /// Returns whether a term refers to a whole rule or package, and not to a part of a
+    /// rule's value. If a `with` replaces a function with such a reference, OPA doesn't
+    /// evaluate the reference first (`validateWithFunctionValue` in
+    /// `v1/ast/compile.go`).
     fn is_document(&self, term: &Term) -> bool {
         let Term::Ref(reference) = term else {
             return false;
@@ -463,7 +489,7 @@ impl<'a> Lower<'a> {
         keys.iter().try_fold(0, below).is_some()
     }
 
-    /// Whether a path goes below a rule or a function: into what it makes.
+    /// Returns whether a path goes below a rule or function, that is, into its value.
     fn inside_rule(&self, path: &[Value]) -> bool {
         let mut node = 0;
         for key in path {
@@ -481,7 +507,7 @@ impl<'a> Lower<'a> {
     fn kind(&mut self, kind: &Kind, out: &mut Vec<Step>) -> Res<()> {
         match kind {
             Kind::Term(Term::Call(callee, args, at)) if args.len() > self.arity(*callee) => {
-                // The argument past the last takes the result.
+                // An extra argument after the last parameter takes the result.
                 let (result, args) = args.split_last().unwrap_or((&Term::Wildcard, &[]));
                 self.unify(result, &Term::Call(*callee, args.to_vec(), *at), out)
             }
@@ -547,9 +573,10 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// Lowers a body with a scope of its own, and the `heads` that are
-    /// evaluated once for each way through it. Everything it uses from around
-    /// it must have a value; what it gives a value to ends with it.
+    /// Lowers a body with a scope of its own, and the `heads`, which are evaluated once
+    /// for each solution of the body. All variables of enclosing bodies that the body
+    /// uses must have a value. Variables that get a value in the body lose it at the end
+    /// of the body.
     fn closure(&mut self, body: &ir::Body, heads: &[&Term]) -> Res<(Vec<Step>, Vec<Expr>)> {
         if let Some(var) = body.outer.iter().find(|v| !self.is_bound(**v)) {
             return self.unsafe_var(*var);
@@ -559,7 +586,8 @@ impl<'a> Lower<'a> {
         let lifting = std::mem::replace(&mut self.lifting, false);
         let loose = std::mem::replace(&mut self.loose, false);
         let location = self.location.clone();
-        // Nothing after this body can make it safe.
+        // An unsafe variable in this body is a final error, because no statement outside
+        // the body can give it a value.
         let result = self.body(body.stmts.to_vec(), heads).map_err(Fail::Hard);
         self.unbind_to(mark);
         self.negated = negated;
@@ -569,9 +597,9 @@ impl<'a> Lower<'a> {
         result
     }
 
-    /// Lowers statements and what is evaluated behind them. As in OPA, what
-    /// the heads read is a statement behind the others, which may give a
-    /// variable its value: `p[i] := input.xs[i]`
+    /// Lowers statements and the `heads`, which are evaluated after them. As in OPA,
+    /// calls and references in the heads become statements after the others, and can give
+    /// a value to a variable, such as `i` in `p[i] := input.xs[i]`
     /// (`rewriteExprTermsInHead` and `rewriteRefsInHead` in
     /// `v1/ast/compile.go`).
     fn body(
@@ -645,8 +673,8 @@ impl<'a> Lower<'a> {
     /// Lowers a whole rule.
     pub fn rule(&mut self, rule: &ir::Rule) -> Result<Rule, LoadError> {
         let mut args = Vec::new();
-        // An argument with a comprehension in it takes any value, which the
-        // body then compares.
+        // An argument that can't be matched as a simple pattern, for example because it
+        // contains a comprehension, takes any value. The body then compares the value.
         let mut extra = Vec::new();
         for arg in &rule.args {
             if is_simple(arg) {
@@ -663,8 +691,9 @@ impl<'a> Lower<'a> {
         let mut branches = Vec::new();
         for (at, branch) in rule.branches.iter().enumerate() {
             let mut stmts = branch.stmts.clone();
-            // OPA's `rewriteRuleHeadRefs`: a key that is no variable is a
-            // statement behind the body, before what the value reads.
+            // A key that isn't a constant or a variable becomes a statement after the
+            // body, before the statements for the value, as in OPA's
+            // `rewriteRuleHeadRefs`.
             let mut keys = Vec::new();
             for key in rule.tail.iter().filter(|_| at == 0) {
                 keys.push(match key {
@@ -701,8 +730,8 @@ impl<'a> Lower<'a> {
         Ok(rule)
     }
 
-    /// Lowers a query, all of whose variables must get a value. Those with a
-    /// name are its answer.
+    /// Lowers a query. Each of its variables must get a value, and those with a
+    /// name are in its result.
     pub fn query(
         &mut self,
         stmts: &[ir::Stmt],
@@ -720,8 +749,9 @@ impl<'a> Lower<'a> {
     }
 }
 
-/// The variables that a term's comprehensions read from around them, and those
-/// in the keys of its references.
+/// Adds the outer variables that a term's comprehensions read to `read`, and the
+/// variables in the keys of its references to `keys`. `key` says whether the term itself
+/// is in such a key.
 fn within(term: &Term, key: bool, read: &mut BTreeSet<Var>, keys: &mut BTreeSet<Var>) {
     stacker::maybe_grow(64 * 1024, 1024 * 1024, || match term {
         Term::Var(var) if key => drop(keys.insert(*var)),
@@ -752,8 +782,9 @@ fn statement(kind: Kind, at: &Location) -> ir::Stmt {
     }
 }
 
-/// Puts the steps of the last `with` into the one before it, which is of the
-/// same statement and changes the same.
+/// Moves the steps of the last `with` into the `with` before it. Both come from the same
+/// statement and have the same changes. Does nothing if `steps` has anything else than
+/// one `with` from position `from` on.
 fn join(steps: &mut Vec<Step>, from: usize) {
     if steps.len() != from + 1 || !matches!(steps[from], Step::With(..)) {
         return;
@@ -773,13 +804,13 @@ fn unsafe_error(name: &str, location: &Location) -> LoadError {
     )
 }
 
-/// The error for a variable that `print` is given and that has no value yet.
+/// Returns the error for an argument of `print` that uses a variable without a value.
 pub fn undeclared(name: &str, location: &Location) -> LoadError {
     let message = format!("var {name} is undeclared");
     LoadError::new(LoadCode::Compile, location, message)
 }
 
-/// Whether matching the term needs nothing evaluated.
+/// Returns whether the term can be matched as a pattern without evaluating anything.
 fn is_simple(term: &Term) -> bool {
     match term {
         Term::Const(_) | Term::Var(_) | Term::Wildcard => true,

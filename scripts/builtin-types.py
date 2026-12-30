@@ -3,9 +3,10 @@
     OPA=<path to opa> python3 scripts/builtin-types.py          # writes the table
     OPA=<path to opa> python3 scripts/builtin-types.py --check  # compares it
 
-The table is crates/rego-rust/src/types/builtins.txt, read when a policy is
-first checked. It comes from `opa capabilities --current`, and is written as OPA
-writes types: `count(any<string, array[any], set[any]>) number`.
+The table is crates/rego-rust/src/types/builtins.txt, which is compiled into the
+engine and parsed when a type is first needed. The types come from
+`opa capabilities --current`, and are written as OPA writes them:
+`count(any<string, array[any], object[any: any], set[any]>) number`.
 """
 
 import json

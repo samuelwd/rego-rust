@@ -1,5 +1,6 @@
-//! The memory of a server whose clients all take as much as they can. It's a
-//! measurement for `docs/server.md`, so it isn't run with the tests:
+//! Measures the memory of a server whose clients all use as much as they can. The
+//! result is used in `docs/server.md`. This is a measurement, so it doesn't run with
+//! the other tests:
 //!
 //! ```sh
 //! cargo test --release --locked -p rego-rust-server memory -- --ignored --nocapture
@@ -12,17 +13,17 @@ use std::time::{Duration, Instant};
 
 use crate::support::{Server, folder_with, message, read_answer};
 
-/// What `--request-bytes` and `--response-bytes` allow by default.
+/// The defaults of `--request-bytes` and `--response-bytes`.
 const MOST: usize = 4 << 20;
 const CONNECTIONS: usize = 256;
 
-/// Keeps as many values as `--evaluation-bytes` allows.
+/// Builds as many values as `--evaluation-bytes` allows.
 const POLICY: &str = "package app
 given := input.given
 many := count([[x, y] | some x in numbers.range(1, 1000000); some y in numbers.range(1, 1000000)])
 ";
 
-/// A document filled up to the limit.
+/// Builds a document that repeats `piece` until the size limit is reached.
 fn filled(start: &str, piece: impl Fn(usize) -> String, end: &str) -> String {
     let mut text = start.to_owned();
     for number in 0.. {
@@ -35,8 +36,8 @@ fn filled(start: &str, piece: impl Fn(usize) -> String, end: &str) -> String {
     text + end
 }
 
-/// Requests that take much memory to read, to evaluate, and to answer: a path, a
-/// content type, and a body.
+/// Requests that need much memory to parse, evaluate, or answer. Each has a name, a
+/// path, a content type, and a body.
 fn requests() -> [(&'static str, &'static str, &'static str, String); 5] {
     let json = "application/json";
     let large = "a".repeat(MOST - 100);
@@ -73,7 +74,7 @@ fn requests() -> [(&'static str, &'static str, &'static str, String); 5] {
 #[ignore = "a measurement, for a release build on a quiet machine"]
 fn the_memory_of_the_worst_clients() {
     let requests = requests();
-    // One kind after the other, and then all at once.
+    // Measures each kind of request separately, and then all of them together.
     let kinds: Vec<_> = requests.chunks(1).chain([&requests[..]]).collect();
     for kinds in kinds {
         let server = Server::start(&folder_with(POLICY), &["--connections-per-address", "256"]);
@@ -91,7 +92,8 @@ fn the_memory_of_the_worst_clients() {
                         let headers = [("Content-Type", *kind), ("X-Large", filler.as_str())];
                         let text = message("POST", path, &headers, body.as_bytes());
                         let mut stream = server.connect();
-                        // One that has no place for its body is told so before.
+                        // If the server has no memory for the body, it responds
+                        // before everything is sent.
                         let _ = stream.write_all(&text[..text.len() - 1]);
                         (stream, text[text.len() - 1])
                     })

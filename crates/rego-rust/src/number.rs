@@ -1,4 +1,4 @@
-//! Rego's numbers, as OPA 1.22.2 behaves.
+//! Rego's numbers, which behave as in OPA 1.22.2.
 //!
 //! OPA keeps a number as the text it was written with (`1.50` prints as
 //! `1.50`), compares numbers by their exact decimal value, does whole-number
@@ -18,11 +18,11 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-/// OPA refuses numbers whose binary exponent is past this.
+/// The largest binary exponent, positive or negative, of a number that OPA accepts.
 const MAX_BINARY_EXPONENT: i64 = 100_000;
-/// The mantissa OPA's arithmetic uses.
+/// The size of the mantissa in OPA's arithmetic, in bits.
 pub(crate) const PRECISION: u64 = 64;
-/// The mantissa OPA's `product` uses (`big.NewFloat`).
+/// The size of the mantissa in OPA's `product` (`big.NewFloat`), in bits.
 const PRODUCT_PRECISION: u64 = 53;
 
 /// A Rego number of any size.
@@ -31,7 +31,8 @@ const PRODUCT_PRECISION: u64 = 53;
 /// writes the text that the number was parsed from.
 pub struct Number(pub(crate) Digits);
 
-// Written out for the same reason as `Value`'s.
+// Written by hand, because a derived `Clone` would make each clone slower. See the
+// `Clone` implementation of `Value`.
 impl Clone for Number {
     #[inline]
     fn clone(&self) -> Number {
@@ -42,7 +43,8 @@ impl Clone for Number {
     }
 }
 
-/// How a number is kept: small whole ones inline, everything else on the heap.
+/// `Int` stores an `i64` inline. `Big` stores a decimal on the heap, including some
+/// integers that fit in an `i64` and numbers whose original spelling must be preserved.
 #[derive(Debug)]
 pub(crate) enum Digits {
     Int(i64),
@@ -52,35 +54,35 @@ pub(crate) enum Digits {
 /// How many decimal digits a 64-bit word holds.
 const DIGITS_IN_WORD: u64 = 19;
 
-/// The steps that arithmetic on numbers of so many 64-bit words takes. Making
-/// a value of decimal digits, or digits of a value, takes up to the square of
-/// its length, and is the dearest part of every operation here. The numbers
-/// that a policy meets as a rule have a word or two, and cost nothing.
+/// Returns the steps to count for arithmetic on numbers with this many 64-bit words in
+/// total. The most expensive part of every operation is the conversion between decimal
+/// digits and a binary value, which takes up to quadratic time. Typical numbers have one
+/// or two words and count no steps.
 fn steps(words: u64) -> u64 {
     words.saturating_mul(words) / 16
 }
 
-/// The steps to count before arithmetic on these numbers.
+/// Returns the steps to count before arithmetic on these numbers.
 pub(crate) fn work<'a>(numbers: impl IntoIterator<Item = &'a Number>) -> u64 {
     steps(numbers.into_iter().map(Number::words).sum())
 }
 
-/// The steps to count before a whole number of so many bits is read from
-/// decimal digits or written in them.
+/// Returns the steps to count before an integer with this many bits is converted from or
+/// to decimal digits.
 pub(crate) fn writing(bits: u64) -> u64 {
     steps(bits / 64)
 }
 
-/// Why a text gives no number. Whoever reads one has to tell the first two,
-/// where OPA has none either, from the last, which must end the evaluation:
-/// without a value, `not` would make a condition on it true.
+/// The reason why a text can't be read as a number. With the first two, OPA doesn't accept
+/// the number either. The caller must treat `Unknown` differently and end the evaluation:
+/// if the value were just undefined, a `not` could make a condition on it true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoNumber {
-    /// It is not written as one.
+    /// The text doesn't have the syntax of a JSON number.
     Syntax,
-    /// OPA refuses it for its size.
+    /// The number is outside OPA's range.
     Range,
-    /// Its exponent is past what this engine holds. OPA may take it.
+    /// The exponent is larger than this engine supports. OPA may accept the number.
     Unknown,
 }
 
@@ -91,13 +93,13 @@ impl NoNumber {
 impl Number {
     /// Parses a JSON number.
     ///
-    /// Returns `None` if the text isn't a JSON number, or if it has an exponent
-    /// and is outside OPA's range.
+    /// Returns `None` for invalid JSON numbers and for numbers with an exponent
+    /// outside OPA's range or beyond the range this engine can check.
     pub fn parse(text: &str) -> Option<Number> {
         Number::read(text).ok()
     }
 
-    /// The same, with the reason.
+    /// Parses a JSON number like [`Number::parse`], and returns the reason if that fails.
     pub(crate) fn read(text: &str) -> Result<Number, NoNumber> {
         if text.contains(['e', 'E']) {
             Number::literal(text)
@@ -106,7 +108,8 @@ impl Number {
         }
     }
 
-    /// Reads a number of a policy, where OPA holds each to its range.
+    /// Parses a number in a policy. OPA checks the range of each of them, with or without
+    /// an exponent.
     pub(crate) fn literal(text: &str) -> Result<Number, NoNumber> {
         match Number::small(text) {
             Some(small) => Ok(small),
@@ -116,7 +119,7 @@ impl Number {
         }
     }
 
-    /// Reads a number of any size.
+    /// Parses a JSON number without checking OPA's range.
     pub(crate) fn any(text: &str) -> Result<Number, NoNumber> {
         match Number::small(text) {
             Some(small) => Ok(small),
@@ -136,7 +139,7 @@ impl Number {
         None
     }
 
-    /// The number that `-` before this one's text makes.
+    /// Returns the number whose text is a `-` followed by this number's text.
     pub(crate) fn negated(&self) -> Number {
         match self {
             Number(Digits::Int(0)) => Number::negative_zero(),
@@ -149,7 +152,7 @@ impl Number {
         Number(Digits::Big(Arc::new(Decimal::negative_zero())))
     }
 
-    /// The whole number that this text writes, with no zero before it.
+    /// Returns the integer with this text, which has no leading zeros.
     fn whole(text: String) -> Number {
         if text.len() <= 20
             && let Ok(small) = text.parse()
@@ -159,13 +162,13 @@ impl Number {
         Number(Digits::Big(Arc::new(Decimal::whole(text))))
     }
 
-    /// `value * 2^power`, exactly.
+    /// Returns the exact value of `value * 2^power`.
     pub(crate) fn binary(value: BigInt, power: i32) -> Result<Number, NoNumber> {
         let places = power.unsigned_abs();
         if power >= 0 {
             return Ok(Number::from_bigint(value << places));
         }
-        // A half is five tenths.
+        // 2^-n is 5^n * 10^-n.
         let tenths = value * BigInt::from(5).pow(places);
         Number::read(&format!("{tenths}e-{places}"))
     }
@@ -177,7 +180,8 @@ impl Number {
         }
     }
 
-    /// The whole number this is, whatever its text: `1e3` and `2.0` are whole.
+    /// Returns the number as an integer, or `None` if it has a fraction. `1e3` and `2.0`
+    /// are integers.
     pub(crate) fn to_bigint(&self) -> Option<BigInt> {
         self.is_integer().then(|| self.trunc())
     }
@@ -217,7 +221,7 @@ impl Number {
         }
     }
 
-    /// About how many bytes the number holds, for the size limit.
+    /// Returns the approximate heap size of the number in bytes, for the size limit.
     pub(crate) fn weight(&self) -> usize {
         match self {
             Number(Digits::Int(_)) => 0,
@@ -225,8 +229,8 @@ impl Number {
         }
     }
 
-    /// How many 64-bit words the number's value takes: the whole number, or the
-    /// two of a fraction.
+    /// Returns the approximate number of 64-bit words of the number's value. For a number
+    /// with a fraction, this includes the numerator and the denominator.
     fn words(&self) -> u64 {
         match self {
             Number(Digits::Int(_)) => 0,
@@ -282,14 +286,15 @@ impl Number {
         product.to_number(PRECISION)
     }
 
-    /// The quotient. The caller has refused a zero divisor.
+    /// Returns the quotient. The caller must have refused a divisor of zero.
     pub(crate) fn div(&self, other: &Number) -> Option<Number> {
-        // Whole numbers too, as in OPA.
+        // As in OPA, the division of integers also uses floating point.
         let quotient = Float::from(self).div(&Float::from(other), PRECISION)?;
         Some(quotient.to_number(PRECISION))
     }
 
-    /// The remainder, with the dividend's sign. Whole numbers alone.
+    /// Returns the remainder, with the sign of the dividend. Returns `None` if one of the
+    /// numbers isn't an integer, or if the divisor is zero.
     pub(crate) fn rem(&self, other: &Number) -> Option<Number> {
         let divisor = other.to_bigint()?;
         if divisor.is_zero() {
@@ -298,7 +303,7 @@ impl Number {
         Some(Number::from_bigint(self.to_bigint()? % divisor))
     }
 
-    /// The whole part: the number cut towards zero.
+    /// Returns the integer part of the number, rounded toward zero.
     pub(crate) fn trunc(&self) -> BigInt {
         match self {
             Number(Digits::Int(i)) => BigInt::from(*i),
@@ -306,7 +311,7 @@ impl Number {
         }
     }
 
-    /// Whether the text is digits alone, after a sign at most.
+    /// Returns whether the number's text has only digits and an optional sign.
     pub(crate) fn is_plain(&self) -> bool {
         match self {
             Number(Digits::Int(_)) => true,
@@ -314,9 +319,9 @@ impl Number {
         }
     }
 
-    /// The whole part as OPA's `ceil`, `floor` and `format_int` have it, and
-    /// whether that leaves a fraction out: a number past 64 bits is
-    /// rounded to a `big.Float` first.
+    /// Returns the integer part of the number, and whether the number has a fraction, for
+    /// `ceil`, `floor`, and `format_int`. As in OPA, a number that isn't stored as an `i64`
+    /// is first rounded to a `big.Float` with 64 bits, which can remove its fraction.
     pub(crate) fn cut(&self) -> (BigInt, bool) {
         match self {
             Number(Digits::Int(i)) => (BigInt::from(*i), false),
@@ -327,7 +332,8 @@ impl Number {
         }
     }
 
-    /// The whole part of the number times another, as `big.Float` has it.
+    /// Returns the integer part of the number multiplied by `by`, calculated with
+    /// `big.Float`.
     pub(crate) fn scaled(&self, by: BigInt) -> BigInt {
         let by = Float::from(&Number::from_bigint(by));
         Float::from(self).mul(&by, PRECISION).trunc()
@@ -344,13 +350,15 @@ impl Number {
         }
     }
 
-    /// The number as OPA holds it to reckon with: rounded to 64 bits.
+    /// Returns the number rounded to a mantissa of 64 bits, as OPA uses it in arithmetic.
     pub(crate) fn rounded(&self) -> Number {
         Float::from(self).to_number(PRECISION)
     }
 
-    /// Rounded half away from zero, as Go adds or takes 0.5 and cuts. That
-    /// makes the next even number of a whole one with no bit left for the 0.5.
+    /// Rounds to the nearest integer, and halves away from zero. As in Go, this adds or
+    /// subtracts 0.5 and removes the fraction. If an integer uses all 64 bits of the
+    /// mantissa, the sum is rounded to an even number, so the result can differ from the
+    /// integer: `9223372036854775809` becomes `9223372036854775810`.
     pub(crate) fn round(&self) -> Number {
         if let Number(Digits::Int(_)) = self {
             return self.clone();
@@ -428,7 +436,7 @@ impl Eq for Number {}
 
 impl Hash for Number {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        // Equal values hash alike whatever their text: 1, 1.0 and 1e0.
+        // Equal values must have equal hashes, whatever their text: `1`, `1.0`, and `1e0`.
         match self {
             Number(Digits::Int(small)) => small.hash(state),
             Number(Digits::Big(big)) => match big.to_i64() {
@@ -439,22 +447,23 @@ impl Hash for Number {
     }
 }
 
-/// What a sum or a product has come to: whole numbers exactly, the small ones
-/// apart from the others so that most lists need no large number at all.
+/// The exact intermediate result of a sum or product of integers. The part that fits in an
+/// `i64` is kept in `small`, so most lists need no arithmetic on large numbers.
 struct Total {
     small: i64,
     big: BigInt,
 }
 
 impl Total {
-    /// The steps for one more operation with a number of so many words.
+    /// Returns the steps to count for one more operation with a number of `words` words.
     fn work(&self, words: u64) -> u64 {
         (self.big.bits() / 64).saturating_mul(words.max(1)) / 16
     }
 }
 
-/// The sum as OPA's `sum` gives it. `spend` counts the steps of each addition
-/// before it is made, and ends the sum with its error.
+/// Returns the sum of the numbers, as OPA's `sum` does. `spend` is called with the steps of
+/// each addition before the addition, and with those of writing the result. Integer
+/// additions that fit in an `i64` take no steps. An error from `spend` ends the sum.
 pub(crate) fn sum<E>(
     numbers: &[&Number],
     mut spend: impl FnMut(u64) -> Result<(), E>,
@@ -486,7 +495,8 @@ pub(crate) fn sum<E>(
     Ok(Number::from_bigint(total.big))
 }
 
-/// The product as OPA's `product` gives it, its steps counted as [`sum`]'s.
+/// Returns the product of the numbers, as OPA's `product` does. The steps are counted as in
+/// [`sum`].
 pub(crate) fn product<E>(
     numbers: &[&Number],
     mut spend: impl FnMut(u64) -> Result<(), E>,
@@ -527,7 +537,8 @@ fn in_floats<E>(
 ) -> Result<Number, E> {
     let mut total = Float::from(&Number(Digits::Int(start)));
     for number in numbers {
-        // The sum is made at the lower exponent of the two.
+        // An addition aligns both numbers to the lower of the two exponents, so its cost
+        // also depends on the exponent of the total.
         spend(work([*number]) + total.exponent.unsigned_abs() / 512)?;
         total = then(&total, &Float::from(number), precision);
     }
@@ -554,7 +565,7 @@ mod tests {
         fold(&numbers, |_| Ok(())).unwrap()
     }
 
-    // Each expected text below is OPA 1.22.2's own answer.
+    // The expected texts come from OPA 1.22.2.
     #[test]
     fn arithmetic_prints_as_opa_does() {
         assert_eq!(shown(n("1").div(&n("3"))), "0.33333333333333333334");
@@ -598,13 +609,15 @@ mod tests {
     fn range_and_grammar_are_opas() {
         assert!(Number::parse("1e30102").is_some());
         assert!(Number::parse("1e30103").is_none());
-        // 2^100000 is 9.99002093...e30102: the last that fits, and the first not.
+        // The limit, 2^100000, is 9.99002093...e30102. The first number is just below the
+        // limit, and the second just above.
         assert!(Number::parse("9.9900206e30102").is_some());
         assert!(Number::parse("9.9900212e30102").is_none());
         assert!(Number::parse("1e-30103").is_some());
         assert!(Number::parse("1e-30104").is_none());
         assert!(Number::parse("1e99999999999999999999").is_none());
-        // Without an exponent, data may hold any number, and a policy may not.
+        // Data can contain a number of any size if the number has no exponent. A policy
+        // can't.
         let long = format!("1{}", "0".repeat(30_103));
         assert!(Number::parse(&long).is_some());
         assert_eq!(Number::literal(&long), Err(NoNumber::Range));
@@ -627,7 +640,8 @@ mod tests {
         }
     }
 
-    /// The digits decide, however far apart two numbers are written.
+    /// The order of two numbers depends only on their values, even if they are written very
+    /// differently.
     #[test]
     fn long_and_extreme_numbers_compare_by_value() {
         let nines = "9".repeat(30_000);
@@ -677,7 +691,7 @@ mod tests {
         }
     }
 
-    // OPA's own answers again: found by `differential.sh`, seed 101.
+    // The expected values come from OPA. `differential.sh` found the cases with seed 101.
     #[test]
     fn what_a_64_bit_mantissa_drops_is_no_fraction() {
         let long = |text: &str| n(&format!("{text}.{}", "9".repeat(400)));

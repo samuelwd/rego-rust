@@ -1,15 +1,16 @@
-//! Regular expressions in Go's RE2 syntax, on the `regex` crate, which like
-//! RE2 looks for one match in time linear in the text.
+//! Regular expressions in Go's RE2 syntax, run by the `regex` crate. Like RE2,
+//! the crate finds a match in time linear in the length of the text.
 //! <https://www.openpolicyagent.org/docs/policy-reference/builtins/regex>
 //! <https://pkg.go.dev/regexp>
 //!
-//! `syntax.rs` reads a pattern and writes it for the crate. What Go would run
-//! and the crate cannot ends the evaluation: undefined would be another answer.
+//! `syntax.rs` parses a pattern and rewrites it for the crate. A pattern that Go
+//! can run and the crate can't ends the evaluation, because an undefined result
+//! would differ from OPA's.
 
 #[rustfmt::skip]
 mod names;
 pub mod syntax;
-mod unicode;
+pub mod unicode;
 
 use super::raw::bytes;
 use super::{Context, Failure, Out, text, whole};
@@ -20,14 +21,16 @@ use std::borrow::Cow;
 use std::sync::{Arc, LazyLock};
 use syntax::Written;
 
-/// What a compiled pattern is kept under. A caller may choose any of these
-/// texts, so each stays by itself: joined, one could be taken for another.
+/// The cache key of a compiled pattern. A policy can choose any of these texts,
+/// so they are separate fields: if they were joined, two different keys could
+/// be equal.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Regex {
         pattern: Box<str>,
         groups: bool,
-        /// Whether it has the limit `CACHE`.
+        /// Whether to limit the search caches to [`CACHE`] if the pattern
+        /// is small enough.
         is_kept: bool,
     },
     Glob {
@@ -40,17 +43,20 @@ pub enum Key {
 #[derive(Clone, Debug)]
 pub struct Pattern {
     kind: Kind,
-    /// Whether it finds the places of its groups.
+    /// Whether a search also finds the positions of the groups.
     groups: bool,
-    /// Each group's name by its number, the first the whole match's.
+    /// The name of each group, by its number. The first entry is for the whole
+    /// match.
     names: Arc<[Option<Box<str>>]>,
-    /// About how many instructions it has.
+    /// The approximate number of instructions.
     size: u64,
-    /// How many bytes after a match can be read to be sure of its end.
+    /// The number of bytes after a match that a search may read to determine
+    /// where the match ends, or `None` if there is no limit.
     ahead: Option<u64>,
-    /// About how many bytes it takes.
+    /// The approximate size in bytes.
     pub weight: u64,
-    /// Whether the limit on its caches is `CACHE`, and not that of the crate, 2 MiB.
+    /// Whether the caches are limited to [`CACHE`] instead of the crate's default of 2
+    /// MiB.
     #[cfg_attr(
         not(feature = "json-schema"),
         allow(dead_code, reason = "only schemas keep patterns so")
@@ -58,19 +64,22 @@ pub struct Pattern {
     has_small_caches: bool,
 }
 
-/// The limit on the states that a search keeps for each direction, for patterns that are
-/// kept with them. Those of a class such as `\w` take 34 KiB.
+/// The size limit in bytes of the states that a search caches for each direction, for
+/// patterns that are kept together with their caches. The states of a class such as `\w`
+/// take 34 KiB.
 const CACHE: usize = 64 << 10;
 
 #[derive(Clone, Debug)]
 enum Kind {
     Text(regex::Regex),
-    /// The crate takes an ASCII `\B` on bytes alone. The pattern then begins
-    /// with what is true between two characters, and nowhere else.
+    /// The crate supports an ASCII `\B` only for bytes. The pattern starts
+    /// with an assertion that requires a UTF-8 character boundary, including
+    /// the start and end of the text.
     Bytes(regex::bytes::Regex),
 }
 
-/// The places of a match's groups, `None` for one that took no part.
+/// The positions of a match's groups, with `None` for a group that didn't take
+/// part in the match.
 type Places = [Option<(usize, usize)>];
 
 impl Kind {
@@ -88,7 +97,8 @@ impl Kind {
         }
     }
 
-    /// Finds the first match from a place on, and tells whether there is one.
+    /// Finds the first match at or after a position, writes its positions to
+    /// `places`, and returns whether there is one.
     fn search(
         &self,
         text: &str,
@@ -127,16 +137,16 @@ impl Kind {
 }
 
 impl Pattern {
-    /// The same pattern without the caches of its searches, which the crate keeps with it,
-    /// for each thread that has searched.
+    /// Returns the same pattern without the search caches that the crate keeps in it for
+    /// each thread that has searched.
     #[cfg(feature = "json-schema")]
     pub fn once(&self) -> Pattern {
         self.clone()
     }
 
-    /// The most that it takes with the caches of one thread, if it may be kept with them: the
-    /// states of both directions, 256 KiB for a search in short texts without states, and
-    /// what there is for each instruction.
+    /// Returns the largest size with the caches of one thread, or `None` if the pattern must
+    /// not be kept with its caches. The size includes the states of both directions, 256 KiB
+    /// for searches in short texts, which use no states, and the data for each instruction.
     #[cfg(feature = "json-schema")]
     pub fn with_caches(&self) -> Option<u64> {
         let most = 2 * CACHE as u64 + (256 << 10) + self.weight;
@@ -155,16 +165,17 @@ impl Pattern {
         Ok(self.kind.is_match(text))
     }
 
-    /// About what a search takes in memory: the crate's caches for both directions, of
-    /// 2 MiB at most each, what it keeps for each instruction, and the table of groups.
+    /// Returns the approximate memory that a search takes: the crate's caches for both
+    /// directions, of at most 2 MiB each, the data for each instruction, and the table of
+    /// groups.
     fn searching(&self) -> u64 {
         (4 << 20) + self.weight + self.table()
     }
 
-    /// The most that the crate's table of groups takes: the places of all groups for each
-    /// state, in two lists of 16 bytes for each place. A state takes 32 bytes of the size
-    /// that a pattern may have when it is compiled, which is half of `weight`. So the table
-    /// has that size once for each group.
+    /// Returns the largest size of the crate's table of groups. For each state, the table
+    /// has the positions of all groups, in two lists with 16 bytes for each position. A
+    /// state takes 32 bytes of the size limit for compiling, which is half of `weight`. The
+    /// table therefore takes that limit once for each group.
     fn table(&self) -> u64 {
         if !self.groups {
             return 0;
@@ -172,19 +183,21 @@ impl Pattern {
         (self.names.len() as u64).saturating_mul(self.weight / 2)
     }
 
-    /// The steps to count before so many bytes are read. Most patterns read
-    /// many bytes in a step; a few read one for each of their instructions.
+    /// Returns the steps to count before a search reads so many bytes. Most
+    /// patterns read many bytes in a step, but a few need a step for each of
+    /// their instructions at every byte.
     fn scanning(&self, bytes: u64) -> u64 {
         let one = 4_u64.saturating_add(self.size);
         1 + bytes.saturating_mul(one) / 128
     }
 
-    /// How many places it finds for each match.
+    /// Returns how many positions a search finds for each match.
     fn places(&self) -> usize {
         if self.groups { self.names.len() } else { 1 }
     }
 
-    /// Goes through the matches as Go does, no more than `most`.
+    /// Calls `found` for at most `most` matches, in the order and with the
+    /// rules of Go.
     fn each(
         &self,
         context: &mut Context,
@@ -198,7 +211,8 @@ impl Pattern {
         context.room(text.len())?;
         let count = self.places();
         let places = count.saturating_mul(size_of::<Option<(usize, usize)>>());
-        // A match for each byte, in a list that doubles.
+        // There can be a match at each byte, and the list doubles its capacity
+        // as it grows.
         let found_places = context.made_from(text.len() + 1, 2 * places as u64);
         let bytes = found_places.saturating_add(text.len() as u64 + self.searching());
         let (pattern, text) = (self.clone(), text.to_owned());
@@ -236,8 +250,9 @@ impl Pattern {
         let mut read = self.kind.locations();
         let (mut at, mut last, mut done) = (0, None, 0);
         while done < most && at <= text.len() {
-            // Where the end of a match is certain soon after it, all searches
-            // together read the text about once. Else each may read all of it.
+            // If the end of a match is certain within `ahead` bytes, all
+            // searches together read the text about once. Otherwise, each
+            // search may read the whole rest.
             let left = (text.len() - at) as u64;
             let steps = self.scanning(self.ahead.map_or(left, |ahead| ahead.min(left)));
             context.tick(steps + count as u64 / 16)?;
@@ -248,7 +263,8 @@ impl Pattern {
                 break;
             }
             let Some((start, end)) = places[0] else { break };
-            // An empty match right after another is none.
+            // As in Go, an empty match directly after another match doesn't
+            // count.
             let counts = end > at || last != Some(start);
             last = Some(end);
             at = if end > at {
@@ -270,9 +286,9 @@ enum Locations {
     Bytes(regex::bytes::CaptureLocations),
 }
 
-/// Reads a pattern, the steps of which are counted first.
+/// Counts the steps for a pattern, and then parses it.
 fn read(context: &mut Context, pattern: &str, groups: bool) -> Result<Written, Failure> {
-    // A group's text is moved when the one around it ends.
+    // The text of a group is copied each time an enclosing group ends.
     let (mut deep, mut deepest) = (0_u64, 0);
     for byte in pattern.bytes() {
         match byte {
@@ -294,14 +310,16 @@ fn too_large() -> Fault {
     Fault::new(EvalCode::Size, "a regular expression is too large")
 }
 
-/// The compiled pattern, kept for the evaluations after this one. It finds where a match
-/// is, and not its groups. The crate keeps a place for each group and each instruction
-/// also when nobody asks for the groups, so they are left out of what it is given.
+/// Returns the compiled pattern and caches it for later evaluations if it fits.
+/// The pattern finds match positions without recording group positions. Capturing
+/// groups become noncapturing groups because the crate would reserve memory for
+/// each group and instruction even if nobody asks for the groups.
 pub fn compiled(context: &mut Context, pattern: &str) -> Result<Pattern, Failure> {
     compiled_with(context, pattern, false, false)
 }
 
-/// The same for a pattern that is kept with the caches of its searches, if it is small.
+/// Like [`compiled`], for a pattern that is kept together with its search caches if it is
+/// small.
 #[cfg(feature = "json-schema")]
 pub fn compiled_to_keep(context: &mut Context, pattern: &str) -> Result<Pattern, Failure> {
     compiled_with(context, pattern, false, true)
@@ -321,7 +339,8 @@ fn compiled_with(
     kept(context, key, |context| read(context, pattern, groups))
 }
 
-/// The pattern that is kept under this key, or the one that `make` writes.
+/// Returns the cached pattern for this key, or compiles the one that `make`
+/// writes.
 pub fn kept(
     context: &mut Context,
     key: Key,
@@ -336,18 +355,19 @@ pub fn kept(
     let written = make(context)?;
     let is_kept = matches!(key, Key::Regex { is_kept: true, .. });
     let pattern = compile(context, written, is_kept)?;
-    // A search leaves its table of groups with the pattern.
+    // The first search leaves its table of groups in the pattern.
     let weight = pattern.weight + pattern.table() + 512;
     cache.regexes.keep(key, pattern.clone(), weight);
     Ok(pattern)
 }
 
-/// The sizes a pattern may have when it is compiled, tried in turn. The crate
-/// does not say how large one became, so the first that is enough is its size.
+/// The size limits for compiling a pattern, tried in turn. The crate doesn't
+/// report the size of a compiled pattern, so the first sufficient limit counts
+/// as its size.
 const SIZES: [usize; 4] = [16 << 10, 128 << 10, 1 << 20, 10 << 20];
 
-/// The same for a pattern with groups, closer together, as a search for them is counted
-/// with this size for each group.
+/// The size limits for a pattern with groups. They are closer together, because the size
+/// counts once for each group in a search.
 const GROUPS_SIZES: [usize; 10] = [
     16 << 10,
     128 << 10,
@@ -376,20 +396,23 @@ fn compile(context: &mut Context, written: Written, is_kept: bool) -> Result<Pat
         false => &SIZES,
     };
     for &size in sizes {
-        // Twice: the crate has one more that reads backwards.
+        // Counts twice, because the crate also compiles a pattern that searches
+        // backward.
         let weight = 2 * size as u64;
         context.room(weight.saturating_add(written.cost.held) as usize)?;
         let steps = size as u64 / 64 + written.cost.steps;
         context.tick(steps)?;
         let (bytes, is_high) = (written.bytes, written.height > 40);
-        // A larger one would not fit in with others.
+        // The caches of a larger pattern would take too much of the limit that
+        // all kept patterns share.
         let has_small_caches = is_kept && size <= SIZES[1];
         let cache = if has_small_caches { CACHE } else { 2 << 20 };
         let build = move |text: &str| match is_high {
             true => stacker::grow(64 << 20, || build(text, bytes, size, cache)),
             false => build(text, bytes, size, cache),
         };
-        // A step of these takes longer than most.
+        // These steps take longer than most, so four times as many are compared
+        // with the threshold.
         let built = if context.is_apart(4 * steps) {
             let text = text.clone();
             let bytes = 2 * (weight + written.cost.held) + text.len() as u64;
@@ -412,7 +435,8 @@ fn compile(context: &mut Context, written: Written, is_kept: bool) -> Result<Pat
             Err(regex::Error::CompiledTooBig(_)) => continue,
             Err(other) => other,
         };
-        // Go takes the pattern, so this is no mere failure.
+        // Go accepts the pattern, so the call must not fail like one with an
+        // invalid pattern.
         let why = format!("a regular expression that cannot be run: {why}");
         return Err(Fault::new(EvalCode::Internal, why).into());
     }
@@ -420,8 +444,8 @@ fn compile(context: &mut Context, written: Written, is_kept: bool) -> Result<Pat
 }
 
 fn build(text: &str, bytes: bool, size: usize, cache: usize) -> Result<Kind, regex::Error> {
-    // Go's own limit on nesting is held by `syntax.rs`, and one level there is
-    // a few here.
+    // `syntax.rs` applies Go's own limit on nesting. One level there can be
+    // several levels here.
     let nest = 10_000;
     Ok(if bytes {
         let mut builder = regex::bytes::RegexBuilder::new(text);
@@ -449,7 +473,7 @@ pub fn matches(context: &mut Context, args: &[Value]) -> Out {
     Ok(regex.is_match(context, text(args, 1)?)?.into())
 }
 
-/// OPA only reads the pattern here, and compiles nothing.
+/// Like OPA, only parses the pattern and doesn't compile it.
 pub fn is_valid(context: &mut Context, args: &[Value]) -> Out {
     let Some(pattern) = args[0].as_str() else {
         return Ok(false.into());
@@ -457,7 +481,7 @@ pub fn is_valid(context: &mut Context, args: &[Value]) -> Out {
     reads(context, pattern).map(Value::from)
 }
 
-/// Whether Go takes the pattern.
+/// Returns whether Go accepts the pattern.
 pub fn reads(context: &mut Context, pattern: &str) -> Result<bool, Failure> {
     match read(context, pattern, false) {
         Ok(_) => Ok(true),
@@ -466,18 +490,20 @@ pub fn reads(context: &mut Context, pattern: &str) -> Result<bool, Failure> {
     }
 }
 
-/// How many matches are asked for; below zero is all of them.
+/// Returns the number of matches that the caller asked for. A negative number
+/// means all.
 fn many(args: &[Value]) -> Result<usize, Failure> {
     Ok(usize::try_from(whole(args, 2)?).unwrap_or(usize::MAX))
 }
 
-/// What a pattern is looked for in. Go matches a byte that is part of no
-/// character as U+FFFD, and gives back the byte itself. The crate matches no such
-/// byte with `.`, so it reads the text that Go sees, and each place in that is
-/// brought back to one among the bytes.
+/// The text that a pattern searches. Go matches a byte that isn't part of a valid
+/// character as U+FFFD, and returns the original byte. The crate's `.` doesn't match such
+/// a byte. The crate therefore gets the text with U+FFFD in place of each invalid byte,
+/// and each position in that text is converted back to a position in the original bytes.
 struct Subject<'t> {
     text: Cow<'t, str>,
-    /// The bytes, and where in the text each bad one stands, when there are any.
+    /// The original bytes, and the position in `text` of each invalid byte. `None` if all
+    /// bytes are valid.
     raw: Option<(&'t [u8], Vec<usize>)>,
 }
 
@@ -491,7 +517,7 @@ impl<'t> Subject<'t> {
         }
         let bytes = bytes(args, at)?;
         context.tick(1 + bytes.len() as u64 / 16)?;
-        // The text, and a place for each byte that is bad.
+        // The size of the text, and of a position for each invalid byte.
         context.room(bytes.len().saturating_mul(3 + size_of::<usize>()))?;
         let mut bad = Vec::new();
         let mut end = 0;
@@ -508,7 +534,7 @@ impl<'t> Subject<'t> {
         })
     }
 
-    /// What stands between two places of the text.
+    /// Returns the original bytes between two positions in the text.
     fn between(&self, start: usize, end: usize) -> &[u8] {
         let Some((bytes, bad)) = &self.raw else {
             return &self.text.as_bytes()[start..end];
@@ -526,15 +552,16 @@ impl<'t> Subject<'t> {
     }
 }
 
-/// Texts taken from a text, for an array.
+/// Strings cut from a text, for an array.
 struct Pieces {
     all: Vec<Value>,
     size: usize,
 }
 
 impl Pieces {
-    /// The evaluator counts the array's places once it is made. The texts in it
-    /// are counted here, each with what is beside it in memory.
+    /// Adds a string and counts its size, including what is stored beside it in
+    /// memory. The evaluator counts the array's own entries once the array is
+    /// complete.
     fn add(&mut self, context: &mut Context, piece: Value) -> Result<(), Failure> {
         self.size += 24;
         context.room(self.size)?;
@@ -608,21 +635,22 @@ pub fn replace(context: &mut Context, args: &[Value]) -> Out {
     Ok(out.value())
 }
 
-/// A piece of what a match is replaced with.
+/// A part of a replacement text.
 enum Piece<'t> {
     Plain(&'t [u8]),
-    /// The first of these groups that took part.
+    /// The first of these groups that took part in the match.
     Groups(Vec<usize>),
 }
 
-/// The names in a replacement: Go's letters and digits, and `_`.
+/// Matches a name in a replacement: letters and digits as Go defines them, and
+/// `_`.
 static NAME: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
     let written = syntax::read("^[\\p{L}\\p{Nd}_]+", false, u64::MAX).ok()?;
     regex::Regex::new(&written.text).ok()
 });
 
-/// After Go's `Expand`: `$1`, `$name`, `${name}`, and `$$` for a `$`. One that
-/// is none of these stays as it is.
+/// Parses a replacement as Go's `Expand` does: `$1`, `$name`, `${name}`, and
+/// `$$` for a `$`. Any other `$` stays as it is.
 fn template<'t>(
     context: &mut Context,
     regex: &Pattern,
@@ -663,12 +691,13 @@ fn template<'t>(
     Ok(out)
 }
 
-/// The name after a `$`, and what follows it.
+/// Returns the name after a `$`, and the text that follows the name.
 fn name(text: &[u8]) -> Option<(&str, &[u8])> {
     let plain = text.strip_prefix(b"{");
     let from = plain.unwrap_or(text);
-    // A name ends before a byte that is no text, and before any mark. What is
-    // after one is read when its turn comes, and not for each `$` before it.
+    // A name ends at the first invalid byte, and at any ASCII character except a
+    // letter, a digit, or `_`. Only the text up to there is searched, because
+    // searching the whole rest for each `$` would take quadratic time.
     let mark = |b: &u8| b.is_ascii() && !b.is_ascii_alphanumeric() && *b != b'_';
     let all = &from[..from.iter().position(mark).unwrap_or(from.len())];
     let all = all.utf8_chunks().next()?.valid();
@@ -680,13 +709,13 @@ fn name(text: &[u8]) -> Option<(&str, &[u8])> {
     }
 }
 
-/// What Go's `strconv.IsPrint` prints as it is.
+/// Matches the characters that Go's `strconv.IsPrint` treats as printable.
 static PRINTED: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
     let written = syntax::read("^[\\pL\\pM\\pN\\pP\\pS ]$", false, u64::MAX).ok()?;
     regex::Regex::new(&written.text).ok()
 });
 
-/// Whether Go prints a character as it is, and not by its number.
+/// Returns whether Go's `strconv.IsPrint` classifies the character as printable.
 pub fn printable(c: char) -> bool {
     if c.is_ascii() {
         return matches!(c, ' '..='~');
@@ -695,7 +724,8 @@ pub fn printable(c: char) -> bool {
     regex.is_some_and(|regex| regex.is_match(c.encode_utf8(&mut [0; 4])))
 }
 
-/// As Go's `Split`: an empty match at the very start splits nothing.
+/// Splits as Go's `Split` does. An empty match at the very start doesn't split
+/// the text.
 pub fn split(context: &mut Context, args: &[Value]) -> Out {
     let pattern = text(args, 0)?;
     let regex = compiled(context, pattern)?;
@@ -725,18 +755,19 @@ pub fn split(context: &mut Context, args: &[Value]) -> Out {
     Ok(Value::array(out.all))
 }
 
-/// `urn:foo:{.*}` with `{` and `}`: patterns within, plain text around them.
+/// Matches a template such as `urn:foo:{.*}`, with `{` and `}` as delimiters.
+/// The text between delimiters is a pattern, and all other text is literal.
 pub fn template_match(context: &mut Context, args: &[Value]) -> Out {
     let (template, value) = (text(args, 0)?, text(args, 1)?);
     let one = |at: usize| -> Result<char, Failure> {
-        // One byte, as OPA counts: no other alphabet's character.
+        // OPA requires a single byte, so a character outside ASCII is refused.
         match text(args, at)?.as_bytes() {
             [c] => Ok(char::from(*c)),
             _ => super::failed("a delimiter must be exactly one character long"),
         }
     };
     let (open, close) = (one(2)?, one(3)?);
-    // The pattern is as long as the template, or twice as long.
+    // The pattern is at most about twice as long as the template.
     context.tick(1 + template.len() as u64)?;
     let mut out = String::from("^");
     let mut plain = String::new();
@@ -755,8 +786,8 @@ pub fn template_match(context: &mut Context, args: &[Value]) -> Out {
             }
             depth -= 1;
             if depth == 0 {
-                // OPA reads each by itself first, so none reaches out of its
-                // place: `{a)(b}` is refused.
+                // Like OPA, parses each part by itself first, so that a part
+                // can't affect the text around it: `{a)(b}` is refused.
                 read(context, &format!("^{inner}$"), false)?;
                 out.push('(');
                 out.push_str(&std::mem::take(&mut inner));
@@ -778,7 +809,7 @@ pub fn template_match(context: &mut Context, args: &[Value]) -> Out {
     Ok(compiled(context, &out)?.is_match(context, value)?.into())
 }
 
-/// Go's `QuoteMeta`: plain text as a pattern.
+/// Escapes literal text for a pattern, as Go's `QuoteMeta` does.
 fn quoted(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {

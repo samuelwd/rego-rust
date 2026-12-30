@@ -1,4 +1,5 @@
-//! The cases of `rego-rust-server-suite`, which have the answers of OPA 1.22.2.
+//! Runs the cases of `rego-rust-server-suite`, whose expected responses come from
+//! OPA 1.22.2.
 
 use std::collections::BTreeMap;
 
@@ -8,25 +9,27 @@ use rego_rust_server_suite::{cases, folders};
 
 use crate::support::{Server, folder};
 
-/// The cases that this server doesn't pass, each with a line in docs/server.md.
+/// The cases that this server doesn't pass. `docs/server.md` explains each of them.
 const KNOWN: [&str; 6] = [
-    // A parameter that counts can't be there twice.
+    // A parameter that the server uses can't be repeated.
     "get-input-twice",
-    // No request changes `data.system`.
+    // Requests can't change `data.system`.
     "put-system",
-    // OPA reports each error of a query, and what the types were. rego-rust stops at
-    // the first error, and has its message alone.
+    // OPA reports all query errors and includes more detail for type errors.
+    // rego-rust reports the first error with its code, message, and location.
     "query-get-syntax",
     "query-get-unsafe",
     "query-get-type",
-    // 1,000 levels are the most of a JSON text, and here the body has one more.
+    // JSON text can have at most 1,000 nested levels, and this body has one more.
     "post-deep",
 ];
 
-/// Where the admin listener has none of the paths for decisions, 404 stands for 405.
+/// Cases where OPA responds with 405, but the admin listener responds with 404
+/// because it doesn't have the paths for decisions.
 const KNOWN_OF_ADMIN: [&str; 3] = ["route-methods", "v0-get", "default-other-methods"];
 
-/// What differs on each request of the admin listener: it ends every connection.
+/// Returns whether a difference is expected for every request on the admin listener,
+/// which closes each connection after its response.
 fn is_close(difference: &str) -> bool {
     difference.contains("header connection is \"close\"")
         || difference.contains("closed the connection")
@@ -34,7 +37,8 @@ fn is_close(difference: &str) -> bool {
 
 const HOSTS: [&str; 4] = ["--allowed-host", "a", "--allowed-host", "example.com"];
 
-/// A server for each folder, with the settings of OPA in `folders/configured.yaml`.
+/// Starts a server for each folder, with settings that match OPA's in
+/// `folders/configured.yaml`.
 fn start(more: &[&str]) -> (Vec<(Folder, Server)>, Servers) {
     let started: Vec<(Folder, Server)> = Folder::ALL
         .into_iter()
@@ -49,7 +53,7 @@ fn start(more: &[&str]) -> (Vec<(Folder, Server)>, Servers) {
                     "--gzip-response-bytes=50",
                 ],
             };
-            // Git keeps no empty folder.
+            // Git doesn't store empty folders, so this one is created.
             let policies = if kind == Folder::Bare {
                 folder()
             } else {
@@ -75,7 +79,7 @@ fn areas() -> Vec<Area> {
     read(&cases()).expect("the cases")
 }
 
-/// Counts the outcomes, and fails if one isn't what it should be.
+/// Counts the outcomes, and fails if any case has an unexpected one.
 fn judge(judged: &[Judged<'_>], is_admin: bool) {
     let mut counts = BTreeMap::new();
     let mut wrong = Vec::new();
@@ -117,7 +121,7 @@ fn the_cases_have_the_answers_of_opa() {
     judge(&run(&areas(), &servers, &Options::default()), false);
 }
 
-/// Changes go to the other listener, as they do without `data-writes`.
+/// Changes are sent to the admin listener, which accepts them without `data-writes`.
 #[test]
 fn changes_by_the_admin_listener_have_the_answers_of_opa() {
     let (started, mut servers) = start(&["--query-api=on"]);

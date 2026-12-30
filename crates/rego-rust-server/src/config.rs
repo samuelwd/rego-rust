@@ -1,4 +1,4 @@
-//! What the settings mean, and which of them can't go together.
+//! Checks the settings, and refuses settings that can't be used together.
 
 use std::ffi::OsString;
 use std::net::IpAddr;
@@ -21,33 +21,35 @@ pub(crate) struct Config {
     /// Policy and data files.
     pub files: Vec<PathBuf>,
     pub bundles: Vec<PathBuf>,
-    /// Where more bundles are downloaded from.
+    /// The service that more bundles are downloaded from.
     pub service: Option<Service>,
-    /// The IDs and files of the keys that bundles must be signed with. None are asked
-    /// for if it's empty.
+    /// The IDs and files of the keys that bundles must be signed with. If this is empty,
+    /// bundles must not be signed.
     pub verify_keys: Vec<(String, PathBuf)>,
     pub verify_scope: String,
-    /// The names of `default-decision`, without the first `data`.
+    /// The names in the path of `default-decision`, which starts below `data`.
     pub default_decision: Vec<String>,
-    /// Without it there are no AuthZEN routes.
+    /// `None` if there are no AuthZEN routes.
     pub authzen: Option<Authzen>,
     pub watch_interval: Option<Duration>,
     pub listen: Address,
     pub admin: Option<Address>,
-    /// Has the metrics and the health alone, for anybody who reaches it.
+    /// The listener that has only the metrics and the health. Anybody who can reach it
+    /// can read them.
     pub metrics: Option<Address>,
     pub socket_mode: u32,
     pub admin_socket_mode: u32,
-    /// The names for which requests can be, beside addresses and `localhost`.
+    /// The host names that requests can have, in addition to addresses and `localhost`.
     pub allowed_hosts: Vec<String>,
     pub tls: Option<TlsFiles>,
     pub tokens: Option<PathBuf>,
-    /// Whether `system.authz` gets the bearer token, which nobody else checks then.
+    /// Whether `system.authz` gets the bearer token. The server doesn't check the token
+    /// itself then.
     pub passes_token: bool,
-    /// Whether `system.authz` is asked about each request.
+    /// Whether `system.authz` decides about each request.
     pub is_authorized: bool,
     pub data_writes: bool,
-    /// Whether `listen` has the Policy API too.
+    /// Whether `listen` also has the Policy API.
     pub policy_writes: bool,
     pub query_api: bool,
     pub threads: usize,
@@ -61,19 +63,20 @@ pub(crate) struct Config {
     pub shutdown_timeout: Duration,
     pub budget: u64,
     pub evaluation_bytes: u64,
-    /// For the long calls of all clients, while some run that nobody waits for.
+    /// The maximum bytes for the long calls of all clients. The limit applies while
+    /// abandoned calls run.
     pub long_call_bytes: u64,
     pub request_bytes: usize,
     pub gzip_request_bytes: usize,
     pub response_bytes: usize,
     pub gzip_response_bytes: usize,
     pub data_bytes: usize,
-    /// Those of all policies together.
+    /// The maximum bytes of all policies together.
     pub policy_bytes: usize,
     pub buffer_bytes: usize,
-    /// Without it there's no audit log.
+    /// `None` if there is no audit log.
     pub audit: Option<Source>,
-    /// The names of the settings that are given.
+    /// The names of the settings that were given.
     pub given: String,
     pub runtime: Option<PathBuf>,
     pub network: Option<NetworkSettings>,
@@ -90,7 +93,7 @@ pub(crate) struct TlsFiles {
     pub client_ca: Option<PathBuf>,
 }
 
-/// What `http.send` can reach.
+/// The hosts and addresses that `http.send` can reach.
 #[derive(Debug)]
 pub(crate) struct NetworkSettings {
     pub hosts: Vec<String>,
@@ -98,12 +101,12 @@ pub(crate) struct NetworkSettings {
     pub authorities: Option<PathBuf>,
 }
 
-/// What `health-check` asks for.
+/// What `health-check` checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Health {
-    /// Whether the process answers. If not, a restart helps.
+    /// Whether the process answers. If it doesn't, a restart helps.
     Live,
-    /// Whether it can decide now.
+    /// Whether the server can make decisions now.
     Ready,
 }
 
@@ -112,7 +115,7 @@ pub(crate) enum Health {
 pub(crate) enum Command {
     Run(Box<Config>),
     CheckHealth(Box<Config>, Health),
-    /// Print this and exit.
+    /// Print this text and exit.
     Print(String),
 }
 
@@ -148,7 +151,7 @@ fn network(given: &Given) -> Result<Option<NetworkSettings>, String> {
     }))
 }
 
-/// The names of a rule's path, such as `app/allow`.
+/// Splits a rule's path, such as `app/allow`, into its names.
 fn rule_path(setting: &str, text: &str) -> Result<Vec<String>, String> {
     let names: Vec<String> = text
         .trim_matches('/')
@@ -189,7 +192,7 @@ fn audit(given: &Given) -> Result<Option<Source>, String> {
             );
         }
     };
-    // The file is read when the server starts, and not to ask another one for its health.
+    // The file is read when the server starts. A health check doesn't need it.
     if matches!(source, Source::Stdout(..)) {
         source
             .check()
@@ -198,7 +201,7 @@ fn audit(given: &Given) -> Result<Option<Source>, String> {
     Ok(Some(source))
 }
 
-/// Whether a setting that is `off` or has one other value has that.
+/// Returns whether a setting has the value `second`. Its only other valid value is `off`.
 fn is_second(given: &Given, name: &str, second: &str) -> Result<bool, String> {
     match given.text(name) {
         Some("off") => Ok(false),
@@ -228,7 +231,8 @@ fn config(given: &Given) -> Result<Config, String> {
     };
     let threads = match given.text("threads") {
         Some(_) => given.number("threads")?,
-        // Each can take much memory, so there are more only if somebody asks.
+        // Each thread can take much memory, so there are more than 4 only if the setting
+        // says so.
         None => std::thread::available_parallelism()
             .map_or(1, usize::from)
             .min(4),
@@ -290,9 +294,10 @@ fn config(given: &Given) -> Result<Config, String> {
         evaluation_bytes,
         long_call_bytes: match given.text("long-call-bytes") {
             Some(_) => given.number("long-call-bytes")? as u64,
-            // A call needs at most three times what an evaluation may make: a copy of its
-            // text, and what it makes, which can take twice what is counted. So each
-            // thread can leave its largest call behind, and there's a quarter left.
+            // A call needs at most three times `evaluation-bytes`: once for a copy of its
+            // text, and twice for its result, which can take twice what is counted. So
+            // each thread can leave its largest call behind, and a quarter of this limit
+            // is still free.
             None => evaluation_bytes.saturating_mul(4 * threads as u64),
         },
         request_bytes: given.number("request-bytes")?,
@@ -327,7 +332,7 @@ fn config(given: &Given) -> Result<Config, String> {
     check_access(&config)?;
     check_exposure(&config, given)?;
     check_effect(&config, given)?;
-    // What a semaphore holds, and more threads than any machine runs.
+    // The limits of a semaphore are higher, and no machine needs more threads.
     if config.threads > 1024 || config.queue > 1 << 20 || config.connections > 1 << 20 {
         return Err(
             "threads must be at most 1024, and queue and connections at most 1048576".into(),
@@ -340,7 +345,7 @@ fn config(given: &Given) -> Result<Config, String> {
     if config.buffer_bytes < 4 * largest || config.buffer_bytes > 1 << 40 {
         return Err("buffer-bytes must be at least four times request-bytes, gzip-request-bytes, and response-bytes".into());
     }
-    // The most that the engine reads.
+    // The engine doesn't read more than this.
     if config.policy_bytes > 16 << 20 {
         return Err("policy-bytes must be at most 16777216".into());
     }
@@ -363,9 +368,10 @@ fn config(given: &Given) -> Result<Config, String> {
 }
 
 impl Config {
-    /// What one client can have of the places and the memory: a half for 2, and so on. It
-    /// can show a certificate on some connections and a token on others, and has two names
-    /// then. Even so something is left for others.
+    /// Returns the divisor for one client's part of the connections and of the memory: 2
+    /// means a half, and so on. A client that uses a certificate on some connections and
+    /// a token on others has two names, and so two parts. The divisor is 3 then, so that
+    /// something is left for others.
     pub fn part(&self) -> usize {
         let tls = self.tls.as_ref();
         let has_ca = tls.is_some_and(|files| files.client_ca.is_some());
@@ -377,7 +383,7 @@ impl Config {
     }
 }
 
-/// Whether something checks who a client is or what it can do.
+/// Returns whether the server checks who a client is or what the client may do.
 pub(crate) fn asks_who(config: &Config) -> bool {
     let has_ca = config
         .tls
@@ -408,8 +414,8 @@ fn check_access(config: &Config) -> Result<(), String> {
     Ok(())
 }
 
-/// The settings that decide who gets in, what they can do, and what the server reaches and
-/// tells. The audit log has them first, as it cuts a long list.
+/// The settings that decide who has access, what clients can do, and what the server can
+/// reach and reveal. They come first in the audit log, which cuts long lists.
 const FIRST: [&str; 26] = [
     "insecure-listen",
     "insecure-admin-listen",
@@ -439,7 +445,7 @@ const FIRST: [&str; 26] = [
     "audit-include",
 ];
 
-/// The names of the settings that are given, without those that are turned off.
+/// Returns the names of the settings that were given, without those that are `false`.
 fn names(given: &Given) -> String {
     let is_on = |name: &&&str| given.is_given(name);
     let first = FIRST.iter().filter(is_on);
@@ -448,8 +454,8 @@ fn names(given: &Given) -> String {
     names.join(" ")
 }
 
-/// What other machines can reach must be protected, or the settings say that it
-/// isn't.
+/// Checks that the main and the admin listener are protected if other machines can reach
+/// them, or that a setting explicitly allows them without protection.
 fn check_exposure(config: &Config, given: &Given) -> Result<(), String> {
     if !config.listen.is_local() && config.tls.is_none() {
         if config.tokens.is_some() || config.passes_token {
@@ -475,8 +481,8 @@ fn check_exposure(config: &Config, given: &Given) -> Result<(), String> {
     }
 }
 
-/// Refuses settings that do nothing beside the others. Whoever gives one expects that it
-/// does something.
+/// Refuses a setting that has no effect together with the others. Whoever sets it expects
+/// an effect.
 fn check_effect(config: &Config, given: &Given) -> Result<(), String> {
     let is_unix = |address: Option<&Address>| matches!(address, Some(Address::Unix(_)));
     let is_exposed = |address: Option<&Address>| address.is_some_and(|one| !one.is_local());
@@ -519,7 +525,7 @@ fn check_effect(config: &Config, given: &Given) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads the settings of a process.
+/// Reads the settings from the command line, the environment, and the file.
 pub(crate) fn read(
     arguments: impl Iterator<Item = OsString>,
     variables: impl Iterator<Item = (OsString, OsString)>,

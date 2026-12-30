@@ -1,9 +1,9 @@
-//! `and`, `or` and `not`, and the brackets around their operands, with the
-//! keywords that `future.keywords.{and,or,not}` and `rego.v2` add.
+//! Parses `and`, `or`, and `not`, and parentheses around their operands. `and`, `or`, and the
+//! new `not` are enabled by `future.keywords.{and,or,not}` and `rego.v2`.
 //!
-//! Braces are a body where only an operand can stand: right of `and` and
-//! `or`, after the new `not`, and in brackets. At the start of a statement
-//! they are a body only when `and` or `or` follows them, else a value.
+//! Braces are a body in every place where only an operand is allowed: to the right of `and`
+//! and `or`, after the new `not`, and in parentheses. At the start of a statement, braces are
+//! a body only if `and` or `or` follows them. Otherwise, they are a value.
 
 use super::{MAX_DEPTH, Parser, Result, is_ours, stmt};
 use crate::ast::{Stmt, StmtKind, Term, TermKind};
@@ -15,7 +15,8 @@ struct Operand {
 }
 
 impl Operand {
-    /// Its statements, the one of an operand without braces marked so.
+    /// Returns the operand's statements. If the operand has no braces, its statement is
+    /// marked as an operand (`Stmt::operand`).
     fn open(self) -> Vec<Stmt> {
         if self.braces {
             self.stmts
@@ -37,7 +38,7 @@ fn bare(mut stmts: Vec<Stmt>) -> Vec<Stmt> {
     stmts
 }
 
-/// Two operands as one, which stands without braces.
+/// Combines two operands into one statement, which is an operand without braces.
 fn join(
     kind: fn(Vec<Stmt>, Vec<Stmt>) -> StmtKind,
     left: Vec<Stmt>,
@@ -47,12 +48,13 @@ fn join(
 }
 
 impl Parser {
-    /// Whether an `and` or `or` follows.
+    /// Returns whether the token is an enabled `and` or `or`.
     fn is_logic(&self) -> bool {
         self.extra.and && self.is_word("and") || self.extra.or && self.is_word("or")
     }
 
-    /// The first operand of a statement, which most often is all of it.
+    /// Reads the first operand of a statement. In most statements, this is the whole
+    /// statement.
     pub(super) fn first_operand(&mut self) -> Result<Vec<Stmt>> {
         let logic = self.extra.and || self.extra.or;
         let braces = self.is("{");
@@ -80,7 +82,8 @@ impl Parser {
         Ok(bare(vec![expression]))
     }
 
-    /// The `or`s after a first operand, and the `and`s, which bind tighter.
+    /// Reads the `or` and `and` operators after a first operand. `and` binds tighter than
+    /// `or`.
     pub(super) fn or_chain(&mut self, first: Vec<Stmt>) -> Result<Stmt> {
         let mut left = self.and_chain(first)?;
         let mut length = 0;
@@ -91,7 +94,8 @@ impl Parser {
             let right = self.and_chain(right)?;
             left = join(StmtKind::Or, left, right);
         }
-        // More than one only before an `and` or an `or`.
+        // `left` has exactly one statement here. A first operand has several statements only
+        // if an `and` or `or` follows, and `join` has made one statement of them.
         Ok(left.remove(0))
     }
 
@@ -114,7 +118,7 @@ impl Parser {
         Ok(())
     }
 
-    /// An operand where nothing else can stand.
+    /// Reads an operand in a place where only an operand is allowed.
     fn operand(&mut self) -> Result<Operand> {
         if self.is("{") {
             return Ok(Operand {
@@ -134,8 +138,8 @@ impl Parser {
         self.expression_statement().map(plain)
     }
 
-    /// A body in braces as an operand. One that begins with `a | b` could as
-    /// well be a comprehension, and is refused.
+    /// Reads a body in braces as an operand. A body that starts with `a | b` is refused,
+    /// because it could also be a comprehension.
     fn operand_body(&mut self) -> Result<Vec<Stmt>> {
         let body = self.braced()?;
         if let StmtKind::Term(Term {
@@ -153,8 +157,8 @@ impl Parser {
         Ok(body)
     }
 
-    /// `not` and what it negates: an expression, or with the new `not` a body
-    /// or a group.
+    /// Reads `not` and its operand. The operand is an expression or, with the new `not`, also
+    /// a body or a group in parentheses. Returns `None` if the token isn't `not`.
     fn negated(&mut self) -> Result<Option<Stmt>> {
         let location = self.here();
         if !self.take_word("not") {
@@ -176,14 +180,16 @@ impl Parser {
         Ok(Some(stmt(location, StmtKind::Not(body, new))))
     }
 
-    /// `(a or b)`, `(not a)` or `(a with input as b)`; none for brackets
-    /// around a value. `operand` is whether only an operand can stand here.
+    /// Reads a group in parentheses, such as `(a or b)`, `(not a)`, or
+    /// `(a with input as b)`. Returns `None`, without consuming anything, if the parentheses
+    /// enclose a value. `operand` says whether only an operand is allowed here.
     fn group(&mut self, operand: bool) -> Result<Option<Vec<Stmt>>> {
         let back = self.at;
         self.next();
         let first = match self.nested(Self::operand) {
             Ok(first) => first,
-            // The budget of tries is spent: do not try on.
+            // The error comes from a limit or gap of this engine, so no other reading is
+            // tried.
             Err(error) if is_ours(&error) => return Err(error),
             Err(_) => {
                 self.at = back;
@@ -220,7 +226,7 @@ impl Parser {
         Ok(Some(stmts))
     }
 
-    /// A term, `pattern := term` or `a = b`.
+    /// Reads a term, `pattern := term`, or `a = b` as a statement.
     fn expression_statement(&mut self) -> Result<Stmt> {
         let location = self.here();
         let left = self.expression()?;

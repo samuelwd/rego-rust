@@ -1,12 +1,14 @@
-//! The rule index: what it reads, and that policies and inputs made to be
-//! large or slow do not make it so. That it changes no answer is held by the
-//! bench crate's `tests/it/groups.rs` too, on made-up policies.
+//! Tests of the rule index: which conditions it uses, and that policies and
+//! inputs that are made to be large or slow don't make it expensive. The bench
+//! crate's `tests/it/groups.rs` also tests, with generated policies, that the
+//! index doesn't change any result.
 
 use crate::answers;
 use rego_rust::{Engine, EvalCode, EvalError, Limits, Options, Value, json};
 use std::fmt::Write as _;
 
-/// `count` rules of the set `p`, whose bodies have their number for `N`.
+/// Returns `count` rules of the set `p`. In each body, `N` stands for the
+/// rule's number.
 fn rules(count: usize, body: &str) -> String {
     let mut policy = String::from("package t\n");
     for at in 0..count {
@@ -16,7 +18,7 @@ fn rules(count: usize, body: &str) -> String {
     policy
 }
 
-/// What `p` is looked up by, or `none`.
+/// Returns what the index looks up the rules of `p` by, or `none`.
 #[track_caller]
 fn looked_up_by(policy: &str) -> String {
     let engine = Engine::load(&[("t.rego", policy)]).expect("the policy loads");
@@ -27,7 +29,9 @@ fn looked_up_by(policy: &str) -> String {
     own.unwrap_or("none").into()
 }
 
-/// How many members `p` has, with the index and without: both must agree.
+/// Returns the number of members of `p`, or the error that ends the evaluation,
+/// with the index and this limit on steps. If there are results with and
+/// without the index, checks that they are the same.
 #[track_caller]
 fn counted(policy: &str, input: &str, steps: u64) -> Result<String, EvalError> {
     let modules = [("t.rego", policy)];
@@ -74,9 +78,10 @@ fn the_index_reads_every_form_that_policies_use() {
         ),
         ("[N, x] = input.t", "5 by input[\"t\"][0]; 0 always"),
         ("{\"k\": N} = input.t", "5 by input[\"t\"][\"k\"]; 0 always"),
-        // The place that tells the rules apart, not the first one.
+        // The index uses the condition that tells the rules apart, not the
+        // first one.
         ("input.kind == \"x\"; input.t == N", one),
-        // What comes before cannot end the evaluation.
+        // The conditions before can't end the evaluation.
         ("count(input.l) > 1; input.t == N", one),
         ("calm; input.t == N", one),
     ] {
@@ -107,7 +112,8 @@ fn what_is_not_certain_is_always_tried() {
         "startswith(input.t, \"N\") with input.t as \"0\"",
         "startswith(\"N\", input.t)",
         "input.t == data.t.other[N]",
-        // `clash` may end the evaluation, and so may what `replace` cuts.
+        // `clash` can end the evaluation, and so can `replace` if its result is
+        // too long.
         "clash; input.t == N",
         "replace(input.a, \"\", \"-\") == \"x\"; input.t == N",
         &large,
@@ -117,11 +123,12 @@ fn what_is_not_certain_is_always_tried() {
             + "\nother := [1, 1, 1, 1, 1]\n\nclash := 1 if input.a\n\nclash := 2 if input.b\n";
         assert_eq!(looked_up_by(&policy), "none", "{body}");
     }
-    // Three are too few.
+    // Three rules are too few for an index.
     assert_eq!(looked_up_by(&rules(3, "input.t == N")), "none");
 }
 
-/// Four rules that give `p` nothing for this input, so that there is an index.
+/// Four rules that don't match these inputs. They are enough for `p` to get an
+/// index.
 const FILL: &str = "p := 9 if input.t == \"q\"\np := 9 if input.t == \"r\"\np := 9 if input.t == \"s\"\np := 9 if input.t == \"u\"\n";
 
 #[test]
@@ -130,7 +137,8 @@ fn the_index_hides_no_error_and_keeps_the_order() {
     let code = |policy: &str, options: &Options| {
         answers(policy, r#"{"t": "x", "a": "n"}"#, options).map_err(|e| e.code)
     };
-    // The first rule is always tried, and its conflict comes before `true`.
+    // The index doesn't cover the rule that reads `clash`, so this rule is
+    // always tried, and its conflict comes before the value of the next rule.
     let clash = "clash := 1 if input.a\nclash := 2 if input.t\n";
     let policy = format!(
         "{clash}{}p := 9 if clash\np := 9 if input.t == \"x\"\n",
@@ -140,14 +148,15 @@ fn the_index_hides_no_error_and_keeps_the_order() {
     // The conflict comes before the comparison that fails.
     let policy = format!("{clash}{}p := 9 if {{ clash; input.t == \"y\" }}\n", FILL);
     assert_eq!(code(&policy, &Options::default()), Err(EvalCode::Conflict));
-    // In strict mode a built-in's error before it does the same.
+    // In strict mode, an error of a built-in function before the comparison
+    // also ends the evaluation.
     let policy = format!(
         "{}p := 9 if {{ to_number(input.a); input.t == \"y\" }}\n",
         FILL
     );
     assert_eq!(code(&policy, &Options::default()), Ok(vec![]));
     assert_eq!(code(&policy, &strict), Err(EvalCode::Builtin));
-    // Of equal members the first one's text stays.
+    // If members are equal, the text of the first one stays.
     let mut policy = String::from("p contains 1.0 if input.a\np contains 1 if input.t == \"x\"\n");
     policy += &FILL.replace(":=", "contains");
     assert_eq!(code(&policy, &strict), Ok(vec!["{1.0}".into()]));
@@ -181,9 +190,9 @@ fn equal_numbers_are_found_however_they_are_written() {
     }
 }
 
-/// Texts that hold or start one another many times over, a long text, a long
-/// list and a deep value: a lookup takes about as many steps as there is to
-/// read, never that times the rules.
+/// Tests texts that contain or start one another many times, a long text, and a
+/// long list. A lookup must take about as many steps as reading the input, not
+/// that number times the number of rules.
 #[test]
 fn a_lookup_stays_cheap_on_what_is_made_to_be_slow() {
     let long = "a".repeat(200_000);
@@ -213,17 +222,20 @@ fn a_lookup_stays_cheap_on_what_is_made_to_be_slow() {
         let found = counted(&policy, input, steps).expect("the steps are enough");
         assert_eq!(found, many);
     }
-    // Every search is met thousands of times: the rules are then all tried.
+    // This text matches every search thousands of times, so the engine tries
+    // all rules instead.
     let found = counted(&nested("contains(input.t, \"N\")"), &text, 100_000_000);
     assert_eq!(found.expect("the steps are enough"), "499");
-    // A text as long as this one still counts against the budget.
+    // Reading a text of this length still counts steps.
     let error = counted(&nested("contains(input.t, \"Nb\")"), &text, 10_000);
     assert_eq!(error.map_err(|e| e.code), Err(EvalCode::Budget));
 }
 
 #[test]
 fn an_index_has_a_largest_size() {
-    // 3,000 searches of 1,000 bytes: past the first million they are tried.
+    // There are 3,000 searches of a little more than 1,000 bytes. The index
+    // holds searches up to a total of 1 MiB, and the engine always tries the
+    // other rules.
     let mut policy = rules(
         3000,
         &format!("contains(input.t, \"{}-N-\")", "a".repeat(1000)),
@@ -235,14 +247,14 @@ fn an_index_has_a_largest_size() {
         counted(&policy, &input, 1_000_000).expect("it evaluates"),
         "1"
     );
-    // Rules that read rules that read rules, deeper than the index follows.
+    // A chain of rules that is longer than the index follows.
     policy = rules(5, "r0; input.t == N");
     for at in 0..3000 {
         let _ = writeln!(policy, "r{at} := r{}", at + 1);
     }
     policy += "r3000 := 1\n";
     assert_eq!(looked_up_by(&policy), "none");
-    // Names for parts of parts of the input.
+    // Variables for parts of the input.
     policy = rules(5, "x0 := input.t; x1 := x0.a; x1.b == N");
     assert_eq!(
         looked_up_by(&policy),

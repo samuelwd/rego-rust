@@ -1,4 +1,5 @@
-# The bundle service of kubernetes.sh: files over HTTPS, for whoever has the token.
+# The bundle service of kubernetes.sh. It serves files over HTTPS to clients
+# that have the token.
 apiVersion: v1
 kind: Service
 metadata:

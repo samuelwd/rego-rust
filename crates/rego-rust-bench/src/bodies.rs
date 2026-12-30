@@ -1,14 +1,14 @@
-//! Made-up rules of the language: iteration, negation, comprehensions,
-//! `every`, `with`, `else`, functions and references into rules and data.
+//! Made-up rules of the language: iteration, negation, comprehensions, `every`,
+//! `with`, `else`, functions, and references into rules and data.
 //!
-//! A body is built from the left, and draws on the variables it already has,
-//! so most rules load. Some have their statements shuffled, as the order must
-//! not matter.
+//! A body is built from left to right and uses the variables that it already
+//! has, so most rules load. In some rules the statements are shuffled, because
+//! their order must not matter.
 
 use crate::calls::Draw;
 use std::fmt::Write as _;
 
-/// The rules and the data every made-up rule draws on.
+/// The rules that every made-up rule can use.
 pub const BASE: &str = r#"package calls
 
 # From the input, whose types OPA's checker knows nothing of.
@@ -60,7 +60,7 @@ counted[n] := row if some n, row in {0: s.list[0], 1: s.list[1], 2: s.list[2]}
 counted[7] := data.store.blocked
 "#;
 
-/// Data whose keys look like numbers, and lists with nothing in them.
+/// Data with keys that look like numbers, and with empty lists.
 pub const DATA: &str = r#"{
 	"store": {
 		"blocked": {
@@ -74,7 +74,7 @@ pub const DATA: &str = r#"{
 	}
 }"#;
 
-/// Keys that name the same place or look as if they did.
+/// Keys that refer to the same place, or look as if they did.
 const KEYS: &[&str] = &[
     "1", "1.0", "1e0", "\"1\"", "\"01\"", "2", "2.0", "\"2\"", "7", "\"7\"", "0", "-1", "\"-1\"",
     "input.n", "\"ann\"", "\"n\"", "null", "true",
@@ -97,17 +97,17 @@ pub const INPUT: &str = r#"{
 
 struct Body<'d> {
     draw: &'d mut Draw,
-    /// Variables with a value, each a name.
+    /// The names of the variables that already have a value.
     known: Vec<String>,
     next: usize,
 }
 
-/// What begins the text of a rule that is evaluated in strict mode.
+/// The first line of a rule that is evaluated in strict mode.
 pub const STRICT: &str = "# strict\n";
 
-/// A rule's text. Now and then its body has no braces, and ends in a way that
-/// leaves a condition on the next line or behind a `;`: whether that belongs to
-/// the rule, or is refused, must be as in OPA.
+/// Returns a rule's text. Sometimes the body has no braces, and ends with a
+/// condition on the next line or after a `;`. Both engines must agree on
+/// whether that condition belongs to the rule or is refused.
 pub fn rule(name: &str, draw: &mut Draw) -> String {
     let mut body = Body {
         draw,
@@ -119,8 +119,8 @@ pub fn rule(name: &str, draw: &mut Draw) -> String {
     }
     let count = 1 + body.draw.below(4);
     let mut statements = body.statements(count, 0);
-    // The order must not matter, but a `:=` after a use is refused: so only
-    // now and then.
+    // The order must not matter, but a `:=` after a use of its variable is
+    // refused, so the statements are shuffled only sometimes.
     if body.draw.below(4) == 0 {
         for at in (1..statements.len()).rev() {
             let other = body.draw.below(at + 1);
@@ -144,7 +144,7 @@ impl Body<'_> {
         format!("x{}", self.next)
     }
 
-    /// A rule's head, whose parts may give variables their values.
+    /// Returns a rule's head, whose parts may give variables their values.
     fn head(&mut self, name: &str) -> String {
         match self.draw.below(12) {
             0 | 1 => format!("{name} := [{}, {}]", self.value(1), self.value(1)),
@@ -166,7 +166,8 @@ impl Body<'_> {
     fn loose(&mut self, name: &str) -> String {
         let (first, second) = (self.statement(2), self.statement(2));
         let shown = self.value(2);
-        // A call on a line of its own is a function to OPA, and refused here.
+        // OPA reads a call on a line of its own as a function, and our engine
+        // refuses it, so such a call stays on the rule's line.
         let form = match self.draw.below(8) {
             0 | 4 if second.starts_with("pick(") => 1,
             form => form,
@@ -183,7 +184,8 @@ impl Body<'_> {
         }
     }
 
-    /// Somewhere in the data or the rules whose keys look like numbers.
+    /// Returns a place in the data or the rules whose keys may look like
+    /// numbers.
     fn place(&mut self) -> &'static str {
         self.draw.of(&[
             "data.store.blocked",
@@ -203,7 +205,7 @@ impl Body<'_> {
         ])
     }
 
-    /// A key of such a place: one of `KEYS`, or something else that is known.
+    /// Returns a key for such a place: one of `KEYS`, or another value.
     fn key(&mut self) -> String {
         match self.draw.below(3) {
             0 => self.value(2),
@@ -211,7 +213,8 @@ impl Body<'_> {
         }
     }
 
-    /// Something that ends in an error, has no value, or goes through a list.
+    /// Returns an expression that may end in an error, be undefined, or loop
+    /// over a list.
     fn trouble(&mut self) -> String {
         match self.draw.below(12) {
             0..3 => "clash".into(),
@@ -229,7 +232,8 @@ impl Body<'_> {
         (0..count).map(|_| self.statement(depth)).collect()
     }
 
-    /// Statements of a nested body, whose variables end with it.
+    /// Returns the statements of a nested body. The caller must remove their
+    /// variables from `known` when the body ends.
     fn nested(&mut self, depth: usize) -> String {
         let count = 1 + self.draw.below(2);
         let statements = self.statements(count, depth + 1);
@@ -308,7 +312,7 @@ impl Body<'_> {
                     4 => format!("{{\"a\": {a}, \"b\": {b}}}"),
                     5 => format!("{a} = {b}"),
                     6 => {
-                        // Without the variables there are: the pattern would
+                        // The pattern must not use existing variables: it would
                         // declare them again, which OPA refuses.
                         let known = std::mem::take(&mut self.known);
                         let (pattern, domain) = (self.trouble(), self.domain());
@@ -319,7 +323,8 @@ impl Body<'_> {
                 }
             }
             12 | 13 => {
-                // The variables a negated body makes are its own.
+                // Variables that a negated body declares exist only in that
+                // body.
                 let before = self.known.len();
                 let inner = match self.draw.below(3) {
                     0 => format!("{} in {}", self.value(2), self.domain()),

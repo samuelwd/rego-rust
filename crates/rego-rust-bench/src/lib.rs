@@ -1,4 +1,5 @@
-//! OPA's own cases, and how the engines compared are run on them.
+//! Runs OPA's own cases on our engine and regorus, and made-up policies on our
+//! engine and OPA, and compares the answers.
 
 pub mod bodies;
 pub mod calls;

@@ -1,4 +1,4 @@
-//! `/v1/query`: queries that a client sends as text.
+//! `/v1/query`: evaluates queries that a client sends as text.
 
 use std::collections::BTreeMap;
 
@@ -6,21 +6,22 @@ use rego_rust::{Engine, EvalError, LoadCode, LoadError, Options, Query, Value};
 
 use crate::world::World;
 
-/// The longest query. To compile one takes memory and time that no limit of an
-/// evaluation counts.
+/// The longest query in bytes. The deadline and a cancellation also stop the
+/// compilation of a query, but the limits on steps and memory don't cover it.
 pub(crate) const LONGEST: usize = 64 << 10;
 
-/// The variable that a query's value is asked for by. No query has it that
-/// [`has_value`] lets through.
+/// The variable bound to a query's value. [`has_value`] rejects underscores outside
+/// string literals, so the query can't use the same variable name.
 const VALUE: &str = "value_of_query";
 
-/// Whether a query has nothing but space and comments.
+/// Returns whether a query contains only whitespace and comments.
 pub(crate) fn is_empty(text: &str) -> bool {
     text.lines()
         .all(|line| matches!(line.trim_start().as_bytes().first(), None | Some(b'#')))
 }
 
-/// A query that is ready, and one for its value if that tells more.
+/// A compiled query. If the query looks like a single expression, a second query for
+/// its value tells false from undefined.
 pub(crate) struct Prepared {
     query: Query,
     value: Option<Query>,
@@ -29,11 +30,13 @@ pub(crate) struct Prepared {
 impl Prepared {
     pub fn new(engine: &Engine, text: &str, options: &Options) -> Result<Self, LoadError> {
         let query = engine.query_with(text, options)?;
-        // It may not be an expression after all, and then only the query counts.
+        // The text may turn out not to be an expression. The error is then ignored,
+        // and only the first query is used.
         let value = has_value(text)
             .then(|| engine.query_with(&format!("{VALUE} = ({text})"), options))
             .transpose();
-        // Without the second one, a query that is false would be an undefined one.
+        // A cancellation isn't ignored: without the second query, a false expression
+        // would be reported as undefined.
         let value = match value {
             Err(error) if error.code == LoadCode::Cancelled => return Err(error),
             value => value.ok().flatten(),
@@ -41,7 +44,7 @@ impl Prepared {
         Ok(Prepared { query, value })
     }
 
-    /// The solutions, each as an object.
+    /// Returns the solutions, each as an object of its variables.
     pub fn solutions(
         &self,
         world: &World,
@@ -58,7 +61,7 @@ impl Prepared {
         if rows.is_empty()
             && let Some(query) = &self.value
         {
-            // A single expression that is false counts as a solution in OPA.
+            // As in OPA, a single expression that is false counts as a solution.
             let rows = evaluate(query)?;
             let is_false =
                 |row: &BTreeMap<String, Value>| row.len() == 1 && row.contains_key(VALUE);
@@ -80,12 +83,12 @@ fn object(row: BTreeMap<String, Value>) -> Value {
     )
 }
 
-/// Whether a query looks like one expression with a value, such as `1 > 2`, and
-/// not like several or like one that binds variables.
+/// Returns whether a query looks like a single expression with a value, such as `1 >
+/// 2`, rather than several expressions or one that binds variables.
 fn has_value(text: &str) -> bool {
     let mut rest = text;
     let mut words = String::new();
-    // Without what is in strings.
+    // Collects the text outside of strings.
     while let Some(at) = rest.find(['"', '`', '#', '$', '\n', ';', '_']) {
         words.push_str(&rest[..at]);
         let end = match rest.as_bytes()[at] {
@@ -165,7 +168,8 @@ mod tests {
         }
     }
 
-    /// It's answered as an evaluation that was stopped, and never as an empty result.
+    /// A stopped query must be reported as a stopped evaluation, not as an empty
+    /// result.
     #[test]
     fn a_query_that_is_stopped_is_no_mistake_of_the_client() {
         let engine = Engine::load(&[("a.rego", "package a\nx := 1")]).unwrap();

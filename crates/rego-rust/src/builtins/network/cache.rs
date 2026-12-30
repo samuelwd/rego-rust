@@ -1,15 +1,16 @@
-//! Responses an engine keeps from one evaluation to the next, for requests
-//! that ask for it with `cache` or `force_cache`.
+//! The responses that an engine caches between evaluations, for requests that
+//! set `cache` or `force_cache`.
 
 use crate::value::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-/// How many responses are kept, and how large one may be.
+/// The maximum number of cached responses. `MAX_SIZE` limits the raw body
+/// of each response in bytes.
 const MAX_KEPT: usize = 100;
 const MAX_SIZE: u64 = 1024 * 1024;
 
-/// Each response, by its request, with the time it is good until.
+/// The cached responses by request, each with the time at which it expires.
 #[derive(Default)]
 pub struct Kept(Mutex<HashMap<Value, (Value, i64)>>);
 

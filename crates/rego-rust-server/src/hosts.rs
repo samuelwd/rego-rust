@@ -1,6 +1,7 @@
-//! For which host a request is. A web page can point a name of its own at the
-//! loopback address (DNS rebinding), and a browser then takes this server for a
-//! part of the page's site. The name in the request gives it away.
+//! Checks which host a request is for. A web page can point its own domain name at the
+//! loopback address (DNS rebinding). A browser then treats this server as part of the
+//! page's site, and lets the page call it. The host name in the request reveals such a
+//! call.
 
 use std::net::{IpAddr, Ipv6Addr};
 
@@ -12,15 +13,18 @@ use crate::config::Config;
 use crate::server::Side;
 use crate::socket::Address;
 
-/// The names that a listener answers to.
+/// The host names that a listener answers to.
 pub(crate) struct Hosts {
-    /// `None` if any name will do.
+    /// The allowed names, or `None` if every name is allowed.
     names: Option<Vec<String>>,
 }
 
 impl Hosts {
-    /// Another machine that reaches a listener needs no rebinding, so there names
-    /// count only if the settings have some. No browser reaches a Unix socket.
+    /// Returns the names for the listener of `side`. On a loopback address, names are
+    /// always checked. On other addresses, they are checked only if the settings list
+    /// allowed hosts, because a machine that reaches such an address directly doesn't
+    /// need DNS rebinding. On a Unix socket, they are never checked, because browsers
+    /// can't reach one.
     pub fn of(config: &Config, side: Side) -> Self {
         let address = match side {
             Side::Main => Some(&config.listen),
@@ -38,9 +42,11 @@ impl Hosts {
         Hosts { names }
     }
 
-    /// 400 for a request without exactly one valid `Host` (RFC 9112, section 3.2),
-    /// and 421 for one with another name (RFC 9110, section 15.5.20).
-    /// HTTP/1.0 has no such header, and no browser that could be tricked speaks it.
+    /// Returns status 400 for a request without exactly one valid `Host` (RFC 9112,
+    /// section 3.2), and status 421 for a request with a name that isn't allowed
+    /// (RFC 9110, section 15.5.20). An HTTP/1.0 request without a host is accepted:
+    /// HTTP/1.0 doesn't define the header, and browsers, which DNS rebinding relies on,
+    /// don't send HTTP/1.0.
     pub fn check(
         &self,
         version: Version,
@@ -56,11 +62,12 @@ impl Hosts {
             return Err(StatusCode::BAD_REQUEST);
         };
         let host = match value.as_bytes() {
-            // Valid if the target has no authority.
+            // An empty `Host` is valid if the target has no authority.
             b"" => None,
             bytes => Some(Authority::try_from(bytes).map_err(|_| StatusCode::BAD_REQUEST)?),
         };
-        // The target of an absolute URI comes before the header (section 3.2.2).
+        // RFC 9112, section 3.2.2, gives the absolute target precedence over the
+        // header. This server checks both hosts and requires both to be allowed.
         let both = [host.as_ref(), target.authority()];
         if both.iter().flatten().any(|authority| !is_host(authority)) {
             return Err(StatusCode::BAD_REQUEST);
@@ -76,8 +83,9 @@ impl Hosts {
     }
 }
 
-/// Whether there's a host and a port at most: no user, and nothing behind the bracket of
-/// an address, which `Authority::host` leaves out.
+/// Returns whether `authority` consists of a host and an optional port. User information
+/// is refused, and so is text after the closing bracket of an IPv6 address, which
+/// `Authority::host` leaves out.
 fn is_host(authority: &Authority) -> bool {
     let rest = authority.as_str().strip_prefix(authority.host());
     rest.is_some_and(|rest| {
@@ -88,14 +96,15 @@ fn is_host(authority: &Authority) -> bool {
     })
 }
 
-/// Whether the host of a URL or address in the settings is on this machine.
+/// Returns whether the host is `localhost` or a loopback IP address.
 pub(crate) fn is_local(host: &str) -> bool {
     let host = host.trim_matches(['[', ']']);
     let is_loopback = |address: IpAddr| address.is_loopback();
     host.eq_ignore_ascii_case("localhost") || host.parse().is_ok_and(is_loopback)
 }
 
-/// An address can't be rebound, and `localhost` is no name of the DNS.
+/// Returns whether requests may name `host`. IP addresses and `localhost` are always
+/// allowed, because DNS rebinding needs a name that the attacker controls in the DNS.
 fn is_known(host: &str, names: &[String]) -> bool {
     let is_address = match host
         .strip_prefix('[')
@@ -175,7 +184,7 @@ mod tests {
             assert_eq!(check(names, "/v1/data", &["[::1]evil.example"]), 400);
             assert_eq!(check(names, "http://[::1]x/v1/data", &["localhost"]), 400);
         }
-        // The version before the header.
+        // HTTP/1.0 doesn't define the `Host` header.
         let old = |target: &str| {
             let hosts = Hosts {
                 names: Some(Vec::new()),

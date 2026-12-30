@@ -1,4 +1,4 @@
-//! Changes of the data.
+//! Changes of the data by clients.
 
 use std::fs::write;
 
@@ -29,7 +29,7 @@ fn a_client_of_decisions_cannot_change_data() {
         assert_eq!(answer.status, 403, "{method}: {}", answer.body);
     }
     assert!(is_allowed(&server, "alice"));
-    // Those of the admin listener can.
+    // Clients of the admin listener can change data.
     assert_eq!(
         server.change("PUT", "/v1/data/admins", "[\"bob\"]").status,
         204
@@ -46,7 +46,7 @@ fn a_client_of_decisions_cannot_change_data() {
     assert!(is_allowed(&server, "bob"));
 }
 
-/// What decides on the server itself is for the files alone.
+/// Clients can't change the package `system`, which controls the server itself.
 #[test]
 fn no_request_changes_the_package_system() {
     let folder = folder_with("package app\nallow := true\n");
@@ -90,7 +90,8 @@ fn no_request_changes_the_package_system() {
     assert_eq!(server.get("/v1/data/other").body, "{\"result\":2}\n");
 }
 
-/// The limit is of memory. Empty arrays take 40 times their JSON.
+/// The limit applies to memory. In a list, an empty array takes about 40 times
+/// the length of its JSON, `[],`.
 #[test]
 fn small_values_count_for_their_memory() {
     let arrays = |count: usize| format!("[{}0]", "[],".repeat(count));
@@ -104,7 +105,8 @@ fn small_values_count_for_their_memory() {
         "{}",
         answer.body
     );
-    // A member that is there many times takes no more than once.
+    // An object with a repeated member takes no more memory than one with a
+    // single member.
     let twice = format!("{{{}\"a\":0}}", "\"a\":0,".repeat(9000));
     for at in 0..30 {
         assert_eq!(put(&format!("c/{at}"), &twice).status, 204);
@@ -119,7 +121,8 @@ fn small_values_count_for_their_memory() {
     server.wait_for_log("the data takes more memory than data-bytes allows");
 }
 
-/// `system.authz` sees the text of a path, so an item has only one there.
+/// `system.authz` sees the text of a path, so each array item must have only
+/// one valid path.
 #[test]
 fn an_item_has_one_path() {
     let folder = folder_with("package app\nallow := true\n");
@@ -139,13 +142,13 @@ fn a_change_that_fails_changes_nothing() {
     let (_, server) = start(&[]);
     let patch = "[{\"op\":\"replace\",\"path\":\"/admins\",\"value\":[\"bob\"]},{\"op\":\"remove\",\"path\":\"/none\"}]";
     assert_eq!(server.change("PATCH", "/v1/data", patch).status, 404);
-    // Data where a rule is would hide one of the two.
+    // Data at the path of a rule would conflict with the rule.
     let answer = server.change("PUT", "/v1/data/app/allow", "true");
     assert_eq!(answer.status, 400, "{}", answer.body);
     assert!(is_allowed(&server, "alice") && !is_allowed(&server, "bob"));
 }
 
-/// The files are the truth after they change, and until then the changes stay.
+/// Changes last until the files have new content, which then replaces them.
 #[test]
 fn changes_last_until_the_files_change() {
     let (policies, server) = start(&[]);
@@ -177,7 +180,7 @@ fn all_data_together_has_a_limit() {
         "{}",
         answer.body
     );
-    // What is replaced or removed makes room.
+    // Replaced and removed values no longer count.
     for _ in 0..20 {
         assert_eq!(put(1), 204);
     }
@@ -185,7 +188,8 @@ fn all_data_together_has_a_limit() {
     assert_eq!(put(3), 204);
 }
 
-/// None is lost, though each is made from the data before it.
+/// No concurrent change is lost, although each one builds on the data before
+/// it.
 #[test]
 fn changes_at_once_are_all_made() {
     let (_, server) = start(&["--data-writes", "--connections-per-address=256"]);

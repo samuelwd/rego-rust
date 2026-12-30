@@ -1,4 +1,4 @@
-//! The end of a server, and what it leaves in its log.
+//! Stopping the server, and what the log contains.
 
 use std::net::TcpStream;
 
@@ -38,14 +38,14 @@ fn requests_that_run_are_finished() {
         TcpStream::connect(server.address).err()
     });
     assert!(!client.is_finished(), "the slow request was too quick");
-    // An idle connection is closed at once.
+    // Idle connections are closed at once.
     assert!(exchange(&mut idle, &entry).is_err());
     let answer = client.join().expect("the client").expect("an answer");
     assert_eq!(answer.body, ALLOWED);
     assert!(server.end().success());
 }
 
-/// A load balancer has time to notice that it isn't ready.
+/// The delay gives a load balancer time to notice that the server isn't ready.
 #[test]
 fn new_connections_are_accepted_during_the_delay() {
     let mut server = Server::start(&folder_with(ALLOWS), &["--shutdown-delay", "600"]);
@@ -56,12 +56,13 @@ fn new_connections_are_accepted_during_the_delay() {
     }
     assert_eq!(server.decide(EMPTY).body, ALLOWED);
     assert!(server.runs());
-    // A second signal ends the delay.
+    // A second signal ends the delay early.
     server.signal("TERM");
     assert!(server.end().success());
 }
 
-/// So that clients which keep their connections go elsewhere before the delay ends.
+/// During the shutdown delay, the server closes each connection after its next
+/// response so clients can reconnect elsewhere.
 #[test]
 fn open_connections_end_with_the_next_response_during_the_delay() {
     let arguments = ["--shutdown-delay", "600"];
@@ -103,7 +104,7 @@ fn open_connections_end_with_the_next_response_during_the_delay() {
     assert!(server.runs());
 }
 
-/// Who asks counts until the end.
+/// The server authenticates clients until it stops.
 #[test]
 fn a_server_that_stops_asks_for_the_token_still() {
     let file = folder().join("tokens");
@@ -142,7 +143,7 @@ fn a_request_that_takes_too_long_does_not_hold_the_server() {
     server.signal("TERM");
     assert!(server.end().success());
     server.wait_for_log("open connections are closed connections=1");
-    // No answer, and so no decision.
+    // The client gets no response, so it can't mistake one for a decision.
     assert!(client.join().expect("the client").is_err());
 }
 
@@ -155,7 +156,8 @@ fn the_log_has_nothing_of_a_request_or_policy() {
     server.get("/v1/data/secret/value?secret-value=1");
     server.get("/v1/query?q=secret_value");
     let log = server.log();
-    // That the policies are loaded, the memory for long calls, and the two addresses.
+    // The four lines report that the policies are loaded, the memory for long calls,
+    // and the two addresses.
     assert_eq!(log.lines().count(), 4, "{log}");
     assert!(!log.contains("secret"), "{log}");
 }

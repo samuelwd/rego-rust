@@ -19,8 +19,6 @@ For the server, see [rego-rust-server](#rego-rust-server).
 
 ## Compliance
 
-FIPS 140-3 certificates are for cryptographic modules, not for the programs that use them. The Cryptographic Module Validation Program (CMVP) of NIST and the Canadian Centre for Cyber Security issues them, after an accredited laboratory has tested the module. **rego-rust and rego-rust-server have no certificate, and using them doesn't make your program or system compliant.**
-
 These modules can do the cryptography in FIPS mode:
 
 | | AWS-LC | OpenSSL |
@@ -32,7 +30,7 @@ These modules can do the cryptography in FIPS mode:
 | Tested systems | Amazon Linux 2023, on Intel Xeon, AMD EPYC, and Graviton4 processors | Ubuntu, Debian 11.5 and 12, FreeBSD, Windows, and macOS, on the processors in the security policy |
 | Security policy | [140sp5596](https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5596.pdf) | [140sp5586](https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5586.pdf) |
 
-The Rust libraries between rego-rust and the module have no certificate:
+The Rust libraries between rego-rust and the module aren't covered by its certificate:
 
 | Library | Purpose |
 |---|---|

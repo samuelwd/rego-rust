@@ -95,7 +95,7 @@ Server and engine together, on one CPU of an Intel Xeon Platinum 8375C on Decemb
 
 ## FIPS mode
 
-**rego-rust has no FIPS certificate, and using it doesn't make your program compliant.** FIPS 140-3 certificates are for cryptographic modules. rego-rust can use one of these for its cryptography:
+In FIPS mode, rego-rust does its cryptography in one of these FIPS 140-3 validated modules:
 
 | Module | Feature | FIPS 140-3 validation | Tested systems |
 |---|---|---|---|

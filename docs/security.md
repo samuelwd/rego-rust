@@ -95,20 +95,9 @@ Protections in the server:
 
 ### What one call can take
 
-Steps and size are estimates, so a call to a built-in function can use more memory than the size limit. A [test](testing.md#limits-and-memory) calls every built-in function that doesn't need a `Host`, with long, nested, and repeated arguments of up to about 100 KB each, a size limit of 4 MiB, and a step limit of 1,000,000. All its calls stay within these bounds:
+Steps and size are estimates. One call of a built-in function can use about twice the size limit, and with the library's default limits it can run for up to about 100 seconds. Loading a policy can take 600 bytes of memory for each byte of source, so 10 GB for the maximum of 16 MiB. Set a [deadline](reference.md#cancellation), and limit the memory of the process.
 
-| Resource | Bound for one call |
-|---|---|
-| Memory | Twice the size limit, plus twice the length of the arguments, plus 8 MiB |
-| Time for each step | 1 µs. Most functions take less than 0.3 µs. |
-| Time not counted as steps | 0.1 ms. A call that ends with `size_exceeded` can take another 10 ns for each byte of the size limit. |
-
-The bound on memory also holds for arguments of 4 MB, with a size limit of 64 MiB and a step limit of 100,000,000, which are the defaults of [`rego-rust-server`](server.md#settings). The bounds on time held for arguments of 1 MB, with a size limit of 32 MiB and a step limit of 20,000,000. Extrapolated to the default limits of the library, one call can take about 0.5 GB and 100 seconds. The slowest calls found in testing took about 25 seconds. All times are from one machine.
-
-Other arguments can exceed the bounds, which also don't cover:
-
-- **Rules and comprehensions that collect values:** In [tests](testing.md#limits-and-memory) with the default limits, an evaluation used at most 1.3 times the size limit.
-- **Loading:** The worst policy measured, with comprehensions nested 60 deep, used 600 bytes of memory for each byte of source: 0.6 GB for 1 MB, and 10 GB for the maximum of 16 MiB. A small policy can use more for each byte, up to about 0.15 GB in all.
+[Tests](testing.md#limits-and-memory) check the time and memory of every built-in function that doesn't need a `Host`.
 
 ## Network access
 

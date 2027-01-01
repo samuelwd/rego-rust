@@ -12,7 +12,6 @@ Docker, Docker Compose, and Kubernetes setups for [`rego-rust-server`](server.md
 - [Updates and shutdown](#updates-and-shutdown)
 - [Manifests without Helm](#manifests-without-helm)
 - [Sidecar](#sidecar)
-- [Tests](#tests)
 
 ## Image
 
@@ -45,7 +44,7 @@ curl http://127.0.0.1:8181/v1/data/app/allow -d '{"input": {"team": "payments", 
 - **Host names:** The hosts of [bundle services](server.md#download-bundles) and `--network-host` are looked up in `/etc/hosts` and with DNS. The image uses no other sources that `nsswitch.conf` can name, such as mDNS or LDAP.
 - **Memory:** See [Sizes](#sizes). To use less memory at the cost of throughput, set [`MALLOC_ARENA_MAX`](server.md#memory). The Helm chart has no value for it.
 
-Vulnerability scanners and SBOM tools find the crates in the program, and glibc and the CA certificates in `/var/lib/dpkg/status.d`. The CI job makes an SBOM in SPDX format for each platform. To make one yourself, run `sh deploy/test/sbom.sh rego-rust-server sbom.spdx.json`.
+Vulnerability scanners and SBOM tools find the crates in the program, and glibc and the CA certificates in `/var/lib/dpkg/status.d`. To make an SBOM in SPDX format, run `sh deploy/test/sbom.sh rego-rust-server sbom.spdx.json`.
 
 For fixes in glibc or a crate, or newer CA certificates, run `git pull` and build the image again.
 
@@ -72,14 +71,13 @@ helm upgrade --install rego-rust-server deploy/helm/rego-rust-server \
 
 `my-values.yaml` has the image, policies, and Secrets from step 3 of [Helm chart](#helm-chart).
 
-| Size | Settings that differ | Largest body | Evaluation | Calculated memory | Highest use measured | For |
-|---|---|---|---|---|---|---|
-| 1 GiB, 1 CPU | `threads=1`, `data-bytes=67108864`, `long-call-bytes=67108864` | 4 MiB | 64 MiB | 805 MiB | 534 MiB, 16 cores | A sidecar or a test. One slow evaluation holds up all others, for up to `--decision-timeout`. |
-| 2 GiB, 2 CPUs | `threads=2`, `long-call-bytes=268435456` | 4 MiB | 64 MiB | 1,637 MiB | 728 MiB, 16 cores | One application |
-| 4 GiB, 4 CPUs | None | 4 MiB | 64 MiB | 2,917 MiB | 2,902 MiB, 8 cores | Several applications |
-| 8 GiB, 8 CPUs | `threads=8`, `connections=512`, `queue=512`, `buffer-bytes=134217728`, `data-bytes=1073741824`, `long-call-bytes=1879048192` | 4 MiB | 64 MiB | 6,351 MiB | 3,907 MiB, 8 cores | Large data, or slow policies |
+| Size | Settings that differ | Largest body | Evaluation | Calculated memory | For |
+|---|---|---|---|---|---|
+| 1 GiB, 1 CPU | `threads=1`, `data-bytes=67108864`, `long-call-bytes=67108864` | 4 MiB | 64 MiB | 805 MiB | A sidecar or a test. One slow evaluation holds up all others, for up to `--decision-timeout`. |
+| 2 GiB, 2 CPUs | `threads=2`, `long-call-bytes=268435456` | 4 MiB | 64 MiB | 1,637 MiB | One application |
+| 4 GiB, 4 CPUs | None | 4 MiB | 64 MiB | 2,917 MiB | Several applications |
+| 8 GiB, 8 CPUs | `threads=8`, `connections=512`, `queue=512`, `buffer-bytes=134217728`, `data-bytes=1073741824`, `long-call-bytes=1879048192` | 4 MiB | 64 MiB | 6,351 MiB | Large data, or slow policies |
 
-- **Highest use measured:** `memory.peak` of the container at its limit, while 64 clients sent large and slow requests and closed most connections early, for 10 minutes with 4 GiB and 2 minutes with the others. The table has the highest figure and the number of cores that the container could run on. On 16 cores, with the CPU limit of the size, it was 534 MiB, 728 MiB, and 3,747 MiB with 1, 2, and 8 GiB. With 4 GiB, it was 2,803 MiB on 16 cores without a CPU limit, and 1,955 MiB on 4 cores.
 - **Calculated memory:** The sum in [Memory](server.md#memory), with policies of 1 MB with ordinary rules. It's at most four fifths of the limit, as glibc keeps freed memory beside it. For an audit log, TLS, bundles, policies that clients can write, or a higher `--policy-bytes`, add what is listed there.
 - **Without `--cpus`:** The server has a thread for each core of the host, at most 4, whatever `--memory` is. With less than 4 GiB, use the file of the size, which sets `threads`.
 - **2 CPUs:** One client with slow requests can use both threads. With 3 or more threads, it gets the last one only if no other client is waiting at that moment.
@@ -328,13 +326,3 @@ initContainers:
 - The example has limits of 1 CPU and 2 GiB. For 1 GiB, also set the variables in [`deploy/sizes/1g.env`](../deploy/sizes/1g.env).
 - For a [Unix socket](server.md#unix-socket), apply the patch [`sidecar-socket.yaml`](../deploy/kubernetes/sidecar-socket.yaml). `fsGroup` and `--socket-mode 660` let the application connect as another user.
 - A service mesh can redirect connections to the loopback address. Exclude the port, or use a Unix socket.
-
-## Tests
-
-| Script | Tests | Needs |
-|---|---|---|
-| `sh deploy/test/image.sh rego-rust-server` | Files and user of the image, decisions with and without TLS, 401 without a token, exit code | Docker, curl, OpenSSL |
-| `sh deploy/test/compose.sh` | The Compose example with the size of 1 GiB, and a change of its policy | Docker Compose, curl |
-| `bash deploy/test/kubernetes.sh rego-rust-server` | The chart, the manifests, and the sidecar on a new [kind](https://kind.sigs.k8s.io) cluster: decisions, changes of the ConfigMap and the Secrets, an invalid policy, three rolling updates under load, each [size](#sizes), access to the metrics, a receiver of the audit log that goes down and comes back, and a bundle from a service that starts later, in namespaces that enforce `restricted` | Docker, OpenSSL, and the tools that `sh deploy/test/tools.sh <folder>` downloads |
-
-CI runs them, the first one on x86_64 and arm64.

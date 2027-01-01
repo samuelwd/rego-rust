@@ -85,7 +85,6 @@ import urllib.request
 
 OPA = "http://127.0.0.1:8181/v1/data/app/authz/allow"
 
-
 def is_allowed(user, action):
     body = json.dumps({"input": {"user": user, "action": action}}).encode()
     request = urllib.request.Request(OPA, body, {"Content-Type": "application/json"})
@@ -94,7 +93,6 @@ def is_allowed(user, action):
             return json.load(answer).get("result") is True
     except (OSError, ValueError, AttributeError):
         return False
-
 
 print(is_allowed("alice", "read"))
 ```
@@ -732,12 +730,12 @@ A client is the subject of a certificate or the name of a token. For threads and
 
 All clients share the threads. When a thread gets free, it goes to the client that has waited longest since its last turn, so a client waits for at most one evaluation of each other client. From 3 threads on, a client that has all threads but one gets the last one only if no other client is waiting at that moment. The evaluation then keeps that thread until it ends, so requests that come later can wait for up to `--decision-timeout`. Several clients with slow evaluations can hold all threads together.
 
-With 4 threads and 64 other clients whose evaluations took about 0.25 seconds, the median time of a small request was 3.8 seconds. Two things help:
+Two things keep slow clients from delaying the others:
 
-- **A lower `--budget`:** with `--budget 200000`, those evaluations ended early, and the small request took less than 1 ms. By the [steps](reference.md#steps) that work takes, this budget has no room for parsing more than 200 KB of JSON or 50 KB of YAML in a policy, for more than 200,000 iterations, or for more than two calls of `http.send`. Such evaluations return 500 with `budget_exceeded`. Measure your policies, and set the budget above what they need.
+- **A lower `--budget`:** it ends slow evaluations early. By the [steps](reference.md#steps) that work takes, `--budget 200000` has no room for parsing more than 200 KB of JSON or 50 KB of YAML in a policy, for more than 200,000 iterations, or for more than two calls of `http.send`. Such evaluations return 500 with `budget_exceeded`. Measure your policies, and set the budget above what they need.
 - **A limit on the requests of each client,** in front of the server.
 
-If many clients also abandon [long calls](#long-calls), the long calls of other clients get 503 with `engine_busy`. In an attack by 64 clients on a server with 4 threads, 83% of the requests that parsed 40 KB of YAML got 503 on 4 cores, 86% on 8 cores, and 14% on 16 cores: most with `engine_busy`, the others because `--buffer-bytes` were in use. The engine runs at most [4 long calls for each core](reference.md#cancellation), or 16 if that is more. No request with a small body and without a long call got 503.
+If many clients abandon [long calls](#long-calls), the long calls of other clients can get 503 with `engine_busy`. The engine runs at most [4 long calls for each core](reference.md#cancellation), or 16 if that is more. Requests with a small body and without a long call aren't affected.
 
 The network threads don't evaluate policies, so slow decisions don't delay other connections. If a client disconnects, its evaluation ends, unless the client has already sent more after its request.
 
@@ -772,7 +770,7 @@ A client is the subject of a certificate, the name of a token, or else an addres
 
 If a policy uses a costly pattern on text from `input`, an abandoned search can run for minutes. Then these limits matter:
 
-- **A gateway with one token is one client, and all of its users share its limit.** With 4 threads, one or two abandoned searches take no place from its other requests. With three, only three places are left for four threads: in a test with 80 KB of YAML in each request, 80% of the gateway's requests got 503. Requests without a long call aren't affected.
+- **A gateway with one token is one client, and all of its users share its limit.** With 4 threads, one or two abandoned searches take no place from its other requests. With three, only three places are left for four threads, so many of its requests get 503. Requests without a long call aren't affected.
 - **A few clients can take the places of all.** With 4 threads and up to 4 cores, 3 clients with 6 abandoned searches each fill all 16 places. Until one ends, every client gets 503 for requests that need a long call.
 
 Limit the length of the text in the policy, before the pattern: `count(input.path) < 1000`. Give each application its own token instead of one for the gateway, if the gateway can pass them on.
@@ -817,19 +815,7 @@ The most that the server holds is the sum of these parts. [Sizes](deployment.md#
 - With `cache` or `force_cache` in `http.send`: 100 responses of up to 1 MiB each.
 - During a [download](#download-bundles): the compressed bundle and its unpacked files, of up to `--data-bytes` and 40 MB. With `--bundle-persist`, each compressed bundle until it's saved.
 
-The sum is what the server holds. glibc keeps freed memory beside it, in up to 8 arenas for each core that the process can run on, so the container can use more than the sum. A CPU quota, such as `--cpus` or the CPU limit of a pod, doesn't lower the number of arenas. Highest use of the container (`memory.peak`) under an attack by 64 clients:
-
-| Threads | Cores | By default | With `MALLOC_ARENA_MAX=2` |
-|---|---|---|---|
-| 1 | 16, with a CPU limit of 1 | 534 MiB in 2 minutes | Not measured |
-| 2 | 16, with a CPU limit of 2 | 728 MiB in 2 minutes | Not measured |
-| 4 | 4 | 1,955 MiB in 10 minutes | 1,115 MiB in 10 minutes |
-| 4 | 8 | 2,902 MiB in 10 minutes | 1,276 MiB in 10 minutes |
-| 4 | 16 | 2,803 MiB in 10 minutes | Not measured |
-| 8 | 8 | 3,907 MiB in 2 minutes | 2,158 MiB in 2 minutes |
-| 8 | 16, with a CPU limit of 8 | 3,747 MiB in 2 minutes | Not measured |
-
-The clients sent requests of up to 4 MB for policies with `yaml.unmarshal`, `json.unmarshal`, regular expressions, JSON schemas, and other slow functions, and closed most connections before the response. The container had 1 GiB for each thread, with the settings of its [size](deployment.md#sizes).
+The sum is what the server holds. glibc keeps freed memory beside it, in up to 8 arenas for each core that the process can run on, so the container can use more than the sum. A CPU quota, such as `--cpus` or the CPU limit of a pod, doesn't lower the number of arenas. Leave at least a fifth of the container's limit free, as the [sizes](deployment.md#sizes) do.
 
 To use less memory, set the environment variable `MALLOC_ARENA_MAX=2`. The Helm chart has no value for it. With 4 threads on 4 cores, it cost 13% of the throughput for small requests, and up to two thirds for large ones.
 

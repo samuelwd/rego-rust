@@ -63,4 +63,4 @@ While `with` replaces a function, no rule uses its index.
 
 Skipped definitions don't count toward the [`steps` limit](reference.md#evaluation-limits). An index lookup counts one step for each path that it reads, one for each member if the value is a list, and more for a long string. A policy can therefore reach `budget_exceeded` later than it would without the index, or not at all.
 
-[Speed improvements](speed-improvements.md#rule-index) has the measured gain, and the cost in load time and memory.
+[Speed improvements](speed-improvements.md#rule-index) describes how the index works.

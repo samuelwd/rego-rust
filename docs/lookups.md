@@ -10,7 +10,7 @@ allow if {
 }
 ```
 
-After that, this rule reads only the bindings of `input.user` with the role `admin`. [Speed improvements](speed-improvements.md#lookups-in-long-lists) has the measured gain.
+After that, this rule reads only the bindings of `input.user` with the role `admin`. [Speed improvements](speed-improvements.md#lookups-in-long-lists) describes how this works.
 
 ## Conditions that use a lookup
 

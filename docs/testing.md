@@ -6,14 +6,13 @@
 - [Differential testing against OPA](#differential-testing-against-opa)
 - [HTTP server](#http-server)
 - [AuthZEN](#authzen)
+- [Deployment](#deployment)
 - [Generated certificate chains](#generated-certificate-chains)
 - [Index and lookups disabled](#index-and-lookups-disabled)
 - [Input paths](#input-paths)
 - [Fuzzing](#fuzzing)
 - [Limits and memory](#limits-and-memory)
-- [Mutation testing](#mutation-testing)
 - [Not covered](#not-covered)
-- [Speed measurements](#speed-measurements)
 
 | Test | Compared with | Latest result |
 |---|---|---|
@@ -27,9 +26,8 @@
 | [Input paths](#input-paths) | The same evaluation with everything else in `input` changed | No difference in 191,000 pairs of evaluations |
 | [Fuzzing](#fuzzing) | None. Finds crashes and slow inputs. | No failure in the latest runs |
 | [Limits and memory](#limits-and-memory) | Fixed bounds on time and memory | All pass |
-| [Mutation testing](#mutation-testing) | None. Tests the test suite. | 147 of 150 faults detected in one set, and the other 3 change no result. In a second set of 103, at least 10 still have no test. |
 
-These tests don't rule out wrong results. Faults that all of them had missed were found later, including conditions that should have denied a request. Those faults are fixed and have tests, but others can remain. See [Not covered](#not-covered), and [compare your policies in both engines](differences.md#before-you-move-a-policy-to-rego-rust) before you switch.
+[Not covered](#not-covered) lists the gaps. Before you switch from OPA, [compare your policies in both engines](differences.md#before-you-move-a-policy-to-rego-rust).
 
 ## Run the tests
 
@@ -89,8 +87,6 @@ Generators create calls, rules, and policies from a seed, evaluate them with OPA
 | Policies with many definitions of one rule, with eight inputs each | 4,800 policies |
 | Policies and queries with types that match or almost match. Only whether each engine loads them is compared. | 260,000 policies, and three queries for each that loads |
 
-Many generated rules have no result to compare. For seed 22, OPA returns a value for 227 of the 2,500 rules and an error for 835. 902 are undefined, and OPA rejects 536.
-
 ### Comparison rules
 
 - Values must be equal, including the literal form of numbers.
@@ -102,7 +98,7 @@ Many generated rules have no result to compare. For seed 22, OPA returns a value
 
 `differential.sh` and `crypto.sh` copy OPA from a Docker image. `joins.sh`, `policies.sh`, and `types.sh` use that copy, so run `differential.sh` first, or set `OPA=<path>` to use a local binary. A script fails on any difference that it can't attribute to a known one.
 
-A known difference is counted and doesn't fail the script. [`known.rs`](../crates/rego-rust-bench/src/known.rs) has the conditions for one. For a few policies, only a look at the policy shows that the difference is known, and [`known.txt`](../crates/rego-rust-bench/src/known.txt) lists those. All seeds in this page pass. With another seed, compare each printed policy with [Differences from OPA](differences.md) first.
+A known difference is counted and doesn't fail the script. [`known.rs`](../crates/rego-rust-bench/src/known.rs) has the conditions for one. For a few policies, only a look at the policy shows that the difference is known, and [`known.txt`](../crates/rego-rust-bench/src/known.txt) lists those. With a new seed, compare each printed policy with [Differences from OPA](differences.md) first.
 
 Built-in functions, rules, and policies with many definitions. The arguments are the seed, and the number of calls per function, rules, and policies:
 
@@ -110,14 +106,12 @@ Built-in functions, rules, and policies with many definitions. The arguments are
 sh crates/rego-rust-bench/differential.sh 22 100 2500 400
 ```
 
-With 100 calls per function, 2,500 rules, and 100 policies, seeds 22 to 31 and 41 to 48 pass. Of their 45,000 rules, 69 differ for a known reason:
+A few rules differ for a known reason:
 
-| Reason | Rules |
-|---|---|
-| [Only OPA refuses](differences.md#policies-that-only-opa-refuses) a call of a function in the policy before `in`. | 62 |
-| [Only rego-rust refuses](differences.md#policies-that-only-rego-rust-refuses) `input` or `data` in a key before `in`. | 5 |
-| Only rego-rust refuses a body in braces after a term. | 1 |
-| Only OPA ends with an [error in strict mode](differences.md#errors-and-order). | 1 |
+- [Only OPA refuses](differences.md#policies-that-only-opa-refuses) a call of a function in the policy before `in`.
+- [Only rego-rust refuses](differences.md#policies-that-only-rego-rust-refuses) `input` or `data` in a key before `in`.
+- Only rego-rust refuses a body in braces after a term.
+- Only OPA ends with an [error in strict mode](differences.md#errors-and-order).
 
 Loops over long lists. The arguments are the seed and the number of rules:
 
@@ -136,8 +130,6 @@ Policies and queries that load in one engine but not in the other, and the kind 
 ```sh
 sh crates/rego-rust-bench/types.sh 1 10000
 ```
-
-Seeds 1 to 20 and 41 to 46 pass. In the 100,000 policies of seeds 1, 7, 11, 20, and 41 to 46, 29 policies or queries differ for a known reason. rego-rust alone refuses 26 of them, 21 because of a [`with`](differences.md#policies-that-only-rego-rust-refuses) that replaces a function with one that takes a different number of arguments. OPA alone refuses 3.
 
 Tokens, certificates, and keys. Needs Python 3 with the `cryptography` package. The arguments are the seed and the number of calls per group of functions:
 
@@ -172,6 +164,16 @@ The conformance suite of [`authzen-rust`](../vendor/README.md) sends requests to
 ```sh
 cargo test -p rego-rust-server --test it authzen -- --nocapture
 ```
+
+## Deployment
+
+| Script | Tests | Needs |
+|---|---|---|
+| `sh deploy/test/image.sh rego-rust-server` | Files and user of the image, decisions with and without TLS, 401 without a token, exit code | Docker, curl, OpenSSL |
+| `sh deploy/test/compose.sh` | The Compose example with the size of 1 GiB, and a change of its policy | Docker Compose, curl |
+| `bash deploy/test/kubernetes.sh rego-rust-server` | The chart, the manifests, and the sidecar on a new [kind](https://kind.sigs.k8s.io) cluster: decisions, changes of the ConfigMap and the Secrets, an invalid policy, three rolling updates under load, each [size](deployment.md#sizes), access to the metrics, a receiver of the audit log that goes down and comes back, and a bundle from a service that starts later, in namespaces that enforce `restricted` | Docker, OpenSSL, and the tools that `sh deploy/test/tools.sh <folder>` downloads |
+
+CI runs these scripts, the first one on x86_64 and arm64.
 
 ## Generated certificate chains
 
@@ -228,8 +230,6 @@ Latest run of each target, with no failures:
 | `server_signature` | Signatures of bundles | 601 | 1,611,675 |
 | `server_path` | Path, parameters, and `Host` header of a request to the HTTP server | 601 | 1,583,223 |
 
-Earlier runs of up to 50 minutes per target found three faults, all fixed: a small policy that took too long to load, a crash on a number with a very large exponent, and a server that accepted a `Host` header with text after an IPv6 address.
-
 To run targets, pass the seconds for each and their names. Requires Linux, and Python 3 with the `cryptography` package for the seed corpus. Works with stable Rust, without `cargo-fuzz`:
 
 ```sh
@@ -240,7 +240,7 @@ sh fuzz/run.sh 60 parse evaluate changes builtins numbers
 
 These tests evaluate policies and inputs that are built to exhaust time or memory. Each must finish quickly or return the error of a [limit](reference.md#evaluation-limits), and never a result in place of that error.
 
-- **Built-in functions:** each function that works without host permission gets long, nested, and repeated arguments. The time and memory of each call must stay within the bounds in [What one call can take](security.md#what-one-call-can-take). The test fails if a function is missing from its list. The memory is also tested with the default limits of the server and arguments of 4 MB, and that of patterns and schemas with many groups or patterns.
+- **Built-in functions:** each function that works without host permission gets long, nested, and repeated arguments. The time and memory of each call must stay within fixed bounds. The test fails if a function is missing from its list. The memory is also tested with the default limits of the server and arguments of 4 MB, and that of patterns and schemas with many groups or patterns.
 - **Deadlines:** the same functions, with higher limits, so that a call can run for seconds. Each evaluation has a deadline of 10 ms to 1 second, and must end within 1 second of it (4 seconds in a debug build).
 - **Policies that collect values:** 32 policies collect as much as they can. With the default `size` limit, the process used at most 1.3 times the limit.
 - **Deep nesting:** values and policies nested almost to the depth limits, on a small stack.
@@ -252,24 +252,6 @@ To print the time and memory of each function, on Linux:
 BOUNDS_REPORT=1 cargo test --release -p rego-rust --test bounds -- --nocapture
 ```
 
-## Mutation testing
-
-Faults were put into a copy of the code, one at a time, and the tests were run against each:
-
-| Faults in | Faults | Detected at first | Now |
-|---|---|---|---|
-| All of the code | 150 | 99 by the unit and integration tests, and 15 more by OPA's compliance tests | The unit and integration tests detect 147. The other three change no result. |
-| Code changed later | 103 | 83 by the unit and integration tests, and two more by OPA's compliance tests. One made the tests too slow to finish. 17 weren't detected, and one of those could have turned a denial into an approval. | Seven got a new test, including that one. At least 10 still have none. |
-| Rule index, lookups, and strings that aren't UTF-8 | 51 | 45 | Four needed a better test, one changed nothing, and one has no test of its own. |
-
-To reproduce one, delete this line from `crates/rego-rust/src/index/build.rs`:
-
-```rust
-always.extend(left.iter().map(|(at, _)| *at));
-```
-
-The index then skips every rule that it can't decide. Run `cargo test --workspace --no-fail-fast`: `the_index_changes_no_answer` and three other tests fail.
-
 ## Not covered
 
 - **Policies unlike the generated ones:** the generators only produce the constructs that they were written for, and few of the generated rules have a result.
@@ -277,14 +259,3 @@ The index then skips every rule that it can't decide. Run `cargo test --workspac
 - **New kinds of hostile input:** the bounds on time and memory are tested only with the generated arguments. Limit the memory and CPU time of your process too.
 - **Other platforms:** the Rust tests ran only on Linux x86-64. On arm64, only the container image is tested.
 - **Dependencies:** tested only through rego-rust.
-
-## Speed measurements
-
-[Benchmarks](speed.md) has the results, the [method](speed.md#method), and the commands. The comparison follows these rules:
-
-- All engines get the same policy, data, and input.
-- No two engines run at the same time.
-- The results of rego-rust and regorus are checked before they are timed.
-- Each engine is called as its documentation recommends for repeated evaluations. Both execution modes of regorus are listed.
-- New input, first evaluations, and load times are listed separately, because rego-rust is slower there.
-- Every optimization is measured on all workloads.

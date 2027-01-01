@@ -11,7 +11,7 @@
 - [Method](#method)
 - [Run the benchmarks](#run-the-benchmarks)
 
-Median time per evaluation in µs, for rego-rust, [Open Policy Agent](https://www.openpolicyagent.org/) (OPA) 1.22.2, and both execution modes of [regorus](https://github.com/microsoft/regorus) 0.15.0:
+Median time per evaluation in µs, for rego-rust, [Open Policy Agent](https://www.openpolicyagent.org/) (OPA) 1.22.2, and both execution modes of [regorus](https://github.com/microsoft/regorus) 0.15.0, Microsoft's Rego engine in Rust:
 
 | Workload | rego-rust | regorus interpreter | regorus VM | OPA |
 |---|---|---|---|---|
@@ -86,18 +86,11 @@ rego-rust scans a list in full until it has [built a lookup table](lookups.md#wh
 
 ## Policy loading
 
-Time to load the policy, in ms, as the median of 15 loads in new processes. OPA wasn't measured.
-
-| Workload | rego-rust | regorus interpreter | regorus VM |
-|---|---|---|---|
-| `rules` | 17.9 | 10.0 | 19.7 |
-| `scan` | 15.3 | 10.5 | 18.7 |
-
-The policies of `team`, `list`, and `rbac` load in less than 1 ms. Parsing the data of `rbac` took rego-rust 6.0 ms, and regorus 8.1 to 8.2 ms.
+1,000 rules load in 15 to 18 ms. The policies of `team`, `list`, and `rbac` load in less than 1 ms, and the data of `rbac` is parsed in 6.0 ms.
 
 ## JWT verification
 
-Time in µs for a policy that only verifies one JWT of 200 to 510 bytes. The key is a string in the policy, and rego-rust parses it on each call. regorus 0.15.0 has no `io.jwt` functions.
+Time in µs for a policy that only verifies one JWT of 200 to 510 bytes. The key is a string in the policy, and rego-rust parses it on each call.
 
 | Call | rego-rust median | rego-rust p99 | OPA median | OPA p99 |
 |---|---|---|---|---|
@@ -121,7 +114,7 @@ Requests per second with 32 connections:
 | `team`, with a log of decisions | 147 bytes | 13,901 | 6,476 | 2.1x |
 | `rbac`, with a log of decisions | 74 bytes | 15,204 | 78.2 | 194x |
 
-A request for `team` takes 35 µs of CPU time, and OPA 91 µs. The evaluation alone takes rego-rust [less than 1 µs](#benchmarks), so HTTP and JSON account for most of the time with small policies. A minimal HTTP server on the same library, `hyper`, that reads the request and always returns the same bytes, reached 110,449 requests per second for `team` and 34,299 for `list`.
+A request for `team` takes 35 µs of CPU time, and OPA 91 µs. The evaluation alone takes rego-rust [less than 1 µs](#benchmarks), so HTTP and JSON account for most of the time with small policies.
 
 Latency in ms, from the client, at a fixed rate that both servers can keep up with, with 16 connections:
 
@@ -145,7 +138,7 @@ Memory of the container at the end of the run:
 
 The servers with a log didn't get the 150 KB bodies of `list`.
 
-- **Log of decisions:** each decision with its input and result, as OPA's decision log event, to a file. rego-rust-server has a destination of the type [`file`](audit-log.md#destinations), and OPA `decision_logs.console`. Neither lost a record: 352,247 records for 352,203 responses, and 81,825 for 81,632. The others are for requests that were still open when a round ended.
+- **Log of decisions:** each decision with its input and result, as OPA's decision log event, to a file. rego-rust-server has a destination of the type [`file`](audit-log.md#destinations), and OPA `decision_logs.console`. Neither lost a record.
 - **Settings:** the defaults of both servers. OPA also had `--log-level error`, because it logs every request by default, and `--disable-telemetry`. One server had the policies and data of all four workloads.
 - **Load:** [oha](https://github.com/hatoo/oha) 1.17.0 on two other CPUs, over a Docker network, without TLS: `oha -z 4s -c 32 -m POST -T application/json -D <body> <URL>`. For the latencies, `-c 16 -q <requests/s> --latency-correction` in place of `-c 32`.
 - **Warm-up:** each server got rounds of 3 seconds for each workload until two in a row differed by less than 5%.
@@ -183,11 +176,8 @@ rego-rust and regorus are compiled into one binary with the same optimization le
 ### Machine
 
 - Three cores of an Intel Xeon Platinum 8375C at 2.9 GHz, Linux 6.18, Rust 1.100.0.
-- One run on December 25, 2026, with the engine shortly before the release of 0.1.0, and no other significant work on the machine. The load average was 2.9 at the start, from earlier work, and 1.9 at the end.
+- One run on December 25, 2026, with no other significant work on the machine.
 - Each engine ran alone for 10 seconds per workload, one after another. OPA ran five times for about a second each, and the tables have the middle of the five results.
-- The [loading times](#policy-loading) are from a second run, within an hour of the first.
-
-The figures in [Speed improvements](speed-improvements.md) come from the same two runs, except the [slow inputs](speed-improvements.md#slow-inputs), whose "before" times are from this machine on December 24.
 
 ### Not measured
 

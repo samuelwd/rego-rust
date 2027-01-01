@@ -52,72 +52,6 @@ See [Change data](https://github.com/samuelwd/rego-rust/blob/main/docs/reference
 - Contains no `unsafe` code. Some dependencies do.
 - Can use a FIPS 140-3 validated module for its cryptography. See [FIPS mode](#fips-mode).
 
-## Performance
-
-rego-rust introduces notable performance gains by leveraging Rust and algorithmic improvements, such as a rule index and hash lookups, over the following implementations:
-
-- [OPA](https://github.com/open-policy-agent/opa) 1.22.2: 14.6x to 6,820x in the table below, and 2.1x to 352x over HTTP
-- [regorus](https://github.com/microsoft/regorus) 0.15.0: 2.9x to 1,440x in the table below
-
-Median time per evaluation, compared with OPA 1.22.2 and [regorus](https://github.com/microsoft/regorus) 0.15.0:
-
-| Policy | rego-rust | OPA | regorus | Speedup over OPA |
-|---|---|---|---|---|
-| Team membership check | 0.56 µs | 12.1 µs | 1.67 µs | 21.6x |
-| Search in a list of 10,000 groups | 9.42 µs | 2,218 µs | 1,724 µs | 235x |
-| RBAC with 1,000 roles and 10,000 bindings | 1.58 µs | 10,776 µs | 2,276 µs | 6,820x |
-| 1,000 rules that compare with `==` | 0.47 µs | 8.34 µs | 231 µs | 17.7x |
-| 1,000 rules that use `startswith` | 0.59 µs | 8.64 µs | 286 µs | 14.6x |
-| 1,000 rules that use `contains` | 0.58 µs | 636 µs | 297 µs | 1,096x |
-
-Measured on an Intel Xeon Platinum 8375C, with policies loaded and input already parsed. The `regorus` column has the faster of its interpreter and virtual machine. [Benchmarks](https://github.com/samuelwd/rego-rust/blob/main/docs/speed.md) has the method, the 99th percentiles, and memory use.
-
-- [Rules are indexed](https://github.com/samuelwd/rego-rust/blob/main/docs/rule-index.md) by the input values that they compare.
-- [Loops that search a list](https://github.com/samuelwd/rego-rust/blob/main/docs/lookups.md) use a hash lookup.
-- Threads can share one `Engine`.
-
-[Speed improvements](https://github.com/samuelwd/rego-rust/blob/main/docs/speed-improvements.md) describes each optimization.
-
-### HTTP server performance
-
-Requests per second with 32 connections, compared with `opa run --server` 1.22.2:
-
-| Policy | rego-rust-server | OPA | Speedup |
-|---|---|---|---|
-| Team membership check | 28,649 | 11,049 | 2.5x |
-| 1,000 rules that compare with `==` | 29,664 | 12,618 | 2.3x |
-| Search in a list of 10,000 groups, sent with each request (150 KB) | 738 | 119 | 6.2x |
-| RBAC with 1,000 roles and 10,000 bindings | 28,049 | 79.5 | 352x |
-| Team membership check, with a log of decisions | 13,901 | 6,476 | 2.1x |
-| RBAC, with a log of decisions | 15,204 | 78.2 | 194x |
-
-Server and engine together, on one CPU of an Intel Xeon Platinum 8375C on December 25, 2026, after a warm-up. Both servers had their default settings, except that OPA ran with `--log-level error`, because it logs every request by default, and `--disable-telemetry`. The load came from oha 1.17.0. Neither server lost a record of the log. At a low request rate, the median latencies for small policies are close: 0.11 ms and 0.13 ms for the team membership check. [HTTP server benchmarks](https://github.com/samuelwd/rego-rust/blob/main/docs/speed.md#http-server) has the latencies, memory use, and method.
-
-## FIPS mode
-
-In FIPS mode, rego-rust does its cryptography in one of these FIPS 140-3 validated modules:
-
-| Module | Feature | FIPS 140-3 validation | Tested systems |
-|---|---|---|---|
-| AWS-LC 4 Cryptographic Module (static), version 4.0.0 | `fips-aws-lc` | Level 1, certificate [5596](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596), active until November 18, 2031 | Amazon Linux 2023, on Intel Xeon, AMD EPYC, and Graviton4 processors |
-| OpenSSL FIPS Provider, version 3.5.9 | `fips` | Level 1, certificate [5586](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586), active until November 12, 2031 | Ubuntu, Debian 11.5 and 12, FreeBSD, Windows, and macOS, on the processors in the security policy |
-
-- **`fips-aws-lc`:** The module becomes part of your program, on Linux. `http.send` also uses it for TLS. By default, the build compiles a later version than the certified one, so [build the certified version separately](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#aws-lc).
-- **`fips`:** You install and configure OpenSSL and its module. `http.send` and `net.lookup_ip_addr` aren't available.
-
-Both features refuse MD5 and keys that are too short. `rego-rust-server` has a FIPS mode with AWS-LC's module, and a [Dockerfile](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#rego-rust-server) for an image with the certified version on Amazon Linux 2023.
-
-See [Compliance](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#compliance) for the Rust libraries that call the module and what you must check, and [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md) for the setup and all limits.
-
-## Limitations
-
-Not supported:
-
-- Rego v0
-- Partial evaluation, and in the [HTTP server](https://github.com/samuelwd/rego-rust/blob/main/docs/server.md#not-supported) the Compile API
-
-For behavior that differs from OPA, see [Differences from OPA](https://github.com/samuelwd/rego-rust/blob/main/docs/differences.md).
-
 ## System requirements
 
 - Rust 1.100 or later
@@ -131,13 +65,6 @@ For behavior that differs from OPA, see [Differences from OPA](https://github.co
 ```toml
 [dependencies]
 rego-rust = "0.4"
-```
-
-To use the version in the repository instead of a release:
-
-```toml
-[dependencies]
-rego-rust = { git = "https://github.com/samuelwd/rego-rust" }
 ```
 
 Load the policies once at startup, and then evaluate queries against the `Engine`:
@@ -260,6 +187,68 @@ The crate enables `serde_json/arbitrary_precision` to preserve number literals. 
 - Deserializing a float into a type with `#[serde(untagged)]` or `#[serde(flatten)]` fails.
 
 The feature can't be turned off. If it breaks your code, run `rego-rust-server` instead of the library.
+
+## Performance
+
+rego-rust introduces notable performance gains by leveraging Rust and algorithmic improvements, such as a rule index and hash lookups, over the following implementations:
+
+- [OPA](https://github.com/open-policy-agent/opa) 1.22.2: 14.6x to 6,820x in the table below, and 2.1x to 352x over HTTP
+- [regorus](https://github.com/microsoft/regorus) 0.15.0, Microsoft's Rego engine in Rust: 2.9x to 1,440x in the table below
+
+Median time per evaluation, compared with OPA 1.22.2 and [regorus](https://github.com/microsoft/regorus) 0.15.0:
+
+| Policy | rego-rust | OPA | regorus | Speedup over OPA |
+|---|---|---|---|---|
+| Team membership check | 0.56 µs | 12.1 µs | 1.67 µs | 21.6x |
+| Search in a list of 10,000 groups | 9.42 µs | 2,218 µs | 1,724 µs | 235x |
+| RBAC with 1,000 roles and 10,000 bindings | 1.58 µs | 10,776 µs | 2,276 µs | 6,820x |
+| 1,000 rules that compare with `==` | 0.47 µs | 8.34 µs | 231 µs | 17.7x |
+| 1,000 rules that use `startswith` | 0.59 µs | 8.64 µs | 286 µs | 14.6x |
+| 1,000 rules that use `contains` | 0.58 µs | 636 µs | 297 µs | 1,096x |
+
+Measured on an Intel Xeon Platinum 8375C, with policies loaded and input already parsed. The `regorus` column has the faster of its interpreter and virtual machine. [Benchmarks](https://github.com/samuelwd/rego-rust/blob/main/docs/speed.md) has the method, the 99th percentiles, and memory use.
+
+[Speed improvements](https://github.com/samuelwd/rego-rust/blob/main/docs/speed-improvements.md) describes each optimization.
+
+### HTTP server performance
+
+Requests per second with 32 connections, compared with `opa run --server` 1.22.2:
+
+| Policy | rego-rust-server | OPA | Speedup |
+|---|---|---|---|
+| Team membership check | 28,649 | 11,049 | 2.5x |
+| 1,000 rules that compare with `==` | 29,664 | 12,618 | 2.3x |
+| Search in a list of 10,000 groups, sent with each request (150 KB) | 738 | 119 | 6.2x |
+| RBAC with 1,000 roles and 10,000 bindings | 28,049 | 79.5 | 352x |
+| Team membership check, with a log of decisions | 13,901 | 6,476 | 2.1x |
+| RBAC, with a log of decisions | 15,204 | 78.2 | 194x |
+
+Measured on one CPU of an Intel Xeon Platinum 8375C, with the default settings of both servers, except that OPA's request log and telemetry were off. At a low request rate, the median latencies for small policies are close: 0.11 ms and 0.13 ms for the team membership check. [HTTP server benchmarks](https://github.com/samuelwd/rego-rust/blob/main/docs/speed.md#http-server) has the latencies, memory use, and method.
+
+## FIPS mode
+
+In FIPS mode, rego-rust does its cryptography in one of these FIPS 140-3 validated modules:
+
+| Module | Feature | FIPS 140-3 validation | Tested systems |
+|---|---|---|---|
+| AWS-LC 4 Cryptographic Module (static), version 4.0.0 | `fips-aws-lc` | Level 1, certificate [5596](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596), active until November 18, 2031 | Amazon Linux 2023, on Intel Xeon, AMD EPYC, and Graviton4 processors |
+| OpenSSL FIPS Provider, version 3.5.9 | `fips` | Level 1, certificate [5586](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586), active until November 12, 2031 | Ubuntu, Debian 11.5 and 12, FreeBSD, Windows, and macOS, on the processors in the security policy |
+
+- **`fips-aws-lc`:** The module becomes part of your program, on Linux. `http.send` also uses it for TLS. By default, the build compiles a later version than the certified one, so [build the certified version separately](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#aws-lc).
+- **`fips`:** You install and configure OpenSSL and its module. `http.send` and `net.lookup_ip_addr` aren't available.
+
+Both features refuse MD5 and keys that are too short. `rego-rust-server` has a FIPS mode with AWS-LC's module, and a [Dockerfile](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#rego-rust-server) for an image with the certified version on Amazon Linux 2023.
+
+See [Compliance](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md#compliance) for the Rust libraries that call the module and what you must check, and [FIPS mode](https://github.com/samuelwd/rego-rust/blob/main/docs/fips.md) for the setup and all limits.
+
+## Limitations
+
+Not supported:
+
+- Rego v0
+- Partial evaluation, and in the [HTTP server](https://github.com/samuelwd/rego-rust/blob/main/docs/server.md#not-supported) the Compile API
+
+For behavior that differs from OPA, see [Differences from OPA](https://github.com/samuelwd/rego-rust/blob/main/docs/differences.md).
 
 ## Documentation
 

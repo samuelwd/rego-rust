@@ -3,12 +3,12 @@
 Known differences between rego-rust and Open Policy Agent (OPA) 1.22.2. The list isn't complete, so test your own policies in both. [HTTP server](server.md#differences-from-opas-server) has those of the server.
 
 - [Before you move a policy to rego-rust](#before-you-move-a-policy-to-rego-rust)
-- [Policies that only OPA refuses](#policies-that-only-opa-refuses)
-- [Policies that only rego-rust refuses](#policies-that-only-rego-rust-refuses)
 - [Language](#language)
 - [Changing data](#changing-data)
 - [Built-in functions](#built-in-functions)
 - [Strings that aren't UTF-8](#strings-that-arent-utf-8)
+- [Policies that only rego-rust refuses](#policies-that-only-rego-rust-refuses)
+- [Policies that only OPA refuses](#policies-that-only-opa-refuses)
 
 ## Before you move a policy to rego-rust
 
@@ -16,56 +16,6 @@ Known differences between rego-rust and Open Policy Agent (OPA) 1.22.2. The list
 2. Evaluate the policy with `opa eval` and with rego-rust, on your own data and input, and compare the results. Include requests that must be denied.
 
 If rego-rust can't compute OPA's result, the evaluation ends with an [error](reference.md#evaluation-errors), usually `eval_internal_error`. The expression isn't `false` or undefined, because `not` would turn either into `true`. Deny the request for every error.
-
-## Policies that only OPA refuses
-
-`Engine::load` [checks types](reference.md#type-checking) as OPA does. It still loads these policies, which OPA rejects:
-
-- A value of an object with several computed keys, used as a type that only some of the values have: `lower(x.foo)`, with `x := {input.a: "x", input.b: 1}`. OPA uses the type of one of them.
-- `u.b.c["x"]`, with rules `u.b[k]`, `u[k][k].a`, and `u[k].c[input.k]`, and similar uses of a rule with several keys in its name. The two engines infer different types for it.
-- A template string with an expression such as `$"{[x]}"`, where `x` comes from `some x in [input.xs[_]]`
-- `some input.xs[y] in input.ys` in the body of `every y in input.zs`
-- A call of a function in the policy before `in`, such as `some f(input.a) in xs` or `some {"id": f(1)} in xs`
-- Rules under `# METADATA` with `schemas`. The annotation is ignored, so `input` and `data` keep the type `any`.
-- `every` with a body under `with f as h`, where `f` is a function in the policy
-- A computed key in a `:=` pattern, such as `{input.f: v} := input.o`
-- `data.example[input.name]`, where `input.name` could select a function that depends on the same rule. rego-rust never returns a function there.
-- `y := y` or `y := [y]` in the body of an `every`, if a reference gave the outer `y` its value: `input.xs[y]; every x in input.zs { x == 1; y := y }`
-- With a list of [allowed functions](reference.md#allowed-functions) without `eq`, a policy that has no `=` of its own, such as `p := input.xs[input.i]`. OPA adds one when it compiles the policy.
-- Some rules that OPA rejects because of the order of their statements
-
-## Policies that only rego-rust refuses
-
-`Engine::load` returns an error with the location. Most of these can be rewritten.
-
-| Unsupported | Example |
-|---|---|
-| A second rule body in braces, or a body in braces after a term | `p if input.a { true }` |
-| A function with neither a value nor a body | `f(x)` on its own line |
-| A call of a function without parameters | `f()`, with `f() := input.x` |
-| A default rule without a value | `default allow` |
-| A comma before the first item of a list | `[, 1]` |
-| Calling a function through brackets, or calling `eq` or `assign` by name | `(count)(input.xs)`, `eq(1, 1)` |
-| A variable named `contains` | |
-| Importing `input` or `data` under its own name | `import input.input`, `import data.data` |
-| `input` in a pattern that declares other variables | `[input, x] := [1, 2]` |
-| A variable that never gets a value, in a statement with a comprehension that reads another variable of the same body (`x`): as an argument, in a `with` value, or beside another such variable, or if the rule's head reads it although nothing makes it equal to a value | `y in [1 \| x]`, `z == [y, [1 \| x]]`, or `[y, [1 \| x]]` with `p := y` |
-| `input` or `data` in a key of a reference before `in`, if what follows `in` is under the same root (`data`, which includes rules, or `input`) as the reference. Leave out `some`. | `some data.b[input.id] in xs`, `some input.b[data.id] in input.xs` |
-| A variable that selects a rule in the same package, followed by a key | `data.example[n].a` |
-| A package without rules, below a rule of another package | `package example.u.z`, where `example` has a rule `u` |
-| A variable that only its own statement could bind | `every x in input.b[x] { x == 1 }`, `z = {z: 1}` |
-| `some i`, where only a comprehension uses `i`, and only as a key | |
-| `with` that changes an item of an array | |
-| `with` that replaces a comparison function: `equal`, `neq`, `lt`, `lte`, `gt`, or `gte` | `input.a > 2 with gt as g` |
-| A reference to a function without a call | |
-| `with` that replaces a function with one that takes a different number of arguments. OPA doesn't reject it in the body of `every`, or if the replacement depends on the function. | `every x in xs { r with startswith as f }`, with `f(x) := x` |
-| A use of a rule for which OPA infers a wider type because of another rule | `abs(r)`, with `r[x][x] := [] if x := "c"`, `q := r if input.a`, and `q := v if some v in {r, r.a}` |
-| A query with a variable in a `with` value of an inner body, if a later `some` declares it | `[1 \| input.a with input as x.b]; some x in [input.c]` |
-| A variable in an inner body of an `every`, if a later `some` in the `every` declares it | `every x in xs { count([y \| x]) > 0; some y in ys }` |
-| A type error in the `with` of `not true`, as the only statement of a comprehension | `[input.xs[_] \| not true with input as config.admn]`, with `config := {"admin": "alice"}` |
-| Rules of one name that read each other through different keys | `q.b.c := 1 if q.a`, with `q[x] := 1 if some x in input.xs` |
-
-A policy can also fail with `policy_too_large` if its rules refer to very many other rules by keys that are only known at evaluation.
 
 ## Language
 
@@ -281,3 +231,53 @@ These functions end it only in some cases:
 | `time.parse_ns`, `json.marshal_with_options` | The layout or an option is such a string. |
 | `yaml.unmarshal`, `yaml.is_valid` | The text contains `---` or `...`, or starts like UTF-16. |
 | `yaml.marshal` | Two keys of an object are equal after each invalid byte becomes U+FFFD. |
+
+## Policies that only rego-rust refuses
+
+`Engine::load` returns an error with the location. Most of these can be rewritten.
+
+| Unsupported | Example |
+|---|---|
+| A second rule body in braces, or a body in braces after a term | `p if input.a { true }` |
+| A function with neither a value nor a body | `f(x)` on its own line |
+| A call of a function without parameters | `f()`, with `f() := input.x` |
+| A default rule without a value | `default allow` |
+| A comma before the first item of a list | `[, 1]` |
+| Calling a function through brackets, or calling `eq` or `assign` by name | `(count)(input.xs)`, `eq(1, 1)` |
+| A variable named `contains` | |
+| Importing `input` or `data` under its own name | `import input.input`, `import data.data` |
+| `input` in a pattern that declares other variables | `[input, x] := [1, 2]` |
+| A variable that never gets a value, in a statement with a comprehension that reads another variable of the same body (`x`): as an argument, in a `with` value, or beside another such variable, or if the rule's head reads it although nothing makes it equal to a value | `y in [1 \| x]`, `z == [y, [1 \| x]]`, or `[y, [1 \| x]]` with `p := y` |
+| `input` or `data` in a key of a reference before `in`, if what follows `in` is under the same root (`data`, which includes rules, or `input`) as the reference. Leave out `some`. | `some data.b[input.id] in xs`, `some input.b[data.id] in input.xs` |
+| A variable that selects a rule in the same package, followed by a key | `data.example[n].a` |
+| A package without rules, below a rule of another package | `package example.u.z`, where `example` has a rule `u` |
+| A variable that only its own statement could bind | `every x in input.b[x] { x == 1 }`, `z = {z: 1}` |
+| `some i`, where only a comprehension uses `i`, and only as a key | |
+| `with` that changes an item of an array | |
+| `with` that replaces a comparison function: `equal`, `neq`, `lt`, `lte`, `gt`, or `gte` | `input.a > 2 with gt as g` |
+| A reference to a function without a call | |
+| `with` that replaces a function with one that takes a different number of arguments. OPA doesn't reject it in the body of `every`, or if the replacement depends on the function. | `every x in xs { r with startswith as f }`, with `f(x) := x` |
+| A use of a rule for which OPA infers a wider type because of another rule | `abs(r)`, with `r[x][x] := [] if x := "c"`, `q := r if input.a`, and `q := v if some v in {r, r.a}` |
+| A query with a variable in a `with` value of an inner body, if a later `some` declares it | `[1 \| input.a with input as x.b]; some x in [input.c]` |
+| A variable in an inner body of an `every`, if a later `some` in the `every` declares it | `every x in xs { count([y \| x]) > 0; some y in ys }` |
+| A type error in the `with` of `not true`, as the only statement of a comprehension | `[input.xs[_] \| not true with input as config.admn]`, with `config := {"admin": "alice"}` |
+| Rules of one name that read each other through different keys | `q.b.c := 1 if q.a`, with `q[x] := 1 if some x in input.xs` |
+
+A policy can also fail with `policy_too_large` if its rules refer to very many other rules by keys that are only known at evaluation.
+
+## Policies that only OPA refuses
+
+`Engine::load` [checks types](reference.md#type-checking) as OPA does. It still loads these policies, which OPA rejects:
+
+- A value of an object with several computed keys, used as a type that only some of the values have: `lower(x.foo)`, with `x := {input.a: "x", input.b: 1}`. OPA uses the type of one of them.
+- `u.b.c["x"]`, with rules `u.b[k]`, `u[k][k].a`, and `u[k].c[input.k]`, and similar uses of a rule with several keys in its name. The two engines infer different types for it.
+- A template string with an expression such as `$"{[x]}"`, where `x` comes from `some x in [input.xs[_]]`
+- `some input.xs[y] in input.ys` in the body of `every y in input.zs`
+- A call of a function in the policy before `in`, such as `some f(input.a) in xs` or `some {"id": f(1)} in xs`
+- Rules under `# METADATA` with `schemas`. The annotation is ignored, so `input` and `data` keep the type `any`.
+- `every` with a body under `with f as h`, where `f` is a function in the policy
+- A computed key in a `:=` pattern, such as `{input.f: v} := input.o`
+- `data.example[input.name]`, where `input.name` could select a function that depends on the same rule. rego-rust never returns a function there.
+- `y := y` or `y := [y]` in the body of an `every`, if a reference gave the outer `y` its value: `input.xs[y]; every x in input.zs { x == 1; y := y }`
+- With a list of [allowed functions](reference.md#allowed-functions) without `eq`, a policy that has no `=` of its own, such as `p := input.xs[input.i]`. OPA adds one when it compiles the policy.
+- Some rules that OPA rejects because of the order of their statements

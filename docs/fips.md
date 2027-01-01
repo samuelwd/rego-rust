@@ -43,9 +43,7 @@ If you must use validated cryptography:
 
 1. **Version:** Use the version that the certificate names. By default, a build with AWS-LC compiles a later version, which this certificate doesn't cover. [Link the certified version](#aws-lc) instead. For OpenSSL, install 3.5.9. The FIPS module of another vendor, such as a Linux distribution, needs a certificate of its own.
 2. **System:** Run your program on a system that the security policy lists. The [image](#image) of the server contains Amazon Linux 2023, but uses the kernel and processor of its host.
-3. **Configuration:** Build, install, and configure the module as its security policy requires.
-4. **Other cryptography:** Check the other crates in your program with `cargo tree -e normal,build`.
-5. **Assessor:** Ask your assessor about [two steps of TLS](#what-the-module-doesnt-report-as-approved) with AWS-LC, and about [HMAC-SHA-1 and RSA keys with a small exponent](#what-fips-mode-refuses) if your policies use them.
+3. **Assessor:** Ask your assessor about [two steps of TLS](#what-the-module-doesnt-report-as-approved) with AWS-LC, and about [HMAC-SHA-1 and RSA keys with a small exponent](#what-fips-mode-refuses) if your policies use them.
 
 ## Choose a module
 
@@ -55,7 +53,6 @@ If you must use validated cryptography:
 | `http.send` and `net.lookup_ip_addr` | Yes, with the feature `network` | No |
 | Where the module is | In your program | A file that your program loads and configures |
 | Systems | Linux | Those with OpenSSL 3.5 or later. Tested on Linux x86-64. |
-| Tested version | 4.0.0 (certificate [5596](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5596), for Amazon Linux 2023) | 3.5.9 (certificate [5586](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586)) |
 
 If your program already uses one of these modules, choose the same one. Otherwise, choose `fips-aws-lc` if your policies call `http.send`, and `fips` if your program must use the OpenSSL module of its system.
 
@@ -167,15 +164,7 @@ default_properties = fips=yes
 
 ### Checks of the module
 
-With `fips`, rego-rust checks the module when it loads policies, when it prepares a query, and before each cryptographic operation:
-
-1. SHA-256 requested with `provider=fips,fips=yes` is available.
-2. SHA-256 requested by name only is the same object.
-3. MD5 requested by name only is refused, and X25519 too, unless the module offers it as approved.
-4. SHA-1, SHA-256, SHA-384, and SHA-512 requested with `provider!=fips` are refused as unsupported.
-5. Keys of each kind requested with `provider!=fips` are refused as unsupported: HMAC, RSA, RSA-PSS, EC, Ed25519, and the three sizes of ML-DSA.
-
-Before an operation, checks 4 and 5 include only the digest and the kinds of key that it uses. The properties of a request are combined with `default_properties`, so these checks fail if another provider offers one of them with `fips=yes`. OpenSSL's `default` provider doesn't.
+With `fips`, rego-rust checks the module when it loads policies, when it prepares a query, and before each cryptographic operation. If another provider offers a digest or a kind of key that the operation uses, the check fails.
 
 Each check empties OpenSSL's error queue of the current thread. If your program calls OpenSSL itself, read its errors before it calls rego-rust.
 
@@ -187,14 +176,12 @@ Each check empties OpenSSL's error queue of the current thread. If your program 
 
 Both codes are `fips_module_unavailable` as text. The message says which check failed, and has OpenSSL's error codes if there are any. There is no fallback to another implementation.
 
-Digests, Ed25519 and ML-DSA keys, and the generation of keys are requested with `provider=fips,fips=yes`. The `openssl` crate has no way to do that for HMAC, RSA, and EC keys, or for any signature, MAC, or ECDH. OpenSSL selects their provider by the default properties of the process, and can select another provider even for a key that the module holds. That's why the checks look for other providers before each operation.
-
-Random numbers come from the module, as the private key of a new Ed25519 key pair. `RAND_priv_bytes` isn't used, because `default_properties` doesn't select its generator: your program can replace it with `RAND_set_rand_method`, and a `[random]` section can select another provider's.
+Random numbers always come from the module, even if your program or the OpenSSL configuration sets another generator.
 
 The checks don't detect:
 
 - **OpenSSL engines:** An engine that your program makes the default for digests, signatures, or keys is used instead of the module, even for a digest requested with `provider=fips`. Don't load one. OpenSSL has deprecated engines since 3.0.
-- **Signatures, MACs, and ECDH of another provider:** The `openssl` crate can't request these by property. OpenSSL uses them only from a provider that also has the kind of key, which check 5 refuses.
+- **Signatures, MACs, and ECDH of another provider:** The `openssl` crate can't request these by property. OpenSSL uses them only from a provider that also has the kind of key, which the checks refuse.
 - **Changes during an operation:** A change of the default properties or providers between a check and its operation. Set the properties and load the providers at startup, and don't load another provider afterward.
 - **The module itself:** The checks rely on the properties `provider=fips` and `fips=yes`. A provider that states both for its algorithms can't be told apart from the module. The checks also can't tell whether the file is the validated module, or whether it's configured as its security policy requires.
 
@@ -257,31 +244,9 @@ With `fips` only:
 
 ## Speed
 
-With `fips-aws-lc`, the hash, HMAC, UUID, and token verification functions in the table below are as fast as with the default features, within 0.5 µs. `rego-rust-server` needs about 9% more CPU time for a new TLS connection with one decision, and about 1% more for a decision on an open connection.
+With `fips-aws-lc`, the functions are as fast as with the default features, within 0.5 µs. `rego-rust-server` needs about 9% more CPU time for a new TLS connection with one decision, and about 1% more for a decision on an open connection.
 
-With `fips`, each operation costs more than with the default features: 3 to 4 µs for the checks, and more for OpenSSL's setup of the operation. The slow ones also count more [steps](reference.md#evaluation-limits), about 10 for each microsecond. Time per call of a policy's function in µs:
-
-| Call | Default features | `fips` |
-|---|---|---|
-| `crypto.sha256`, 64 bytes | 0.63 | 4.06 |
-| `crypto.sha256`, 64 KB | 30.2 | 33.7 |
-| `crypto.hmac.sha256`, 64 bytes | 0.79 | 7.44 |
-| `crypto.hmac.equal`, 64 bytes | 0.61 | 103 |
-| `uuid.rfc4122` | 0.39 | 94.9 |
-| `io.jwt.verify_hs256` | 0.61 | 7.12 |
-| `io.jwt.verify_rs256`, 2,048 bits | 15.7 | 30.6 |
-| `io.jwt.verify_es256` | 35.0 | 79.9 |
-| `io.jwt.verify_eddsa` | 23.9 | 60.1 |
-| Sign RS256, 2,048 bits | 483 | 405 |
-| Sign ES256 | 25.4 | 105 |
-| Sign EdDSA | 16.3 | 62.8 |
-| Parse a P-256 private key | 13.5 | 222 |
-| Parse a P-384 private key | 67.8 | 1,470 |
-| Parse a P-521 private key | 107 | 3,380 |
-
-`crypto.hmac.equal` and `uuid.rfc4122` generate a key pair for each random number, which takes most of their time.
-
-Each value is the lowest of several runs on an Intel Xeon Platinum 8375C that other programs used at the same time, so small differences don't count.
+With `fips`, most calls take 3 to 80 µs longer. `crypto.hmac.equal` and `uuid.rfc4122` take about 0.1 ms, because they generate a key pair for each random number. Parsing a private key takes 0.2 ms for P-256 and 3.4 ms for P-521. Slow operations also count more [steps](reference.md#evaluation-limits), about 10 for each microsecond.
 
 ## Run the tests
 
@@ -296,21 +261,3 @@ The folder contains `fips.so`, `libcrypto.so.3`, `libssl.so.3`, and `openssl`. [
 ```sh
 sh scripts/fips-env.sh <module folder> cargo test -p rego-rust --no-default-features --features fips,graphql,json-schema
 ```
-
-The tests of both features include:
-
-- 289 signatures, MACs, and certificate chains with OPA's results, in every build
-- Results compared with AWS-LC's, and examples published in FIPS 180-4, RFC 2202, and RFC 4231
-
-Those of `fips-aws-lc`:
-
-- TLS servers that offer one group, one cipher suite, or no extended master secret. The request fails if the module doesn't approve what the server offers.
-- A search of the finished program, which must contain the FIPS module and no function of `aws-lc-sys`
-
-Those of `fips`:
-
-- Processes without a module, with only OpenSSL's `default` provider, and without `default_properties`. Nothing loads in them.
-- Processes with a random number generator of their own, and with one of OpenSSL's `default` provider. Neither is used.
-- Processes with a second provider that claims `fips=yes`, before the module, after it, and loaded later. One that has a digest or a kind of key is refused, and one that has only signatures and ECDH isn't used.
-- Errors that the program left in OpenSSL's error queue, which change nothing.
-- A process whose default properties change after a policy has loaded. Every cryptographic function then ends the evaluation.

@@ -412,8 +412,6 @@ The names are those of a [capabilities file](https://www.openpolicyagent.org/doc
 | `$"{x}"` | `internal.template_string` |
 | `print`, with a [`print` hook](#print) | `internal.print` |
 
-The `builtins()` function of the `unstable` feature doesn't return `eq`, `internal.print`, or `internal.template_string`. A list made from it alone refuses every `=` and `:=`.
-
 - **Unknown names:** They have no effect. A misspelled name leaves out the function that you meant.
 - **Custom functions:** The functions that you add with `Host::with_function` are always allowed, as in OPA.
 - **Other settings:** The list doesn't turn anything on. `http.send` still needs the `network` feature and a `Network`.
@@ -559,8 +557,6 @@ Don't use the `unstable` feature. It exposes internals to this repository's test
 - Schemas in annotations. `# METADATA` with `schemas` is accepted and ignored.
 - Partial evaluation
 
-[`rego-rust-server`](server.md) has bundles, an audit log of decisions, and the REST API.
-
 ## Tokens, certificates, and keys
 
 | Limit | Value | Past the limit |
@@ -593,7 +589,6 @@ These functions can return different results for the same input and time:
 - `rand.intn` and `uuid.rfc4122`
 - `io.jwt.encode_sign` and `io.jwt.encode_sign_raw`, with PS and ES algorithms
 - `http.send` and `net.lookup_ip_addr`
-- [Allowed functions](#allowed-functions)
 - [Custom functions](#custom-functions) that depend on anything besides their arguments
 
 Within one evaluation, a rule or policy function that calls one of these has one result for the same arguments, as in OPA. A direct call of `io.jwt.encode_sign` returns a new token each time. `with` starts over: the results before it aren't used in its statement.

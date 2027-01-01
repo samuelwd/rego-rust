@@ -4,8 +4,7 @@
 //! cargo run --release -p rego-rust-bench --bin slow
 //! ```
 //!
-//! Each line gives the median of three runs. `docs/speed-improvements.md` has
-//! the results of this version and of the versions before each fix.
+//! Each line gives the median of three runs.
 
 use rego_rust::{Engine, Options, Value, json};
 use std::process::ExitCode;

@@ -114,4 +114,4 @@ Each response has the `X-Request-ID` of its request. Responses with decisions al
 
 ## Conformance
 
-The tests run the conformance suite of [authzen-rust](https://github.com/samuelwd/authzen-rust) against the server. See [Testing](testing.md#authzen).
+The server passes the cases for evaluations, batches, and unsigned metadata of the AuthZEN working group's [certification scenario](https://github.com/openid/authzen/blob/main/certification/authorization-api-1_0-scenario.md).
